@@ -1,3 +1,6 @@
+use crate::semantic as domain;
+use crate::groups as g;
+use crate::model as m;
 use crate::ontology as edsl;
 use crate::intent as intent;
 use crate::query as qb;
@@ -10,16 +13,14 @@ use std::string as string;
 use std::test as test;
 use std::value::{Value};
 
-@edsl::entity_id("server")
-@edsl::entity_source("PhysicalServer", "s")
+@domain::dataset("server", "PhysicalServer", ["id"])
 type Server = struct {
-    @edsl::column("ID")
-    @edsl::key()
-    @edsl::dimension("id", True, True, [edsl::FilterOp::Eq], [edsl::FilterInputKind::Int])
+    @m::column("ID")
+    @g::exact("id")
     id: Int,
-    @edsl::column("IP_ADDRESS")
-    @edsl::logical_type(edsl::LogicalType::Ipv4)
-    @edsl::dimension("ip", True, True, [edsl::FilterOp::InSubnet], [edsl::FilterInputKind::Ipv4])
+    @m::column("IP_ADDRESS")
+    @g::exact("address")
+    @g::ipv4_view("ip")
     ip: Option(String),
 };
 def profile: qb::PlanProfile = {
@@ -41,11 +42,17 @@ def profile: qb::PlanProfile = {
         qb::ScalarFunction::Ge,
         qb::ScalarFunction::Lt,
         qb::ScalarFunction::BinaryText,
+        qb::ScalarFunction::If,
+        qb::ScalarFunction::Not,
+        qb::ScalarFunction::Or,
+        qb::ScalarFunction::Ne,
+        qb::ScalarFunction::Le,
+        qb::ScalarFunction::Gt,
         qb::ScalarFunction::RegexMatch
     ],
     allow_distinct: False,
 };
-def payload: edsl::PreparedPayload = edsl::build_root("uql-integration", [Server.type], profile);
+def payload: edsl::PreparedPayload = domain::payload("uql-integration", [Server.type], profile);
 def parse: Fn(String) -> Value = fn(text) {
     match json::parse(text) {
         Ok(value) => value,
@@ -53,7 +60,7 @@ def parse: Fn(String) -> Value = fn(text) {
     }
 };
 def input: Value = parse(
-    r#"{"op":"Graph","root":"d","nodes":[{"id":"d","entity":"server"}],"edges":[],"select":[{"node":"d","dimension":"ip"}],"filters":[{"node":"d","dimension":"id","op":"Eq","value":42}],"order_by":[{"node":"d","dimension":"ip","direction":"Desc"}],"take":7}"#
+    r#"{"op":"Graph","root":"d","nodes":[{"id":"d","entity":"server"}],"edges":[],"select":[{"node":"d","dimension":"address"}],"filters":[{"node":"d","dimension":"id","op":"Eq","value":42}],"order_by":[{"node":"d","dimension":"address","direction":"Desc"}],"take":7}"#
 );
 def ast: qb::QueryAst = intent::query_intent_ast_factory(payload)(input);
 def lower: Fn(Value) -> Value = intent::query_request_method_factory(payload, uql::build_query);
@@ -70,13 +77,13 @@ pub def model_lowering_renders_positional_uql_with_occurrence_bindings: test::Te
         if array::length(string::split(rendered.sql, "?")) - 1 != array::length(rendered.bindings) {
             fail!("the placeholder count must equal the bindings length", rendered.sql)
         } else { () };
-        if !string::contains(rendered.sql, "`PhysicalServer` AS `s`") {
+        if !string::contains(rendered.sql, "`PhysicalServer` AS `d`") {
             fail!("the physical table must be aliased", rendered.sql)
         } else { () };
-        if !string::contains(rendered.sql, "`s`.`IP_ADDRESS`") {
+        if !string::contains(rendered.sql, "`d`.`IP_ADDRESS`") {
             fail!("the projected column must stay quoted", rendered.sql)
         } else { () };
-        if !string::contains(rendered.sql, "`s`.`ID` = ?") {
+        if !string::contains(rendered.sql, "`d`.`ID` = ?") {
             fail!("the filter must use a positional placeholder", rendered.sql)
         } else { () };
         if !string::contains(rendered.sql, "AS `__q_result`") {
@@ -98,18 +105,17 @@ pub def batch_service_preserves_columns_and_result_bound: test::Test = test::sho
                 match dict::get(response, "queries") {
                     Some(Value::Array(queries)) => if array::length(queries) == 1 {
                         match queries[0] {
-                            Value::Object(query) => if dict::get(query, "columns") != Some(
-                                codec::encode(intent::result_columns(payload, input, ast))
-                            ) {
-                                fail!("the result columns must be preserved", query)
-                            } else { () };if dict::get(query, "max_rows") != Some(Value::Int(7)) {
-                                fail!("the final selection bounds the delivered rows", query)
-                            } else { () };if dict::get(
-                                query,
-                                "bindings"
-                            ) != Some(codec::encode(uql::build_query(ast).bindings)) {
-                                fail!("the bindings must be the occurrence expansion", query)
-                            } else { () },
+                            Value::Object(query) => {
+                                if dict::get(query, "columns") != Some(codec::encode(intent::result_columns(payload, input, ast))) {
+                                    fail!("the result columns must be preserved", query)
+                                } else { () };
+                                if dict::get(query, "max_rows") != Some(Value::Int(7)) {
+                                    fail!("the final selection bounds the delivered rows", query)
+                                } else { () };
+                                if dict::get(query, "bindings") != Some(codec::encode(uql::build_query(ast).bindings)) {
+                                    fail!("the bindings must be the occurrence expansion", query)
+                                } else { () }
+                            },
                             _ => fail!("the batch response query must be an object", queries[0]),
                         }
                     } else {
@@ -120,7 +126,7 @@ pub def batch_service_preserves_columns_and_result_bound: test::Test = test::sho
             } else {
                 fail!("the batch must accept the valid intent", response)
             },
-            _ => fail!("the batch response must be an object", response),
+            _ => fail!("the batch response must be an object"),
         }
     }
 );
