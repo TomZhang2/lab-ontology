@@ -80,6 +80,8 @@ let sqlite_query = sqlite::build_query(ast);
 # UQL 服务选择 uql::build_query。
 ```
 
+类型化模型协议通过 `typed_query::build_query(Dialect, QueryAst, columns)` 按请求信封的 `dialect` 路由到同一组渲染器的 `build_query_not_none` 入口，`columns` 非空时在最终结果选择之前包装非空投影过滤。
+
 服务构造转换函数时选择一个后端，请求不能混用方言。语义一致性和 PostgreSQL 准入状态见[方言契约](DIALECT-CONTRACT.md)，
 UQL 执行契约与验证范围见 [UQL](UQL.md)。SQL 和绑定是中间执行产物，不是面向用户的业务答案。
 服务协议见[使用说明](../../USAGE.md)。

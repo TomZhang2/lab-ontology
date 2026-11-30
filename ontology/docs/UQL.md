@@ -16,6 +16,14 @@ def lower: Fn(Value) -> Value =
 `payload` 是模型已有的 `PreparedPayload`；`Value` 从 `std::value` 导入。
 后端由服务选择，所有请求使用同一后端。现有 SQLite 服务入口保留当前渲染器，无需依赖 Semora。
 
+## 类型化模型协议
+
+`ontology::publication` 发布的 `ontology/model` 服务按请求信封选择方言：`input.dialect` 取 `Sqlite`、`Postgres` 或 `Uql`，缺省为 `Sqlite`。`Uql` 由 `typed_query::build_query` 路由到 `uql::build_query_not_none`，后者在 `columns` 非空时于最终结果选择之前包装非空投影过滤，不新增绑定。
+
+- `union_all` 包装在 UQL 下使用反引号引用标识符，并输出 `ASC NULLS FIRST`／`DESC NULLS LAST`
+- `pivot` 步骤在 UQL 下于检查期显式拒绝
+- 检查与执行必须使用同一方言；宿主按纯位置 `?` 绑定 `Query.bindings`
+
 ## 渲染契约
 
 - 标识符使用反引号，必须通过共享标识符校验
@@ -35,7 +43,7 @@ def lower: Fn(Value) -> Value =
 ## 拒绝场景
 
 - 此 UQL 契约未定义二进制文本排序规则，`BinaryText` 显式失败；使用二进制前缀范围的 IPv4 子网筛选因此失败，而非改变比较语义
-- 时间桶单位 `Year`／`Quarter`／`Week`、`ZonedTimeBucket`、`EpochMillisToUtc`、符号参数（`Expr::Parameter`）均显式失败
+- 时间桶单位 `Year`／`Quarter`／`Week`、`ZonedTimeBucket`、`EpochMillisToUtc` 均显式失败；符号参数 `Expr::Parameter` 与 SQL 方言一样渲染为宿主绑定记号 `:__dari_<index>`（负索引失败），不进入出现序绑定
 - 渲染失败通过现有带索引的批量诊断返回
 
 执行适配器必须支持所生成的 UQL 函数、窗口函数和位置绑定。
@@ -47,9 +55,11 @@ def lower: Fn(Value) -> Value =
 
 ```sh
 TELORA=../telora/target/release/telora
-"$TELORA" --with-memory-limit 1024 -C ontology test uql
+"$TELORA" --with-memory-limit 1024 --request-fuel 100000 -C ontology test uql
+"$TELORA" --with-memory-limit 1024 --request-fuel 100000 -C ontology test publication
 node scripts/check-uql.mjs "$TELORA"
 ```
 
-`uql` 覆盖渲染契约和位置绑定。Node.js 参考测试在 SQLite 内执行生成的 UQL，核对结果及日期边界。OneQuery 执行需要对应引擎的集成测试。
+`uql` 覆盖渲染契约、位置绑定和类型化协议的方言路由；`publication` 覆盖 transform 信封接受 `Uql`。默认请求燃料会在用例跑完前耗尽并给出 `all fuel consumed by WebAssembly`，验证时显式给出 `--request-fuel`。
+Node.js 参考测试在 SQLite 内执行生成的 UQL，核对结果及日期边界。OneQuery 执行需要对应引擎的集成测试。
 SQLite 参考执行属本地验证工具，不随仓库交付；真实 UQL 引擎的日历／格式化函数和引擎专有正则行为仍需引擎集成检查。

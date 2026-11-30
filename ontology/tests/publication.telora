@@ -214,3 +214,20 @@ pub def conflicting_type_codecs_are_rejected: test::Test = test::should_fail_wit
     },
     "conflicting codec descriptors"
 );
+pub def transform_accepts_uql_dialect: test::Test = test::should_ok(
+    fn() {
+        let contract = codec::decode@[p::Contract](program.contract).unwrap!();
+        let member = contract.datasets[0].members[0].symbol;
+        let input = parse(
+            `{"dialect":"Uql","intent":{"root":"r","nodes":[{"id":"r","dataset":"lab::reading"}],"steps":[{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"id","value":{"kind":"member","node":"r","member":"\{member}"}}]}},{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"id"}}]}},{"id":"t","kind":"take","body":{"count":5}}]}}`
+        );
+        let checked = p::dispatch(program, request("transform", input));
+        let sql = match field(checked, "sql") {
+            Value::String(text) => text,
+            _ => fail!("expected sql text")
+        };
+        if !string::contains(sql, "AS `__q_result`") {
+            fail!("the UQL dialect must reach the UQL renderer", sql)
+        } else { () }
+    }
+);

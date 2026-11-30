@@ -5,6 +5,7 @@ use crate::intent as intent;
 use crate::query as qb;
 use crate::sqlite as sqlite;
 use crate::postgres as postgres;
+use crate::uql as uql;
 use crate::field_type_info as info;
 use crate::groups as groups;
 use crate::quantity as quantity;
@@ -763,12 +764,13 @@ def row_predicate: Fn(
     }
 };
 
-pub type Dialect = enum { Sqlite, Postgres };
+pub type Dialect = enum { Sqlite, Postgres, Uql };
 
 pub def build_query: Fn(Dialect, qb::QueryAst, Array(String)) -> qb::Query = fn(dialect, ast, columns) {
     match dialect {
         Dialect::Sqlite => sqlite::build_query_not_none(ast, columns),
         Dialect::Postgres => postgres::build_query_not_none(ast, columns),
+        Dialect::Uql => uql::build_query_not_none(ast, columns),
     }
 };
 
