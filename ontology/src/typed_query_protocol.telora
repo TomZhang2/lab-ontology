@@ -1429,6 +1429,7 @@ type UnionLeaf = struct {
     pivot: Option(Pivot),
     max_rows: Option(Int),
     total_sql: Option(String),
+    total_bindings: Option(Value),
     sql: String,
     bindings: Value,
     columns: Array(UnionColumn)

@@ -156,6 +156,7 @@ type Column = struct {
 type Template = struct {
     sql: String,
     total_sql: Option(String),
+    total_bindings: Option(Array(qb::Val)),
     bindings: Array(qb::Val),
     columns: Array(Column),
     max_rows: Option(Int),
@@ -1004,9 +1005,9 @@ def check_type: Fn(edsl::PreparedPayload, Array(Dataset), Value, Dialect) -> Val
         fn(p) { `\{p.node}_\{p.id}` }
     );
     let query = build_query(dialect, ast, nonnull_columns);
-    let total_sql = if ast.selection != None {
+    let total_query = if ast.selection != None {
         let population = build_query(dialect, ast <~ {selection: None}, nonnull_columns);
-        Some(`SELECT COUNT(*) AS total FROM (\{population.sql}) AS __dari_population`)
+        Some(population <~ {sql: `SELECT COUNT(*) AS total FROM (\{population.sql}) AS __dari_population`})
     } else {
         None
     };
@@ -1092,7 +1093,8 @@ def check_type: Fn(edsl::PreparedPayload, Array(Dataset), Value, Dialect) -> Val
     codec::encode(
         {
             sql: `SELECT \{projection} FROM (\{query.sql}) AS __dari_result`,
-            total_sql,
+            total_sql: match total_query { Some(query) => Some(query.sql), None => None },
+            total_bindings: match total_query { Some(query) => Some(query.bindings), None => None },
             bindings: query.bindings,
             columns: public_columns,
             max_rows: if request.take != None {
