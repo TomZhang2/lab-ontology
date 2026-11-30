@@ -58,18 +58,8 @@ type NetworkAPKPI = struct {
             {statistic: samples::Statistic::Min, publish: "ap_associated_terminals_min"}
         ]
     )
-    @samples::valid_count("source_hwCurrAssStationCountEffcnt")
     @domain::count("ap_associated_terminals_observation_count")
     source_hwCurrAssStationCount: q::Count,
-    @m::column("hwApMemoryUseRate")
-    @g::view("ap_memory_usage_sample", True, g::numeric_filters)
-    @samples::field(ap_memory_statistics, [
-        {statistic: samples::Statistic::Mean, publish: "ap_memory_usage_avg"},
-        {statistic: samples::Statistic::Min, publish: "ap_memory_usage_min"},
-        {statistic: samples::Statistic::Max, publish: "ap_memory_usage_max"}
-    ])
-    @domain::count("ap_memory_usage_observation_count")
-    memory_usage: Option(ApMemoryUtilization),
     @m::column("hwApEthportUpRate")
     @g::view("source_NetworkAPKPI__hwApEthportUpRate", True, g::numeric_filters)
     @samples::field(
@@ -80,7 +70,6 @@ type NetworkAPKPI = struct {
             {statistic: samples::Statistic::Min, publish: "ap_uplink_tx_rate_min"}
         ]
     )
-    @samples::valid_count("source_hwApEthportUpRateEffcnt")
     @domain::count("ap_uplink_tx_rate_observation_count")
     source_hwApEthportUpRate: a::KilobitsPerSecond,
     @m::column("hwApEthportDownRate")
@@ -93,7 +82,6 @@ type NetworkAPKPI = struct {
             {statistic: samples::Statistic::Min, publish: "ap_uplink_rx_rate_min"}
         ]
     )
-    @samples::valid_count("source_hwApEthportDownRateEffcnt")
     @domain::count("ap_uplink_rx_rate_observation_count")
     source_hwApEthportDownRate: a::KilobitsPerSecond,
     @m::column("hwAPUpPortPER")
@@ -106,21 +94,8 @@ type NetworkAPKPI = struct {
             {statistic: samples::Statistic::Min, publish: "ap_uplink_packet_error_rate_min"}
         ]
     )
-    @samples::valid_count("source_hwAPUpPortPEREffcnt")
     @domain::count("ap_uplink_packet_error_rate_observation_count")
     source_hwAPUpPortPER: metric::ApUplinkErrorRate,
-    @m::column("hwCurrAssStationCountEffcnt")
-    @g::view("source_NetworkAPKPI__hwCurrAssStationCountEffcnt", True, g::numeric_filters)
-    source_hwCurrAssStationCountEffcnt: a::EffectiveCount,
-    @m::column("hwApEthportUpRateEffcnt")
-    @g::view("source_NetworkAPKPI__hwApEthportUpRateEffcnt", True, g::numeric_filters)
-    source_hwApEthportUpRateEffcnt: a::EffectiveCount,
-    @m::column("hwApEthportDownRateEffcnt")
-    @g::view("source_NetworkAPKPI__hwApEthportDownRateEffcnt", True, g::numeric_filters)
-    source_hwApEthportDownRateEffcnt: a::EffectiveCount,
-    @m::column("hwAPUpPortPEREffcnt")
-    @g::view("source_NetworkAPKPI__hwAPUpPortPEREffcnt", True, g::numeric_filters)
-    source_hwAPUpPortPEREffcnt: a::EffectiveCount,
 };
 
 pub use self::{NetworkAPKPI};

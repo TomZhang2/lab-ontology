@@ -26,11 +26,10 @@ def online_statistics: samples::Group(Percent) = samples::group(
 @domain::bind(pon::PonElementById.type, "source_resId")
 @domain::dataset(
     "source_PonDeviceOnlineKPI",
-    "PonDeviceOnlineKPI",
+    "LinkOnlineKPI",
     ["source_resId", "source_tenantId", "source_ts"]
 )
 @domain::metric("source_ts")
-@domain::relations(relations)
 type PonDeviceOnlineKPI = struct {
     @m::column("ts")
     @g::view("source_PonDeviceOnlineKPI__ts", True, g::numeric_filters)
@@ -51,7 +50,7 @@ type PonDeviceOnlineKPI = struct {
     @m::column("projectId")
     @g::exact("source_PonDeviceOnlineKPI__projectId")
     source_projectId: String,
-    @m::column("onlineRate")
+    @m::column("linkOnlineRate")
     @g::view("source_PonDeviceOnlineKPI__onlineRate", True, g::numeric_filters)
     @samples::field(
         metric::online_statistics,
@@ -64,20 +63,9 @@ type PonDeviceOnlineKPI = struct {
     @samples::valid_count("source_onlineRateEffcnt")
     @domain::count("pon_online_table_rate_avg_observation_count")
     source_onlineRate: metric::OnlineProportion,
-    @m::column("onlineRateEffcnt")
+    @m::column("linkOnlineRateEffcnt")
     @g::view("source_PonDeviceOnlineKPI__onlineRateEffcnt", True, g::numeric_filters)
     source_onlineRateEffcnt: EffectiveCount,
 };
-def owner: r::Endpoint = domain::endpoint(PonDeviceOnlineKPI.type, "source_resId");
-
-def relations: Array(r::Relation) = [
-    r::relation(
-        "source_EntPonElement_PonDeviceOnlineKPI",
-        pon::subject,
-        owner,
-        {from: edsl::Cardinality::Optional, to: edsl::Cardinality::Many0}
-    ),
-];
-pub use self::{relations};
 
 pub use self::{PonDeviceOnlineKPI};

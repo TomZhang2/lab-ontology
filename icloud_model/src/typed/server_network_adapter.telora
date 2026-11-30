@@ -44,9 +44,6 @@ type PhysicalServerNetworkAdapter = struct {
     @m::column("cardManufacturer")
     @g::search("source_PhysicalServerNetworkAdapter__cardManufacturer")
     source_cardManufacturer: String,
-    @m::column("cardName")
-    @g::search("source_PhysicalServerNetworkAdapter__cardName")
-    source_cardName: String,
     @m::column("healthState")
     @g::exact("source_PhysicalServerNetworkAdapter__healthState")
     source_healthState: SourcePhysicalServerNetworkAdapterHealthState,

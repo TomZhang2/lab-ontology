@@ -25,14 +25,14 @@ type SiteType = enum {
 @domain::record_counts(["site_count"])
 @r::sources("site_belongs_to_tenant", ["source_X_TENANT_VIEW_X_SITE_VIEW"])
 @r::sources("device_located_at_site", ["source_EntNetworkElement_X_SITE_VIEW"])
-@domain::dataset("site", "X_SITE_VIEW", ["site_id"])
+@domain::dataset("site", "V_SITE", ["site_id"])
 @domain::relations(relations)
 @domain::alternatives(alternatives)
 type XSiteView = struct {
     @m::column("SITE_ID")
     @g::exact("site_id")
     site_id: SiteById,
-    @m::column("SITE_NAME")
+    @m::column("NAME")
     @g::search("site_name")
     @edsl::field_role(edsl::FieldRole::Appellation)
     site_name: String,
@@ -41,10 +41,10 @@ type XSiteView = struct {
     site_type: SiteType,
     @m::column("TENANT_ID")
     tenant_id: domain::Reference(i::TenantById),
-    @m::column("PARENT_SITE_ID")
+    @m::column("REF_PARENT_SUBNET")
     @g::exact("site__PARENT_SITE_ID")
     source_PARENT_SITE_ID: String,
-    @m::column("SITE_ALIAS")
+    @m::column("ALIAS")
     @g::search("site__SITE_ALIAS")
     @edsl::field_role(edsl::FieldRole::Appellation)
     source_SITE_ALIAS: String,

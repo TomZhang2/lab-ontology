@@ -65,7 +65,6 @@ type PonDevicePonPortKPI = struct {
             {statistic: samples::Statistic::Min, publish: "pon_port_receive_sample_min"}
         ]
     )
-    @samples::valid_count("source_ifInBandRateEffcnt")
     @domain::count("pon_port_receive_usage_observation_count")
     if_in_band_rate: PortUtilization,
     @m::column("projectId")
@@ -81,7 +80,6 @@ type PonDevicePonPortKPI = struct {
             {statistic: samples::Statistic::Min, publish: "pon_port_transmit_usage_min"}
         ]
     )
-    @samples::valid_count("source_ifOutBandRateEffcnt")
     @domain::count("pon_port_transmit_usage_observation_count")
     source_ifOutBandRate: PortUtilization,
     @m::column("onuHwOpticsTxPower")
@@ -94,7 +92,6 @@ type PonDevicePonPortKPI = struct {
             {statistic: samples::Statistic::Min, publish: "pon_port_optics_tx_power_min"}
         ]
     )
-    @samples::valid_count("source_onuHwOpticsTxPowerEffcnt")
     @domain::count("pon_port_optics_tx_power_observation_count")
     source_onuHwOpticsTxPower: q::Dbm,
     @m::column("hwOpticsTemperature")
@@ -107,7 +104,6 @@ type PonDevicePonPortKPI = struct {
             {statistic: samples::Statistic::Min, publish: "pon_port_optics_temperature_min"}
         ]
     )
-    @samples::valid_count("source_hwOpticsTemperatureEffcnt")
     @domain::count("pon_port_optics_temperature_observation_count")
     source_hwOpticsTemperature: q::DegreesCelsius,
     @m::column("ifHCInOctetsSpeed")
@@ -134,18 +130,6 @@ type PonDevicePonPortKPI = struct {
     )
     @domain::count("pon_port_tx_rate_observation_count")
     source_ifHCOutOctetsSpeed: q::BitsPerSecond,
-    @m::column("ifInBandRateEffcnt")
-    @g::view("pon_port_kpi__ifInBandRateEffcnt", True, g::numeric_filters)
-    source_ifInBandRateEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("ifOutBandRateEffcnt")
-    @g::view("pon_port_kpi__ifOutBandRateEffcnt", True, g::numeric_filters)
-    source_ifOutBandRateEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("onuHwOpticsTxPowerEffcnt")
-    @g::view("pon_port_kpi__onuHwOpticsTxPowerEffcnt", True, g::numeric_filters)
-    source_onuHwOpticsTxPowerEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("hwOpticsTemperatureEffcnt")
-    @g::view("pon_port_kpi__hwOpticsTemperatureEffcnt", True, g::numeric_filters)
-    source_hwOpticsTemperatureEffcnt: statistic_quantity::EffectiveCount,
 };
 def device: r::Endpoint = domain::endpoint(PonDevicePonPortKPI.type, "parent_id");
 def usage_statistics: samples::Group(PortUtilization) = samples::group(

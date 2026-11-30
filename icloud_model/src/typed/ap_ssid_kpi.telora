@@ -49,7 +49,6 @@ type NetworkApRadioSsidKPI = struct {
             {statistic: samples::Statistic::Mean, publish: "ap_ssid_connected_terminals_sample_avg"}
         ]
     )
-    @samples::valid_count("source_connectedTerminalsEffcnt")
     @domain::count("ap_ssid_connected_terminals_sample_avg_observation_count")
     connected_terminals: q::Count,
     @m::column("projectId")
@@ -70,7 +69,6 @@ type NetworkApRadioSsidKPI = struct {
             {statistic: samples::Statistic::Min, publish: "ap_ssid_receive_bytes_min"}
         ]
     )
-    @samples::valid_count("source_hwSsidAirportRecvBytesEffcnt")
     @domain::count("ap_ssid_receive_bytes_observation_count")
     source_hwSsidAirportRecvBytes: ByteCount,
     @m::column("hwSsidAirportTransmitBytes")
@@ -83,18 +81,8 @@ type NetworkApRadioSsidKPI = struct {
             {statistic: samples::Statistic::Min, publish: "ap_ssid_transmit_bytes_min"}
         ]
     )
-    @samples::valid_count("source_hwSsidAirportTransmitBytesEffcnt")
     @domain::count("ap_ssid_transmit_bytes_observation_count")
     source_hwSsidAirportTransmitBytes: ByteCount,
-    @m::column("hwSsidAirportRecvBytesEffcnt")
-    @g::view("ap_radio_ssid_kpi__hwSsidAirportRecvBytesEffcnt", True, g::numeric_filters)
-    source_hwSsidAirportRecvBytesEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("hwSsidAirportTransmitBytesEffcnt")
-    @g::view("ap_radio_ssid_kpi__hwSsidAirportTransmitBytesEffcnt", True, g::numeric_filters)
-    source_hwSsidAirportTransmitBytesEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("connectedTerminalsEffcnt")
-    @g::view("ap_radio_ssid_kpi__connectedTerminalsEffcnt", True, g::numeric_filters)
-    source_connectedTerminalsEffcnt: statistic_quantity::EffectiveCount,
 };
 def device: r::Endpoint = domain::endpoint(NetworkApRadioSsidKPI.type, "parent_id");
 def terminal_statistics: samples::Group(q::Count) = samples::group(

@@ -19,22 +19,23 @@ type TenantById = struct(TenantId);
 @domain::entity_by("Device")
 type DeviceById = struct(DeviceId);
 @knowledge_policy::reverse_references(True)
-type DeviceCommuState = enum {
+type DeviceStatus = enum {
     @ev::rename("0")
-    @ev::alias("online")
-    Online,
+    Normal,
     @ev::rename("1")
-    @ev::alias("offline")
+    @ev::alias("3")
     Offline,
-    @ev::rename("other")
-    Other,
+    @ev::rename("2")
+    Alarm,
+    @ev::rename("4")
+    Unregistered,
 };
 
 @edsl::reference("id", ["id"])
 @domain::subject("Device", "id")
-@g::groupable(["device_commu_state", "device_class", "device_manufacturer"])
+@g::groupable(["EntNetworkElementView_unifiedStatus", "device_class", "device_manufacturer"])
 @r::sources("device_belongs_to_tenant", ["source_EntNetworkElement_X_TENANT_VIEW"])
-@domain::dataset("device", "EntNetworkElement", ["id"])
+@domain::dataset("device", "EntNetworkElementView", ["id"])
 @domain::record_counts(["device_count"])
 @v::computed_domain(device_class_domain, "device_class", "classification", DeviceClass::Unknown)
 type IEntNetworkElement = struct {
@@ -44,9 +45,9 @@ type IEntNetworkElement = struct {
     @edsl::field_role(edsl::FieldRole::Classification)
     @g::exact("device_class_raw")
     classification: String,
-    @m::column("commuState")
-    @g::exact("device_commu_state")
-    commu_state: DeviceCommuState,
+    @m::column("unifiedStatus")
+    @g::exact("EntNetworkElementView_unifiedStatus")
+    unified_status: Option(DeviceStatus),
     @g::exact("device_id")
     id: DeviceById,
     @m::column("tenantId")
@@ -105,26 +106,18 @@ type IEntNetworkElement = struct {
 };
 
 @domain::subject("Tenant", "id")
-@g::groupable(["tenant_industry"])
-@domain::dataset("tenant", "X_TENANT_VIEW", ["id"])
+
+@domain::dataset("tenant", "V_TENANT", ["id"])
 @domain::record_counts(["tenant_count"])
 @domain::relations(relations)
 type XTenantView = struct {
-    @m::column("TENANT_ID")
+    @m::column("REL_TENANT_ID")
     @g::exact("tenant_id")
     id: TenantById,
     @m::column("TENANT_NAME")
     @g::search("tenant_name")
     @edsl::field_role(edsl::FieldRole::Appellation)
     name: String,
-    @m::column("INDUSTRY")
-    @g::exact("tenant_industry")
-    @edsl::field_role(edsl::FieldRole::Classification)
-    industry: String,
-    # 沿用现有 Local 毫秒假定，不从整数编码推断 UTC。
-    @m::column("TENANT_ACCESS_TIME")
-    @g::epoch_millis("tenant_access_ms")
-    access_time: s::EpochMillis,
 };
 
 def tenant_subject: r::Endpoint = domain::endpoint(XTenantView.type, "id");
@@ -155,4 +148,4 @@ pub use self::{
     SiteId,
 };
 
-pub use self::{DeviceCommuState};
+pub use self::{DeviceStatus};

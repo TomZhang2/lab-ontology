@@ -16,18 +16,7 @@ type StorageById = struct(StorageId);
 use ontology::quantity::{Ratio, Megabytes};
 @edsl::reference("id", ["id"])
 @domain::subject("Storage", "id")
-@g::groupable(
-    [
-        "storage_running_status",
-        "storage_device__classification",
-        "storage_device__connectStatus",
-        "storage_device__deviceType",
-        "storage_device__healthStatus",
-        "storage_device__powerStatus",
-        "storage_device_subclass",
-        "storage_device__manufacturer"
-    ]
-)
+@g::groupable(["HuaweiStorageDevice_unifiedStatus", "storage_device__deviceType", "storage_device_subclass", "storage_device__manufacturer"])
 @r::sources(
     "storage_device_belongs_to_tenant",
     ["source_HuaweiStorageDeviceAssociationX_TENANT_VIEW"]
@@ -50,9 +39,6 @@ type HuaweiStorageDevice = struct {
     parent_res_id: domain::Reference(site::SiteById),
     @m::column("projectId")
     project_id: domain::Reference(site::SiteById),
-    @m::column("runningStatus")
-    @g::exact("storage_running_status")
-    running_status: StorageRunningStatus,
     @m::column("subClassName")
     @g::exact("storage_device_subclass")
     @edsl::field_role(edsl::FieldRole::Appellation)
@@ -78,24 +64,15 @@ type HuaweiStorageDevice = struct {
     @m::column("belongSeries")
     @g::search("storage_device__belongSeries")
     source_belongSeries: String,
-    @m::column("powerStatus")
-    @g::exact("storage_device__powerStatus")
-    source_powerStatus: StorageDevicePowerStatus,
-    @m::column("classification")
-    @g::exact("storage_device__classification")
-    source_classification: StorageDeviceClassification,
     @m::column("hotPatchVersion")
     @g::search("storage_device__hotPatchVersion")
     source_hotPatchVersion: String,
     @m::column("deviceType")
     @g::exact("storage_device__deviceType")
     source_deviceType: StorageDeviceDeviceType,
-    @m::column("healthStatus")
-    @g::exact("storage_device__healthStatus")
-    source_healthStatus: StorageDeviceHealthStatus,
-    @m::column("connectStatus")
-    @g::exact("storage_device__connectStatus")
-    source_connectStatus: StorageDeviceConnectStatus,
+    @m::column("unifiedStatus")
+    @g::exact("HuaweiStorageDevice_unifiedStatus")
+    unified_status: Option(i::DeviceStatus),
     @m::column("usedCapacity")
     @g::view("storage_device__usedCapacity", True, g::numeric_filters)
     source_usedCapacity: Megabytes,

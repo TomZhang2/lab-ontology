@@ -24,32 +24,12 @@ def online_statistics: samples::Group(Percent) = samples::group(
     None
 );
 @domain::bind(i::DeviceById.type, "source_resId")
-@g::groupable(["source_NetworkDeviceOnlineKPI__classification"])
 @domain::dataset(
     "source_NetworkDeviceOnlineKPI",
-    "NetworkDeviceOnlineKPI",
+    "DeviceOnlineKPI",
     ["source_resId", "source_tenantId", "source_ts"]
 )
 @domain::metric("source_ts")
-@domain::relations(source_relations)
-@v::computed(
-    "source_NetworkDeviceOnlineKPI__classification",
-    "source_classification",
-    i::DeviceClass.type,
-    [
-        v::member(i::DeviceClass::Wac, ["ne.category.ac", "AC", "WAC"]),
-        v::member(i::DeviceClass::Lsw, ["ne.category.switch", "LSW"]),
-        v::member(i::DeviceClass::Router, ["ne.category.router", "AR"]),
-        v::member(i::DeviceClass::Firewall, ["ne.category.firewall", "FW"]),
-        v::member(i::DeviceClass::Ap, ["ne.category.fatap", "AP"]),
-        v::member(i::DeviceClass::Tianguan, ["TianGuan"]),
-        v::member(i::DeviceClass::Printer, ["ne.category.printer", "printer"]),
-        v::member(i::DeviceClass::Ups, ["ne.category.ups", "ups"]),
-        v::member(i::DeviceClass::Lb, ["ne.category.lb", "lb"]),
-        v::member(i::DeviceClass::Others, ["ne.category.unknown"])
-    ],
-    i::DeviceClass::Unknown
-)
 type NetworkDeviceOnlineKPI = struct {
     @m::column("ts")
     @g::view("source_NetworkDeviceOnlineKPI__ts", True, g::numeric_filters)
@@ -70,12 +50,6 @@ type NetworkDeviceOnlineKPI = struct {
     @m::column("projectId")
     @g::exact("source_NetworkDeviceOnlineKPI__projectId")
     source_projectId: String,
-    @m::column("deviceName")
-    @g::search("source_NetworkDeviceOnlineKPI__deviceName")
-    source_deviceName: String,
-    @m::column("classification")
-    @g::exact("source_NetworkDeviceOnlineKPI__classification_raw")
-    source_classification: String,
     @m::column("onlineRate")
     @g::view("source_NetworkDeviceOnlineKPI__onlineRate", True, g::numeric_filters)
     @samples::field(
@@ -95,12 +69,3 @@ type NetworkDeviceOnlineKPI = struct {
 };
 
 pub use self::{NetworkDeviceOnlineKPI};
-
-def source_relations: Array(r::Relation) = [
-    r::relation(
-        "source_EntNetworkElement_NetworkDeviceOnlineKPI",
-        i::device_subject,
-        domain::endpoint(NetworkDeviceOnlineKPI.type, "source_resId"),
-        {from: edsl::Cardinality::Optional, to: edsl::Cardinality::Many0}
-    )
-];

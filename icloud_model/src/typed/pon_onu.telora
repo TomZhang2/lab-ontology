@@ -12,7 +12,7 @@ use ontology::relations as r;
 use ontology::ontology as edsl;
 use super::pon_device as p;
 @domain::subject("PonElement", "id")
-@g::groupable(["pon_onu_role__adminState", "pon_onu_role__commuState"])
+@g::groupable(["EntPonElement_unifiedStatus", "pon_onu_role__adminState"])
 @domain::dataset("pon_onu_role", "EntPonElement", ["id"])
 @domain::record_counts(["onu_count"])
 @edsl::dataset_description("ONU 角色清单", "仅包含 ONU，每个 ONU 身份一行；onu_count 是 ONU 台数，不是 KPI 采样条数")
@@ -77,9 +77,9 @@ type IEntPonElement = struct {
     @m::column("productName")
     @g::search("pon_onu_role__productName")
     source_productName: String,
-    @m::column("commuState")
-    @g::exact("pon_onu_role__commuState")
-    source_commuState: p::PonCommuState,
+    @m::column("unifiedStatus")
+    @g::exact("EntPonElement_unifiedStatus")
+    unified_status: Option(i::DeviceStatus),
     @m::column("refParentSubnet")
     @g::exact("pon_onu_role__refParentSubnet")
     source_refParentSubnet: i::SiteId,

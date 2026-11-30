@@ -56,46 +56,22 @@ type PonDeviceEthernetPortKPI = struct {
     source_portName: String,
     @m::column("hwOpticsRxPower")
     @g::view("source_PonDeviceEthernetPortKPI__hwOpticsRxPower", True, g::numeric_filters)
-    @samples::valid_count("source_hwOpticsRxPowerEffcnt")
     source_hwOpticsRxPower: RxOpticalPower,
     @m::column("hwOpticsTxPower")
     @g::view("source_PonDeviceEthernetPortKPI__hwOpticsTxPower", True, g::numeric_filters)
-    @samples::valid_count("source_hwOpticsTxPowerEffcnt")
     source_hwOpticsTxPower: TxOpticalPower,
     @m::column("ifHCInOctets")
     @g::view("source_PonDeviceEthernetPortKPI__ifHCInOctets", True, g::numeric_filters)
-    @samples::valid_count("source_ifHCInOctetsEffcnt")
     source_ifHCInOctets: ReceivedOctets,
     @m::column("ifHCOutOctets")
     @g::view("source_PonDeviceEthernetPortKPI__ifHCOutOctets", True, g::numeric_filters)
-    @samples::valid_count("source_ifHCOutOctetsEffcnt")
     source_ifHCOutOctets: TransmittedOctets,
     @m::column("ifInBandRate")
     @g::view("source_PonDeviceEthernetPortKPI__ifInBandRate", True, g::numeric_filters)
-    @samples::valid_count("source_ifInBandRateEffcnt")
     source_ifInBandRate: ReceiveUtilization,
     @m::column("ifOutBandRate")
     @g::view("source_PonDeviceEthernetPortKPI__ifOutBandRate", True, g::numeric_filters)
-    @samples::valid_count("source_ifOutBandRateEffcnt")
     source_ifOutBandRate: TransmitUtilization,
-    @m::column("hwOpticsRxPowerEffcnt")
-    @g::view("source_PonDeviceEthernetPortKPI__hwOpticsRxPowerEffcnt", True, g::numeric_filters)
-    source_hwOpticsRxPowerEffcnt: EffectiveCount,
-    @m::column("hwOpticsTxPowerEffcnt")
-    @g::view("source_PonDeviceEthernetPortKPI__hwOpticsTxPowerEffcnt", True, g::numeric_filters)
-    source_hwOpticsTxPowerEffcnt: EffectiveCount,
-    @m::column("ifHCInOctetsEffcnt")
-    @g::view("source_PonDeviceEthernetPortKPI__ifHCInOctetsEffcnt", True, g::numeric_filters)
-    source_ifHCInOctetsEffcnt: EffectiveCount,
-    @m::column("ifHCOutOctetsEffcnt")
-    @g::view("source_PonDeviceEthernetPortKPI__ifHCOutOctetsEffcnt", True, g::numeric_filters)
-    source_ifHCOutOctetsEffcnt: EffectiveCount,
-    @m::column("ifInBandRateEffcnt")
-    @g::view("source_PonDeviceEthernetPortKPI__ifInBandRateEffcnt", True, g::numeric_filters)
-    source_ifInBandRateEffcnt: EffectiveCount,
-    @m::column("ifOutBandRateEffcnt")
-    @g::view("source_PonDeviceEthernetPortKPI__ifOutBandRateEffcnt", True, g::numeric_filters)
-    source_ifOutBandRateEffcnt: EffectiveCount,
 };
 def owner: r::Endpoint = domain::endpoint(PonDeviceEthernetPortKPI.type, "source_parentId");
 

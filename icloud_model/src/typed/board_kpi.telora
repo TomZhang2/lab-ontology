@@ -52,7 +52,6 @@ type NetworkDeviceBoardKPI = struct {
             {statistic: samples::Statistic::Min, publish: "board_cpu_usage_min"}
         ]
     )
-    @samples::valid_count("source_cpuUsageEffcnt")
     @domain::count("board_cpu_usage_observation_count")
     source_cpuUsage: metric::CpuUtilization,
     @m::column("memUsage")
@@ -65,7 +64,6 @@ type NetworkDeviceBoardKPI = struct {
             {statistic: samples::Statistic::Min, publish: "board_memory_usage_min"}
         ]
     )
-    @samples::valid_count("source_memUsageEffcnt")
     @domain::count("board_memory_usage_observation_count")
     source_memUsage: metric::MemoryUtilization,
     @m::column("hwEntityTemperature")
@@ -78,18 +76,8 @@ type NetworkDeviceBoardKPI = struct {
             {statistic: samples::Statistic::Min, publish: "board_temperature_min"}
         ]
     )
-    @samples::valid_count("source_hwEntityTemperatureEffcnt")
     @domain::count("board_temperature_observation_count")
     source_hwEntityTemperature: p::DegreesCelsius,
-    @m::column("cpuUsageEffcnt")
-    @g::view("source_NetworkDeviceBoardKPI__cpuUsageEffcnt", True, g::numeric_filters)
-    source_cpuUsageEffcnt: EffectiveCount,
-    @m::column("memUsageEffcnt")
-    @g::view("source_NetworkDeviceBoardKPI__memUsageEffcnt", True, g::numeric_filters)
-    source_memUsageEffcnt: EffectiveCount,
-    @m::column("hwEntityTemperatureEffcnt")
-    @g::view("source_NetworkDeviceBoardKPI__hwEntityTemperatureEffcnt", True, g::numeric_filters)
-    source_hwEntityTemperatureEffcnt: EffectiveCount,
 };
 
 pub use self::{NetworkDeviceBoardKPI};

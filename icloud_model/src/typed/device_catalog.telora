@@ -15,28 +15,25 @@ type CatalogId = struct(String);
 @domain::entity_by("DeviceCatalog")
 type DeviceCatalogById = struct(CatalogId);
 @domain::subject("DeviceCatalog", "source_ID")
-@g::groupable(["source_T_DEVICE_ALL__CATEGORY"])
+
 @domain::record_counts(["device_catalog_count"])
-@domain::dataset("source_T_DEVICE_ALL", "T_DEVICE_ALL", ["source_ID"])
+@domain::dataset("source_T_DEVICE_ALL", "V_DEVICE_ALL", ["source_ID"])
 type TDeviceAll = struct {
-    @m::column("ID")
+    @m::column("RES_ID")
     @g::exact("source_T_DEVICE_ALL__ID")
     source_ID: DeviceCatalogById,
-    @m::column("NAME")
+    @m::column("DEVICE_NAME")
     @g::search("source_T_DEVICE_ALL__NAME")
     @edsl::field_role(edsl::FieldRole::Appellation)
     source_NAME: String,
-    @m::column("CATEGORY")
-    @g::exact("source_T_DEVICE_ALL__CATEGORY")
-    source_CATEGORY: SourceTDEVICEALLCATEGORY,
-    @m::column("IP")
+    @m::column("IP_ADDRESS")
     @g::search("source_T_DEVICE_ALL__IP")
     @g::ipv4_view("source_T_DEVICE_ALL__IP_ipv4")
     source_IP: String,
     @m::column("MAC")
     @g::search("source_T_DEVICE_ALL__MAC")
     source_MAC: String,
-    @m::column("CLASS_NAME")
+    @m::column("CLASSIFICATION")
     @g::exact("source_T_DEVICE_ALL__CLASS_NAME")
     @edsl::field_role(edsl::FieldRole::Appellation)
     source_CLASS_NAME: String,

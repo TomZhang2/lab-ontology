@@ -13,7 +13,7 @@ type FrameDn = struct(String);
 type FrameByDn = struct(FrameDn);
 
 @domain::subject("Frame", "frame_dn")
-@g::groupable(["frame_oper_state", "frame__adminState"])
+@g::groupable(["frame__adminState"])
 @r::sources("frame_belongs_to_device", ["source_EntNetworkElement_EnterpriseFrame"])
 @domain::dataset("frame", "EnterpriseFrame", [])
 @edsl::reference("dn", ["frame_dn"])
@@ -26,9 +26,9 @@ type IEnterpriseFrame = struct {
     ref_parent_ne: Option(domain::Reference(i::DeviceById)),
     @m::column("tenantId")
     tenant_id: Option(domain::Reference(i::TenantById)),
-    @m::column("operState")
-    @g::exact("frame_oper_state")
-    oper_state: Option(FrameOperState),
+    @m::column("unifiedRunningStatus")
+    @g::exact("EnterpriseFrame_unifiedRunningStatus")
+    unified_status: Option(Int),
     @m::column("manufacturer")
     @g::search("frame__manufacturer")
     source_manufacturer: Option(String),

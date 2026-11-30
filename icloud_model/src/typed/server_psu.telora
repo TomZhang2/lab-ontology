@@ -15,7 +15,7 @@ type ComponentId = struct(String);
 @domain::entity_by("ServerPsu")
 type ServerPsuById = struct(ComponentId);
 @domain::subject("ServerPsu", "id")
-@g::groupable(["server_psu_health", "server_psu__redundancyMode", "server_psu__workMode"])
+@g::groupable(["server_psu__redundancyMode", "server_psu__workMode"])
 @domain::record_counts(["server_psu_count"])
 @r::sources("psu_parent_server", ["source_PhysicalServer_PhysicalServerPSU"])
 @r::sources("psu_belongs_to_tenant", ["source_PhysicalServerPSU_X_TENANT_VIEW"])
@@ -49,9 +49,9 @@ type PhysicalServerPSU = struct {
     tenant_id: domain::Reference(i::TenantById),
     @g::search("server_psu_manufacturer")
     manufacturer: String,
-    @m::column("healthStatus")
-    @g::exact("server_psu_health")
-    health_status: ServerPsuHealth,
+    @m::column("unifiedHealthStatus")
+    @g::exact("PhysicalServerPSU_unifiedHealthStatus")
+    unified_status: Option(Int),
     @m::column("name")
     @g::search("server_psu__name")
     @edsl::field_role(edsl::FieldRole::Appellation)
@@ -71,9 +71,6 @@ type PhysicalServerPSU = struct {
     @m::column("slotId")
     @g::view("server_psu__slotId", True, g::numeric_filters)
     source_slotId: Int,
-    @m::column("psuName")
-    @g::search("server_psu__psuName")
-    source_psuName: String,
     @m::column("projectId")
     @g::exact("server_psu__projectId")
     source_projectId: String,

@@ -13,9 +13,7 @@ type CollaborationId = struct(String);
 @domain::entity_by("Collaboration")
 type CollaborationById = struct(CollaborationId);
 @domain::subject("Collaboration", "source_id")
-@g::groupable(
-    ["source_EntCollaborationElement__classification", "source_EntCollaborationElement__operState"]
-)
+@g::groupable(["EntCollaborationElement_unifiedStatus", "source_EntCollaborationElement__classification"])
 @domain::record_counts(["collaboration_count"])
 @domain::dataset("source_EntCollaborationElement", "EntCollaborationElement", ["source_id"])
 @domain::relations(relations)
@@ -47,9 +45,9 @@ type IEntCollaborationElement = struct {
     @m::column("projectId")
     @g::exact("source_EntCollaborationElement__projectId")
     source_projectId: String,
-    @m::column("operState")
-    @g::exact("source_EntCollaborationElement__operState")
-    source_operState: SourceEntCollaborationElementOperState,
+    @m::column("unifiedStatus")
+    @g::exact("EntCollaborationElement_unifiedStatus")
+    unified_status: Option(i::DeviceStatus),
     @m::column("version")
     @g::search("source_EntCollaborationElement__version")
     source_version: String,

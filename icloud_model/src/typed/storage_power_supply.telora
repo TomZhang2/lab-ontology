@@ -16,15 +16,7 @@ type ComponentId = struct(String);
 @domain::entity_by("StoragePowerSupply")
 type StoragePowerSupplyById = struct(ComponentId);
 @domain::subject("StoragePowerSupply", "source_id")
-@g::groupable(
-    [
-        "source_SYS_PowerSupply__healthStatus",
-        "source_SYS_PowerSupply__powerMode",
-        "source_SYS_PowerSupply__powerType",
-        "source_SYS_PowerSupply__runningStatus",
-        "source_SYS_PowerSupply__boardType"
-    ]
-)
+@g::groupable(["source_SYS_PowerSupply__powerMode", "source_SYS_PowerSupply__powerType", "source_SYS_PowerSupply__runningStatus", "source_SYS_PowerSupply__boardType"])
 @domain::record_counts(["storage_power_supply_count"])
 @domain::dataset("source_SYS_PowerSupply", "SYS_PowerSupply", ["source_id"])
 @domain::relations(relations)
@@ -98,9 +90,9 @@ type SysPowerSupply = struct {
     @m::column("runningStatus")
     @g::exact("source_SYS_PowerSupply__runningStatus")
     source_runningStatus: SourceSYSPowerSupplyRunningStatus,
-    @m::column("healthStatus")
-    @g::exact("source_SYS_PowerSupply__healthStatus")
-    source_healthStatus: SourceSYSPowerSupplyHealthStatus,
+    @m::column("unifiedHealthStatus")
+    @g::exact("SYS_PowerSupply_unifiedHealthStatus")
+    unified_status: Option(Int),
     @m::column("manufacturer")
     @g::search("source_SYS_PowerSupply__manufacturer")
     source_manufacturer: String,

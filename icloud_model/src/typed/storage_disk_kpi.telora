@@ -65,7 +65,6 @@ type StorageHardDriveKPI = struct {
             {statistic: samples::Statistic::Min, publish: "storage_disk_usage_min"}
         ]
     )
-    @samples::valid_count("source_utilityEffcnt")
     @domain::count("storage_disk_usage_observation_count")
     source_utility: metric::StorageDiskUtilization,
     @m::column("avgreadiosize")
@@ -78,7 +77,6 @@ type StorageHardDriveKPI = struct {
             {statistic: samples::Statistic::Min, publish: "storage_disk_read_io_size_min"}
         ]
     )
-    @samples::valid_count("source_avgreadiosizeEffcnt")
     @domain::count("storage_disk_read_io_size_observation_count")
     source_avgreadiosize: StorageIoSize,
     @m::column("avgwriteiosize")
@@ -91,18 +89,8 @@ type StorageHardDriveKPI = struct {
             {statistic: samples::Statistic::Min, publish: "storage_disk_write_io_size_min"}
         ]
     )
-    @samples::valid_count("source_avgwriteiosizeEffcnt")
     @domain::count("storage_disk_write_io_size_observation_count")
     source_avgwriteiosize: StorageIoSize,
-    @m::column("utilityEffcnt")
-    @g::view("source_StorageHardDriveKPI__utilityEffcnt", True, g::numeric_filters)
-    source_utilityEffcnt: EffectiveCount,
-    @m::column("avgreadiosizeEffcnt")
-    @g::view("source_StorageHardDriveKPI__avgreadiosizeEffcnt", True, g::numeric_filters)
-    source_avgreadiosizeEffcnt: EffectiveCount,
-    @m::column("avgwriteiosizeEffcnt")
-    @g::view("source_StorageHardDriveKPI__avgwriteiosizeEffcnt", True, g::numeric_filters)
-    source_avgwriteiosizeEffcnt: EffectiveCount,
 };
 
 pub use self::{StorageHardDriveKPI};

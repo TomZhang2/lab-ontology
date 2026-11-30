@@ -41,7 +41,6 @@ type ServerDeviceKPI = struct {
             {statistic: samples::Statistic::Min, publish: "server_memory_sample_min"}
         ]
     )
-    @samples::valid_count("source_memUsageEffcnt")
     @domain::count("server_memory_usage_observation_count")
     mem_usage: metric::MemoryUtilization,
     @m::column("cpuUsage")
@@ -55,7 +54,6 @@ type ServerDeviceKPI = struct {
             {statistic: samples::Statistic::Min, publish: "server_cpu_sample_min"}
         ]
     )
-    @samples::valid_count("source_cpuUsageEffcnt")
     @domain::count("server_cpu_usage_observation_count")
     cpu_usage: metric::CpuUtilization,
     @m::column("averagePower")
@@ -68,7 +66,6 @@ type ServerDeviceKPI = struct {
             {statistic: samples::Statistic::Min, publish: "server_average_power_min"}
         ]
     )
-    @samples::valid_count("source_averagePowerEffcnt")
     @domain::count("server_average_power_observation_count")
     average_power: Watts,
     @m::column("parentId")
@@ -87,7 +84,6 @@ type ServerDeviceKPI = struct {
             {statistic: samples::Statistic::Min, publish: "server_system_power_min"}
         ]
     )
-    @samples::valid_count("source_systemPowerEffcnt")
     @domain::count("server_system_power_observation_count")
     source_systemPower: Watts,
     @m::column("peakPower")
@@ -100,24 +96,8 @@ type ServerDeviceKPI = struct {
             {statistic: samples::Statistic::Min, publish: "server_peak_power_min"}
         ]
     )
-    @samples::valid_count("source_peakPowerEffcnt")
     @domain::count("server_peak_power_observation_count")
     source_peakPower: Watts,
-    @m::column("cpuUsageEffcnt")
-    @g::view("server_kpi__cpuUsageEffcnt", True, g::numeric_filters)
-    source_cpuUsageEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("memUsageEffcnt")
-    @g::view("server_kpi__memUsageEffcnt", True, g::numeric_filters)
-    source_memUsageEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("systemPowerEffcnt")
-    @g::view("server_kpi__systemPowerEffcnt", True, g::numeric_filters)
-    source_systemPowerEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("averagePowerEffcnt")
-    @g::view("server_kpi__averagePowerEffcnt", True, g::numeric_filters)
-    source_averagePowerEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("peakPowerEffcnt")
-    @g::view("server_kpi__peakPowerEffcnt", True, g::numeric_filters)
-    source_peakPowerEffcnt: statistic_quantity::EffectiveCount,
 };
 def owner: r::Endpoint = domain::endpoint(ServerDeviceKPI.type, "res_id");
 def statistics: samples::Group(Percent) = samples::group(

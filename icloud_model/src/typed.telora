@@ -31,8 +31,6 @@ pub mod fc_switch;
 mod ap_quantities;
 pub mod ap_kpi;
 pub mod ap_radio_kpi;
-pub mod cell_link_quality;
-pub mod cell_link_traffic;
 pub mod board_kpi;
 pub mod network_online_kpi;
 pub mod server_disk;
@@ -91,8 +89,6 @@ def roots: Array(Type) = [
     fc_switch::FCSwitchDevice.type,
     ap_kpi::NetworkAPKPI.type,
     ap_radio_kpi::NetworkApRadioKPI.type,
-    cell_link_quality::NetworkCellLinkQualityKPI.type,
-    cell_link_traffic::NetworkCellLinkTrafficKPI.type,
     board_kpi::NetworkDeviceBoardKPI.type,
     network_online_kpi::NetworkDeviceOnlineKPI.type,
     server_disk::PhysicalServerDisk.type,

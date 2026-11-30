@@ -17,24 +17,16 @@ use ontology::ontology as edsl;
 type StorageDiskById = struct(String);
 @domain::subject("StorageDisk", "source_id")
 @domain::record_counts(["storage_disk_count"])
-@g::groupable(
-    [
-        "source_SYS_StorageDisk__devRole",
-        "source_SYS_StorageDisk__diskType",
-        "source_SYS_StorageDisk__displayHealthStatus",
-        "source_SYS_StorageDisk__logicalType",
-        "source_SYS_StorageDisk__role"
-    ]
-)
+@g::groupable(["source_SYS_StorageDisk__devRole", "source_SYS_StorageDisk__diskType", "source_SYS_StorageDisk__logicalType", "source_SYS_StorageDisk__role"])
 @domain::dataset("source_SYS_StorageDisk", "SYS_StorageDisk", ["source_id"])
 @domain::relations(relations)
 type SysStorageDisk = struct {
-    @m::column("id")
+    @m::column("diskId")
     @g::exact("storage_disk_id")
     source_id: StorageDiskById,
-    @m::column("displayHealthStatus")
-    @g::exact("source_SYS_StorageDisk__displayHealthStatus")
-    source_displayHealthStatus: SourceSYSStorageDiskDisplayHealthStatus,
+    @m::column("unifiedHealthStatus")
+    @g::exact("SYS_StorageDisk_unifiedHealthStatus")
+    unified_status: Option(Int),
     @m::column("vendor")
     @g::search("source_SYS_StorageDisk__vendor")
     source_vendor: String,
@@ -75,9 +67,6 @@ type SysStorageDisk = struct {
     @m::column("wearRate")
     @g::exact("source_SYS_StorageDisk__wearRate")
     source_wearRate: String,
-    @m::column("diskId")
-    @g::exact("source_SYS_StorageDisk__diskId")
-    source_diskId: String,
     @m::column("speed")
     @g::exact("source_SYS_StorageDisk__speed")
     source_speed: String,

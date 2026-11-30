@@ -51,7 +51,6 @@ type StorageDeviceKPI = struct {
             {statistic: samples::Statistic::Min, publish: "storage_cpu_sample_min"}
         ]
     )
-    @samples::valid_count("source_cpuusageEffcnt")
     @domain::count("storage_cpu_usage_observation_count")
     source_cpuusage: metric::CpuUtilization,
     @m::column("memoryusage")
@@ -64,15 +63,8 @@ type StorageDeviceKPI = struct {
             {statistic: samples::Statistic::Min, publish: "storage_memory_usage_min"}
         ]
     )
-    @samples::valid_count("source_memoryusageEffcnt")
     @domain::count("storage_memory_usage_observation_count")
     source_memoryusage: metric::MemoryUtilization,
-    @m::column("cpuusageEffcnt")
-    @g::view("source_StorageDeviceKPI__cpuusageEffcnt", True, g::numeric_filters)
-    source_cpuusageEffcnt: EffectiveCount,
-    @m::column("memoryusageEffcnt")
-    @g::view("source_StorageDeviceKPI__memoryusageEffcnt", True, g::numeric_filters)
-    source_memoryusageEffcnt: EffectiveCount,
 };
 def storage_owner: r::Endpoint = domain::endpoint(StorageDeviceKPI.type, "storage_owner");
 def fc_owner: r::Endpoint = domain::endpoint(StorageDeviceKPI.type, "fc_owner");

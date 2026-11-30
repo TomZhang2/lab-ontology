@@ -14,7 +14,7 @@ type PonId = struct(String);
 type PonElementById = struct(PonId);
 
 @domain::subject("PonElement", "id")
-@g::groupable(["pon_class", "pon_commu_state", "pon_device__adminState"])
+@g::groupable(["EntPonElement_unifiedStatus", "pon_class", "pon_device__adminState"])
 @domain::record_counts(["pon_device_count"])
 @domain::dataset("pon_device", "EntPonElement", ["id"])
 @domain::relations(relations)
@@ -26,9 +26,9 @@ type IEntPonElement = struct {
 
     @g::exact("pon_class")
     classification: PonClass,
-    @m::column("commuState")
-    @g::exact("pon_commu_state")
-    commu_state: PonCommuState,
+    @m::column("unifiedStatus")
+    @g::exact("EntPonElement_unifiedStatus")
+    unified_status: Option(i::DeviceStatus),
     @m::column("createTime")
     @g::field_view(
         g::dimension_group("pon_create_ms_time", s::EpochMillis.type, True, g::time_filters),

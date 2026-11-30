@@ -21,18 +21,9 @@ type MeanPortCount = struct(count_quantity::MeanCount);
 @count_quantity::mean_result(MeanPortCount.type)
 type PortCount = struct(count_quantity::Count);
 @domain::subject("FcSwitch", "source_id")
-@g::groupable(
-    [
-        "source_FCSwitchDevice__classification",
-        "source_FCSwitchDevice__connectStatus",
-        "source_FCSwitchDevice__deviceType",
-        "source_FCSwitchDevice__healthStatus",
-        "source_FCSwitchDevice__powerStatus",
-        "source_FCSwitchDevice__runningStatus",
-        "source_FCSwitchDevice__subClassName"
-    ]
-)
+
 @domain::record_counts(["fc_switch_count"])
+@g::groupable(["FCSwitchDevice_unifiedStatus"])
 @domain::dataset("source_FCSwitchDevice", "FCSwitchDevice", ["source_id"])
 @domain::relations(relations)
 @domain::alternatives(alternatives)
@@ -46,9 +37,6 @@ type FCSwitchDevice = struct {
     @m::column("unUsedCapacity")
     @g::view("source_FCSwitchDevice__unUsedCapacity", True, g::numeric_filters)
     source_unUsedCapacity: Megabytes,
-    @m::column("subClassName")
-    @g::exact("source_FCSwitchDevice__subClassName")
-    source_subClassName: SourceFCSwitchDeviceSubClassName,
     @m::column("nativeId")
     @g::exact("source_FCSwitchDevice__nativeId")
     source_nativeId: String,
@@ -79,30 +67,15 @@ type FCSwitchDevice = struct {
     @m::column("projectId")
     @g::exact("source_FCSwitchDevice__projectId")
     source_projectId: domain::Reference(site::SiteById),
-    @m::column("powerStatus")
-    @g::exact("source_FCSwitchDevice__powerStatus")
-    source_powerStatus: SourceFCSwitchDevicePowerStatus,
-    @m::column("classification")
-    @g::exact("source_FCSwitchDevice__classification")
-    source_classification: SourceFCSwitchDeviceClassification,
     @m::column("hotPatchVersion")
     @g::search("source_FCSwitchDevice__hotPatchVersion")
     source_hotPatchVersion: String,
-    @m::column("deviceType")
-    @g::exact("source_FCSwitchDevice__deviceType")
-    source_deviceType: SourceFCSwitchDeviceDeviceType,
     @m::column("parentResId")
     @g::exact("source_FCSwitchDevice__parentResId")
     source_parentResId: domain::Reference(site::SiteById),
-    @m::column("runningStatus")
-    @g::exact("source_FCSwitchDevice__runningStatus")
-    source_runningStatus: SourceFCSwitchDeviceRunningStatus,
-    @m::column("healthStatus")
-    @g::exact("source_FCSwitchDevice__healthStatus")
-    source_healthStatus: SourceFCSwitchDeviceHealthStatus,
-    @m::column("connectStatus")
-    @g::exact("source_FCSwitchDevice__connectStatus")
-    source_connectStatus: SourceFCSwitchDeviceConnectStatus,
+    @m::column("unifiedStatus")
+    @g::exact("FCSwitchDevice_unifiedStatus")
+    unified_status: Option(i::DeviceStatus),
     @m::column("usedCapacity")
     @g::view("source_FCSwitchDevice__usedCapacity", True, g::numeric_filters)
     source_usedCapacity: Megabytes,
@@ -128,9 +101,6 @@ type FCSwitchDevice = struct {
     @m::column("version")
     @g::search("source_FCSwitchDevice__version")
     source_version: String,
-    @m::column("serialNum")
-    @g::search("source_FCSwitchDevice__serialNum")
-    source_serialNum: String,
     @m::column("virtualFabricId")
     @g::exact("source_FCSwitchDevice__virtualFabricId")
     source_virtualFabricId: String,

@@ -12,7 +12,7 @@ type ComponentId = struct(String);
 @domain::entity_by("ServerFan")
 type ServerFanById = struct(ComponentId);
 @domain::subject("ServerFan", "id")
-@g::groupable(["server_fan__healthStatus"])
+
 @r::sources("fan_parent_server", ["source_PhysicalServer_PhysicalServerFan"])
 @r::sources("fan_belongs_to_tenant", ["source_PhysicalServerFan_X_TENANT_VIEW"])
 @domain::dataset("server_fan", "PhysicalServerFan", ["id"])
@@ -36,12 +36,9 @@ type PhysicalServerFan = struct {
     @m::column("slotId")
     @g::view("server_fan__slotId", True, g::numeric_filters)
     source_slotId: Int,
-    @m::column("healthStatus")
-    @g::exact("server_fan__healthStatus")
-    source_healthStatus: ServerFanHealthStatus,
-    @m::column("fanName")
-    @g::search("server_fan__fanName")
-    source_fanName: String,
+    @m::column("unifiedHealthStatus")
+    @g::exact("PhysicalServerFan_unifiedHealthStatus")
+    unified_status: Option(Int),
     @m::column("projectId")
     @g::exact("server_fan__projectId")
     source_projectId: String,

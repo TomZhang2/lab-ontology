@@ -11,7 +11,7 @@ use ontology::relations as r;
 use ontology::ontology as edsl;
 use super::pon_device as p;
 @domain::subject("PonElement", "id")
-@g::groupable(["pon_olt_role__adminState", "pon_olt_role__commuState"])
+@g::groupable(["EntPonElement_unifiedStatus", "pon_olt_role__adminState"])
 @domain::record_counts(["olt_count"])
 @domain::dataset("pon_olt_role", "EntPonElement", ["id"])
 type IEntPonElement = struct {
@@ -63,9 +63,9 @@ type IEntPonElement = struct {
     @m::column("productName")
     @g::search("pon_olt_role__productName")
     source_productName: String,
-    @m::column("commuState")
-    @g::exact("pon_olt_role__commuState")
-    source_commuState: p::PonCommuState,
+    @m::column("unifiedStatus")
+    @g::exact("EntPonElement_unifiedStatus")
+    unified_status: Option(i::DeviceStatus),
     @m::column("refParentSubnet")
     @g::exact("pon_olt_role__refParentSubnet")
     source_refParentSubnet: i::SiteId,

@@ -19,12 +19,7 @@ type MeanChannelCount = struct(count_quantity::MeanCount);
 @count_quantity::mean_result(MeanChannelCount.type)
 type ChannelCount = struct(count_quantity::Count);
 @domain::subject("ServerOpticalModule", "source_id")
-@g::groupable(
-    [
-        "source_PhysicalServerOpticalModule__operStatus",
-        "source_PhysicalServerOpticalModule__transType"
-    ]
-)
+@g::groupable(["source_PhysicalServerOpticalModule__operStatus", "source_PhysicalServerOpticalModule__transType"])
 @domain::record_counts(["server_optical_module_count"])
 @domain::dataset("source_PhysicalServerOpticalModule", "PhysicalServerOpticalModule", ["source_id"])
 @domain::relations(relations)
@@ -39,10 +34,6 @@ type ChannelCount = struct(count_quantity::Count);
     classes::TransceiverKind::Unknown
 )
 type PhysicalServerOpticalModule = struct {
-    @m::column("name")
-    @g::search("source_PhysicalServerOpticalModule__name")
-    @edsl::field_role(edsl::FieldRole::Appellation)
-    source_name: String,
     @m::column("tenantId")
     @g::exact("source_PhysicalServerOpticalModule__tenantId")
     source_tenantId: domain::Reference(i::TenantById),

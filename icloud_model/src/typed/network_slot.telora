@@ -13,7 +13,7 @@ type SlotId = struct(String);
 type NetworkSlotById = struct(SlotId);
 
 @domain::subject("NetworkSlot", "id")
-@g::groupable(["network_slot__adminstatus", "network_slot__operstatus"])
+@g::groupable(["network_slot__adminstatus"])
 @domain::dataset("network_slot", "EnterpriseSlot", ["id"])
 @domain::record_counts(["slot_count"])
 @domain::relations(relations)
@@ -50,9 +50,9 @@ type IEnterpriseSlot = struct {
     @m::column("refParentNE")
     @g::exact("network_slot__refParentNE")
     source_refParentNE: domain::Reference(i::DeviceById),
-    @m::column("operstatus")
-    @g::exact("network_slot__operstatus")
-    source_operstatus: NetworkSlotOperstatus,
+    @m::column("unifiedHealthStatus")
+    @g::exact("EnterpriseSlot_unifiedHealthStatus")
+    unified_status: Option(Int),
     @m::column("adminstatus")
     @g::exact("network_slot__adminstatus")
     source_adminstatus: NetworkSlotAdminstatus,

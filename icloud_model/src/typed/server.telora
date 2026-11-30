@@ -17,12 +17,10 @@ type ServerById = struct(ServerId);
 @domain::entity_by("Server")
 type ServerByOriginId = struct(ServerOriginId);
 @domain::subject("Server", "id")
-@g::groupable(
-    ["server_class", "server_health", "server_device__connectStatus", "server_manufacturer"]
-)
+@g::groupable(["PhysicalServerView_unifiedStatus", "server_class", "server_manufacturer"])
 @r::sources("server_belongs_to_tenant", ["source_PhysicalServer_X_TENANT_VIEW"])
 @r::sources("server_located_at_site", ["source_PhysicalServer_X_SITE_VIEW"])
-@domain::dataset("server_device", "PhysicalServer", ["id"])
+@domain::dataset("server_device", "PhysicalServerView", ["id"])
 @domain::record_counts(["server_device_count"])
 @edsl::dataset_description("服务器清单", "每个服务器身份一行；server_device_count 代表服务器台数，可按健康状态或连接状态分组")
 @domain::relations(relations)
@@ -50,9 +48,9 @@ type PhysicalServer = struct {
 
     @g::exact("server_class")
     classification: ServerClass,
-    @m::column("healthStatus")
-    @g::exact("server_health")
-    health_status: ServerHealth,
+    @m::column("unifiedStatus")
+    @g::exact("PhysicalServerView_unifiedStatus")
+    unified_status: Option(i::DeviceStatus),
     @g::search("server_manufacturer")
     @edsl::field_role(edsl::FieldRole::Classification)
     manufacturer: String,
@@ -77,9 +75,6 @@ type PhysicalServer = struct {
     @m::column("mac")
     @g::search("server_device__mac")
     source_mac: String,
-    @m::column("connectStatus")
-    @g::exact("server_device__connectStatus")
-    source_connectStatus: ServerDeviceConnectStatus,
     @m::column("productName")
     @g::search("server_device__productName")
     source_productName: String,
@@ -196,8 +191,8 @@ type ServerDeviceConnectStatus = enum {
 };
 
 def cardinality: edsl::RelationCardinality = {
-    from: edsl::Cardinality::Optional,
-    to: edsl::Cardinality::Many0
+    from: edsl::Cardinality::Many0,
+    to: edsl::Cardinality::Optional
 };
 def relations: Array(r::Relation) = [
     r::relation(

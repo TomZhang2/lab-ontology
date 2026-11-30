@@ -18,13 +18,7 @@ use ontology::quantity as q;
 )
 type DiskCapacity = struct(Int);
 @domain::subject("ServerDisk", "source_id")
-@g::groupable(
-    [
-        "source_PhysicalServerDisk__healthStatus",
-        "source_PhysicalServerDisk__interfaceType",
-        "source_PhysicalServerDisk__mediaType"
-    ]
-)
+@g::groupable(["source_PhysicalServerDisk__interfaceType", "source_PhysicalServerDisk__mediaType"])
 @domain::record_counts(["server_disk_count"])
 @domain::dataset("source_PhysicalServerDisk", "PhysicalServerDisk", ["source_id"])
 @domain::relations(relations)
@@ -60,12 +54,9 @@ type PhysicalServerDisk = struct {
     @m::column("manufacturer")
     @g::search("source_PhysicalServerDisk__manufacturer")
     source_manufacturer: String,
-    @m::column("healthStatus")
-    @g::exact("source_PhysicalServerDisk__healthStatus")
-    source_healthStatus: SourcePhysicalServerDiskHealthStatus,
-    @m::column("diskName")
-    @g::search("source_PhysicalServerDisk__diskName")
-    source_diskName: String,
+    @m::column("unifiedHealthStatus")
+    @g::exact("PhysicalServerDisk_unifiedHealthStatus")
+    unified_status: Option(Int),
     @m::column("projectId")
     @g::exact("source_PhysicalServerDisk__projectId")
     source_projectId: String,

@@ -48,7 +48,6 @@ type NetworkDeviceInterfaceKPI = struct {
         packet_statistics,
         [{statistic: samples::Statistic::Mean, publish: "interface_tx"}]
     )
-    @samples::valid_count("source_ifOutPktSpeedEffcnt")
     @domain::count("interface_tx_observation_count")
     tx_speed: PacketsPerSecond,
     @m::column("ifOutErrors")
@@ -61,7 +60,6 @@ type NetworkDeviceInterfaceKPI = struct {
         ),
         [{member: g::Statistic::Mean, publish: "interface_out_errors"}]
     )
-    @samples::valid_count("source_ifOutErrorsEffcnt")
     @domain::count("interface_out_errors_observation_count")
     out_errors: metric::TransmittedErrorPackets,
     @m::column("parentId")
@@ -84,7 +82,6 @@ type NetworkDeviceInterfaceKPI = struct {
             {statistic: samples::Statistic::Min, publish: "interface_in_band_usage_min"}
         ]
     )
-    @samples::valid_count("source_ifInBandRateEffcnt")
     @domain::count("interface_in_band_usage_avg_observation_count")
     source_ifInBandRate: metric::InboundBandwidthUtilization,
     @m::column("ifOutBandRate")
@@ -97,7 +94,6 @@ type NetworkDeviceInterfaceKPI = struct {
             {statistic: samples::Statistic::Min, publish: "interface_out_band_usage_min"}
         ]
     )
-    @samples::valid_count("source_ifOutBandRateEffcnt")
     @domain::count("interface_out_band_usage_avg_observation_count")
     source_ifOutBandRate: metric::OutboundBandwidthUtilization,
     @m::column("ifHCInOctetsSpeed")
@@ -106,7 +102,6 @@ type NetworkDeviceInterfaceKPI = struct {
         octet_statistics,
         [{statistic: samples::Statistic::Mean, publish: "interface_rx_rate"}]
     )
-    @samples::valid_count("source_ifHCInOctetsSpeedEffcnt")
     @domain::count("interface_rx_rate_observation_count")
     source_ifHCInOctetsSpeed: ReportedOctetsRate,
     @m::column("ifHCOutOctetsSpeed")
@@ -115,7 +110,6 @@ type NetworkDeviceInterfaceKPI = struct {
         octet_statistics,
         [{statistic: samples::Statistic::Mean, publish: "interface_tx_rate"}]
     )
-    @samples::valid_count("source_ifHCOutOctetsSpeedEffcnt")
     @domain::count("interface_tx_rate_observation_count")
     source_ifHCOutOctetsSpeed: ReportedOctetsRate,
     @m::column("ifInPktSpeed")
@@ -124,7 +118,6 @@ type NetworkDeviceInterfaceKPI = struct {
         packet_statistics,
         [{statistic: samples::Statistic::Mean, publish: "interface_rx"}]
     )
-    @samples::valid_count("source_ifInPktSpeedEffcnt")
     @domain::count("interface_rx_observation_count")
     source_ifInPktSpeed: PacketsPerSecond,
     @m::column("ifHCInMulticastPktsSpeed")
@@ -133,7 +126,6 @@ type NetworkDeviceInterfaceKPI = struct {
         packet_statistics,
         [{statistic: samples::Statistic::Mean, publish: "interface_multicast_rx"}]
     )
-    @samples::valid_count("source_ifHCInMulticastPktsSpeedEffcnt")
     @domain::count("interface_multicast_rx_observation_count")
     source_ifHCInMulticastPktsSpeed: PacketsPerSecond,
     @m::column("ifHCOutMulticastPktsSpeed")
@@ -142,7 +134,6 @@ type NetworkDeviceInterfaceKPI = struct {
         packet_statistics,
         [{statistic: samples::Statistic::Mean, publish: "interface_multicast_tx"}]
     )
-    @samples::valid_count("source_ifHCOutMulticastPktsSpeedEffcnt")
     @domain::count("interface_multicast_tx_observation_count")
     source_ifHCOutMulticastPktsSpeed: PacketsPerSecond,
     @m::column("ifHCInBroadtPktSpeed")
@@ -151,7 +142,6 @@ type NetworkDeviceInterfaceKPI = struct {
         packet_statistics,
         [{statistic: samples::Statistic::Mean, publish: "interface_broadcast_rx"}]
     )
-    @samples::valid_count("source_ifHCInBroadtPktSpeedEffcnt")
     @domain::count("interface_broadcast_rx_observation_count")
     source_ifHCInBroadtPktSpeed: PacketsPerSecond,
     @m::column("ifHCOutBroadPktSpeed")
@@ -160,7 +150,6 @@ type NetworkDeviceInterfaceKPI = struct {
         packet_statistics,
         [{statistic: samples::Statistic::Mean, publish: "interface_broadcast_tx"}]
     )
-    @samples::valid_count("source_ifHCOutBroadPktSpeedEffcnt")
     @domain::count("interface_broadcast_tx_observation_count")
     source_ifHCOutBroadPktSpeed: PacketsPerSecond,
     @m::column("ifInErrors")
@@ -169,45 +158,8 @@ type NetworkDeviceInterfaceKPI = struct {
         metric::ReceivedErrorPackets_statistics,
         [{statistic: samples::Statistic::Mean, publish: "interface_in_errors"}]
     )
-    @samples::valid_count("source_ifInErrorsEffcnt")
     @domain::count("interface_in_errors_observation_count")
     source_ifInErrors: metric::ReceivedErrorPackets,
-    @m::column("ifInBandRateEffcnt")
-    @g::view("interface_kpi__ifInBandRateEffcnt", True, g::numeric_filters)
-    source_ifInBandRateEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("ifOutBandRateEffcnt")
-    @g::view("interface_kpi__ifOutBandRateEffcnt", True, g::numeric_filters)
-    source_ifOutBandRateEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("ifHCInOctetsSpeedEffcnt")
-    @g::view("interface_kpi__ifHCInOctetsSpeedEffcnt", True, g::numeric_filters)
-    source_ifHCInOctetsSpeedEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("ifHCOutOctetsSpeedEffcnt")
-    @g::view("interface_kpi__ifHCOutOctetsSpeedEffcnt", True, g::numeric_filters)
-    source_ifHCOutOctetsSpeedEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("ifOutPktSpeedEffcnt")
-    @g::view("interface_kpi__ifOutPktSpeedEffcnt", True, g::numeric_filters)
-    source_ifOutPktSpeedEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("ifInPktSpeedEffcnt")
-    @g::view("interface_kpi__ifInPktSpeedEffcnt", True, g::numeric_filters)
-    source_ifInPktSpeedEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("ifHCInMulticastPktsSpeedEffcnt")
-    @g::view("interface_kpi__ifHCInMulticastPktsSpeedEffcnt", True, g::numeric_filters)
-    source_ifHCInMulticastPktsSpeedEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("ifHCOutMulticastPktsSpeedEffcnt")
-    @g::view("interface_kpi__ifHCOutMulticastPktsSpeedEffcnt", True, g::numeric_filters)
-    source_ifHCOutMulticastPktsSpeedEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("ifHCInBroadtPktSpeedEffcnt")
-    @g::view("interface_kpi__ifHCInBroadtPktSpeedEffcnt", True, g::numeric_filters)
-    source_ifHCInBroadtPktSpeedEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("ifHCOutBroadPktSpeedEffcnt")
-    @g::view("interface_kpi__ifHCOutBroadPktSpeedEffcnt", True, g::numeric_filters)
-    source_ifHCOutBroadPktSpeedEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("ifOutErrorsEffcnt")
-    @g::view("interface_kpi__ifOutErrorsEffcnt", True, g::numeric_filters)
-    source_ifOutErrorsEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("ifInErrorsEffcnt")
-    @g::view("interface_kpi__ifInErrorsEffcnt", True, g::numeric_filters)
-    source_ifInErrorsEffcnt: statistic_quantity::EffectiveCount,
 };
 def port: r::Endpoint = domain::endpoint(NetworkDeviceInterfaceKPI.type, "res_id");
 def packet_statistics: samples::Group(PacketsPerSecond) = samples::group(

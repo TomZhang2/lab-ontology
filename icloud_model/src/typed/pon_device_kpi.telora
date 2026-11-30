@@ -56,49 +56,17 @@ type PonDeviceKPI = struct {
             {statistic: samples::Statistic::Min, publish: "pon_cpu_sample_min"}
         ]
     )
-    @samples::valid_count("source_cpuUsageEffcnt")
     @domain::count("pon_cpu_usage_observation_count")
     source_cpuUsage: metric::CpuUtilization,
     @m::column("memUsage")
     @g::view("source_PonDeviceKPI__memUsage", True, g::numeric_filters)
-    @samples::valid_count("source_memUsageEffcnt")
     source_memUsage: MemoryUsage,
-    @m::column("onlineRate")
-    @g::view("source_PonDeviceKPI__onlineRate", True, g::numeric_filters)
-    @samples::field(
-        metric::online_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "pon_online_rate_avg"},
-            {statistic: samples::Statistic::Min, publish: "pon_online_rate_min"},
-            {statistic: samples::Statistic::Max, publish: "pon_online_rate_max"}
-        ]
-    )
-    @samples::valid_count("source_onlineRateEffcnt")
-    @domain::count("pon_online_rate_avg_observation_count")
-    source_onlineRate: metric::OnlineProportion,
     @m::column("neContrlableRate")
     @g::view("source_PonDeviceKPI__neContrlableRate", True, g::numeric_filters)
-    @samples::valid_count("source_neContrlableRateEffcnt")
     source_neContrlableRate: Controllability,
     @m::column("nePingRespTime")
     @g::view("source_PonDeviceKPI__nePingRespTime", True, g::numeric_filters)
-    @samples::valid_count("source_nePingRespTimeEffcnt")
     source_nePingRespTime: PingResponseTime,
-    @m::column("cpuUsageEffcnt")
-    @g::view("source_PonDeviceKPI__cpuUsageEffcnt", True, g::numeric_filters)
-    source_cpuUsageEffcnt: EffectiveCount,
-    @m::column("memUsageEffcnt")
-    @g::view("source_PonDeviceKPI__memUsageEffcnt", True, g::numeric_filters)
-    source_memUsageEffcnt: EffectiveCount,
-    @m::column("onlineRateEffcnt")
-    @g::view("source_PonDeviceKPI__onlineRateEffcnt", True, g::numeric_filters)
-    source_onlineRateEffcnt: EffectiveCount,
-    @m::column("neContrlableRateEffcnt")
-    @g::view("source_PonDeviceKPI__neContrlableRateEffcnt", True, g::numeric_filters)
-    source_neContrlableRateEffcnt: EffectiveCount,
-    @m::column("nePingRespTimeEffcnt")
-    @g::view("source_PonDeviceKPI__nePingRespTimeEffcnt", True, g::numeric_filters)
-    source_nePingRespTimeEffcnt: EffectiveCount,
 };
 def owner: r::Endpoint = domain::endpoint(PonDeviceKPI.type, "source_resId");
 

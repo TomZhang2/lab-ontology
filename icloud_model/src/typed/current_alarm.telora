@@ -374,14 +374,6 @@ type TCurrentAlarm = struct {
         g::text_search_filters
     )
     source_REGION: String,
-    @m::column("MANUFACTURER")
-    @g::field_view(
-        g::dimension_group("alarm_source_MANUFACTURER", String.type, True, g::text_search_filters),
-        "current_alarm__MANUFACTURER",
-        True,
-        g::text_search_filters
-    )
-    source_MANUFACTURER: String,
     @m::column("DOMAIN")
     @g::field_view(
         g::dimension_group("alarm_source_DOMAIN", String.type, True, [g::Filter::Eq]),
@@ -451,14 +443,6 @@ type TCurrentAlarm = struct {
         g::text_search_filters
     )
     source_PRODUCTNAME: String,
-    @m::column("ENDUTC")
-    @g::field_view(
-        g::dimension_group("alarm_source_ENDUTC", s::EpochMillis.type, True, g::time_filters),
-        "current_alarm__ENDUTC",
-        True,
-        g::time_filters
-    )
-    source_ENDUTC: s::EpochMillis,
     @m::column("MODN")
     @g::field_view(
         g::dimension_group("alarm_source_MODN", String.type, True, [g::Filter::Eq]),

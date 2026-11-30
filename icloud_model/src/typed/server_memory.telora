@@ -64,9 +64,6 @@ type PhysicalServerMemory = struct {
     @m::column("healthStatus")
     @g::exact("server_memory__healthStatus")
     source_healthStatus: ServerMemoryHealthStatus,
-    @m::column("memoryName")
-    @g::search("server_memory__memoryName")
-    source_memoryName: String,
     @m::column("dn")
     @g::exact("server_memory__dn")
     source_dn: String,

@@ -68,7 +68,6 @@ type NetworkApRadioKPI = struct {
             {statistic: samples::Statistic::Min, publish: "ap_radio_channel_usage_min"}
         ]
     )
-    @samples::valid_count("source_hwRadioChUtilizationRateEffcnt")
     @domain::count("ap_radio_channel_usage_observation_count")
     source_hwRadioChUtilizationRate: metric::RadioChannelUtilization,
     @m::column("hwRadioNoise")
@@ -81,7 +80,6 @@ type NetworkApRadioKPI = struct {
             {statistic: samples::Statistic::Min, publish: "ap_radio_noise_min"}
         ]
     )
-    @samples::valid_count("source_hwRadioNoiseEffcnt")
     @domain::count("ap_radio_noise_observation_count")
     source_hwRadioNoise: p::Dbm,
     @m::column("hwWlanRadioRetryFramesRate")
@@ -94,98 +92,8 @@ type NetworkApRadioKPI = struct {
             {statistic: samples::Statistic::Min, publish: "ap_radio_retry_rate_min"}
         ]
     )
-    @samples::valid_count("source_hwWlanRadioRetryFramesRateEffcnt")
     @domain::count("ap_radio_retry_rate_observation_count")
     source_hwWlanRadioRetryFramesRate: metric::RadioRetryRate,
-    @m::column("upwardSpeed")
-    @g::view("source_NetworkApRadioKPI__upwardSpeed", True, g::numeric_filters)
-    @samples::field(
-        a::integer_rate_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "ap_radio_uplink_rate"},
-            {statistic: samples::Statistic::Max, publish: "ap_radio_uplink_rate_max"},
-            {statistic: samples::Statistic::Min, publish: "ap_radio_uplink_rate_min"}
-        ]
-    )
-    @samples::valid_count("source_upwardSpeedEffcnt")
-    @domain::count("ap_radio_uplink_rate_observation_count")
-    source_upwardSpeed: a::IntegerKilobitsPerSecond,
-    @m::column("downwardSpeed")
-    @g::view("source_NetworkApRadioKPI__downwardSpeed", True, g::numeric_filters)
-    @samples::field(
-        a::integer_rate_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "ap_radio_downlink_rate"},
-            {statistic: samples::Statistic::Max, publish: "ap_radio_downlink_rate_max"},
-            {statistic: samples::Statistic::Min, publish: "ap_radio_downlink_rate_min"}
-        ]
-    )
-    @samples::valid_count("source_downwardSpeedEffcnt")
-    @domain::count("ap_radio_downlink_rate_observation_count")
-    source_downwardSpeed: a::IntegerKilobitsPerSecond,
-    @m::column("packetLossRate")
-    @g::view("source_NetworkApRadioKPI__packetLossRate", True, g::numeric_filters)
-    @samples::field(
-        metric::RadioPacketLossRate_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "ap_radio_packet_loss_rate"},
-            {statistic: samples::Statistic::Max, publish: "ap_radio_packet_loss_rate_max"},
-            {statistic: samples::Statistic::Min, publish: "ap_radio_packet_loss_rate_min"}
-        ]
-    )
-    @samples::valid_count("source_packetLossRateEffcnt")
-    @domain::count("ap_radio_packet_loss_rate_observation_count")
-    source_packetLossRate: metric::RadioPacketLossRate,
-    @m::column("connectedTerminals")
-    @g::view("source_NetworkApRadioKPI__connectedTerminals", True, g::numeric_filters)
-    @samples::field(
-        a::count_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "ap_radio_connected_terminals"},
-            {statistic: samples::Statistic::Max, publish: "ap_radio_connected_terminals_max"},
-            {statistic: samples::Statistic::Min, publish: "ap_radio_connected_terminals_min"}
-        ]
-    )
-    @samples::valid_count("source_connectedTerminalsEffcnt")
-    @domain::count("ap_radio_connected_terminals_observation_count")
-    source_connectedTerminals: q::Count,
-    @m::column("rssi")
-    @g::view("source_NetworkApRadioKPI__rssi", True, g::numeric_filters)
-    @samples::field(
-        a::rssi_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "ap_radio_rssi"},
-            {statistic: samples::Statistic::Max, publish: "ap_radio_rssi_max"},
-            {statistic: samples::Statistic::Min, publish: "ap_radio_rssi_min"}
-        ]
-    )
-    @samples::valid_count("source_rssiEffcnt")
-    @domain::count("ap_radio_rssi_observation_count")
-    source_rssi: a::ReportedRssi,
-    @m::column("hwRadioChUtilizationRateEffcnt")
-    @g::view("source_NetworkApRadioKPI__hwRadioChUtilizationRateEffcnt", True, g::numeric_filters)
-    source_hwRadioChUtilizationRateEffcnt: a::EffectiveCount,
-    @m::column("hwRadioNoiseEffcnt")
-    @g::view("source_NetworkApRadioKPI__hwRadioNoiseEffcnt", True, g::numeric_filters)
-    source_hwRadioNoiseEffcnt: a::EffectiveCount,
-    @m::column("hwWlanRadioRetryFramesRateEffcnt")
-    @g::view("source_NetworkApRadioKPI__hwWlanRadioRetryFramesRateEffcnt", True, g::numeric_filters)
-    source_hwWlanRadioRetryFramesRateEffcnt: a::EffectiveCount,
-    @m::column("upwardSpeedEffcnt")
-    @g::view("source_NetworkApRadioKPI__upwardSpeedEffcnt", True, g::numeric_filters)
-    source_upwardSpeedEffcnt: a::EffectiveCount,
-    @m::column("downwardSpeedEffcnt")
-    @g::view("source_NetworkApRadioKPI__downwardSpeedEffcnt", True, g::numeric_filters)
-    source_downwardSpeedEffcnt: a::EffectiveCount,
-    @m::column("packetLossRateEffcnt")
-    @g::view("source_NetworkApRadioKPI__packetLossRateEffcnt", True, g::numeric_filters)
-    source_packetLossRateEffcnt: a::EffectiveCount,
-    @m::column("connectedTerminalsEffcnt")
-    @g::view("source_NetworkApRadioKPI__connectedTerminalsEffcnt", True, g::numeric_filters)
-    source_connectedTerminalsEffcnt: a::EffectiveCount,
-    @m::column("rssiEffcnt")
-    @g::view("source_NetworkApRadioKPI__rssiEffcnt", True, g::numeric_filters)
-    source_rssiEffcnt: a::EffectiveCount,
 };
 
 @knowledge_policy::reverse_references(True)

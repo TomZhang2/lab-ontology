@@ -45,7 +45,6 @@ type PonDeviceOnuKPI = struct {
             {statistic: samples::Statistic::Min, publish: "onu_receive_usage_min"}
         ]
     )
-    @samples::valid_count("source_ifInBandRateEffcnt")
     @domain::count("onu_receive_usage_observation_count")
     if_in_band_rate: metric::InboundBandwidthUtilization,
     @m::column("parentId")
@@ -64,7 +63,6 @@ type PonDeviceOnuKPI = struct {
             {statistic: samples::Statistic::Min, publish: "onu_rx_power_min"}
         ]
     )
-    @samples::valid_count("source_onuHwOpticsRxPowerEffcnt")
     @domain::count("onu_rx_power_observation_count")
     source_onuHwOpticsRxPower: q::Dbm,
     @m::column("onuHwOpticsTxPower")
@@ -77,7 +75,6 @@ type PonDeviceOnuKPI = struct {
             {statistic: samples::Statistic::Min, publish: "onu_tx_power_min"}
         ]
     )
-    @samples::valid_count("source_onuHwOpticsTxPowerEffcnt")
     @domain::count("onu_tx_power_observation_count")
     source_onuHwOpticsTxPower: q::Dbm,
     @m::column("hwGponOntOpticsOltRxOntPower")
@@ -90,7 +87,6 @@ type PonDeviceOnuKPI = struct {
             {statistic: samples::Statistic::Min, publish: "onu_olt_rx_min"}
         ]
     )
-    @samples::valid_count("source_hwGponOntOpticsOltRxOntPowerEffcnt")
     @domain::count("onu_olt_rx_observation_count")
     source_hwGponOntOpticsOltRxOntPower: q::Dbm,
     @m::column("onuhwOpticsTemperature")
@@ -103,7 +99,6 @@ type PonDeviceOnuKPI = struct {
             {statistic: samples::Statistic::Min, publish: "onu_opt_temp_min"}
         ]
     )
-    @samples::valid_count("source_onuhwOpticsTemperatureEffcnt")
     @domain::count("onu_opt_temp_observation_count")
     source_onuhwOpticsTemperature: q::DegreesCelsius,
     @m::column("temperature")
@@ -116,7 +111,6 @@ type PonDeviceOnuKPI = struct {
             {statistic: samples::Statistic::Min, publish: "onu_temp_min"}
         ]
     )
-    @samples::valid_count("source_temperatureEffcnt")
     @domain::count("onu_temp_observation_count")
     source_temperature: q::DegreesCelsius,
     @m::column("memUsage")
@@ -129,7 +123,6 @@ type PonDeviceOnuKPI = struct {
             {statistic: samples::Statistic::Min, publish: "onu_mem_min"}
         ]
     )
-    @samples::valid_count("source_memUsageEffcnt")
     @domain::count("onu_mem_observation_count")
     source_memUsage: metric::MemoryUtilization,
     @m::column("cpuUsage")
@@ -142,7 +135,6 @@ type PonDeviceOnuKPI = struct {
             {statistic: samples::Statistic::Min, publish: "onu_cpu_min"}
         ]
     )
-    @samples::valid_count("source_cpuUsageEffcnt")
     @domain::count("onu_cpu_observation_count")
     source_cpuUsage: metric::CpuUtilization,
     @m::column("ifHCInOctetsSpeed")
@@ -155,7 +147,6 @@ type PonDeviceOnuKPI = struct {
             {statistic: samples::Statistic::Min, publish: "onu_rx_min"}
         ]
     )
-    @samples::valid_count("source_ifHCInOctetsSpeedEffcnt")
     @domain::count("onu_rx_observation_count")
     source_ifHCInOctetsSpeed: q::BitsPerSecond,
     @m::column("ifHCOutOctetsSpeed")
@@ -168,7 +159,6 @@ type PonDeviceOnuKPI = struct {
             {statistic: samples::Statistic::Min, publish: "onu_tx_min"}
         ]
     )
-    @samples::valid_count("source_ifHCOutOctetsSpeedEffcnt")
     @domain::count("onu_tx_observation_count")
     source_ifHCOutOctetsSpeed: q::BitsPerSecond,
     @m::column("ifOutBandRate")
@@ -181,52 +171,11 @@ type PonDeviceOnuKPI = struct {
             {statistic: samples::Statistic::Min, publish: "onu_tx_usage_min"}
         ]
     )
-    @samples::valid_count("source_ifOutBandRateEffcnt")
     @domain::count("onu_tx_usage_observation_count")
     source_ifOutBandRate: metric::OutboundBandwidthUtilization,
     @m::column("downBipError")
     @g::view("onu_kpi__downBipError", True, g::numeric_filters)
-    @samples::valid_count("source_downBipErrorEffcnt")
     source_downBipError: metric::DownstreamBipErrors,
-    @m::column("onuHwOpticsRxPowerEffcnt")
-    @g::view("onu_kpi__onuHwOpticsRxPowerEffcnt", True, g::numeric_filters)
-    source_onuHwOpticsRxPowerEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("onuHwOpticsTxPowerEffcnt")
-    @g::view("onu_kpi__onuHwOpticsTxPowerEffcnt", True, g::numeric_filters)
-    source_onuHwOpticsTxPowerEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("hwGponOntOpticsOltRxOntPowerEffcnt")
-    @g::view("onu_kpi__hwGponOntOpticsOltRxOntPowerEffcnt", True, g::numeric_filters)
-    source_hwGponOntOpticsOltRxOntPowerEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("onuhwOpticsTemperatureEffcnt")
-    @g::view("onu_kpi__onuhwOpticsTemperatureEffcnt", True, g::numeric_filters)
-    source_onuhwOpticsTemperatureEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("temperatureEffcnt")
-    @g::view("onu_kpi__temperatureEffcnt", True, g::numeric_filters)
-    source_temperatureEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("memUsageEffcnt")
-    @g::view("onu_kpi__memUsageEffcnt", True, g::numeric_filters)
-    source_memUsageEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("cpuUsageEffcnt")
-    @g::view("onu_kpi__cpuUsageEffcnt", True, g::numeric_filters)
-    source_cpuUsageEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("ifHCInOctetsSpeedEffcnt")
-    @g::view("onu_kpi__ifHCInOctetsSpeedEffcnt", True, g::numeric_filters)
-    source_ifHCInOctetsSpeedEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("ifHCOutOctetsSpeedEffcnt")
-    @g::view("onu_kpi__ifHCOutOctetsSpeedEffcnt", True, g::numeric_filters)
-    source_ifHCOutOctetsSpeedEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("ifInBandRateEffcnt")
-    @g::view("onu_kpi__ifInBandRateEffcnt", True, g::numeric_filters)
-    source_ifInBandRateEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("ifOutBandRateEffcnt")
-    @g::view("onu_kpi__ifOutBandRateEffcnt", True, g::numeric_filters)
-    source_ifOutBandRateEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("downBipErrorEffcnt")
-    @g::view("onu_kpi__downBipErrorEffcnt", True, g::numeric_filters)
-    source_downBipErrorEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("ifUtilizationRateEffcnt")
-    @g::view("onu_kpi__ifUtilizationRateEffcnt", True, g::numeric_filters)
-    source_ifUtilizationRateEffcnt: statistic_quantity::EffectiveCount,
 };
 def device: r::Endpoint = domain::endpoint(PonDeviceOnuKPI.type, "res_id");
 def relations: Array(r::Relation) = [

@@ -30,18 +30,11 @@ def ping_statistics: samples::Group(PingResponseTime) = samples::group(
     [samples::Statistic::Min, samples::Statistic::Max], None
 );
 @domain::bind(i::DeviceById.type, "res_id")
-@g::groupable(["device_kpi__classification"])
 @r::sources("device_kpi_of_device", ["source_EntNetworkElement_NetworkDeviceKPI"])
 @domain::dataset("device_kpi", "NetworkDeviceKPI", ["res_id", "tenant_id", "ts"])
 @domain::record_counts(["device_kpi_sample_count"])
 @domain::metric("ts")
 @domain::relations(relations)
-@v::computed_domain(
-    i::device_class_domain,
-    "device_kpi__classification",
-    "source_classification",
-    i::DeviceClass::Unknown
-)
 type NetworkDeviceKPI = struct {
     @m::column("resId")
     @g::exact("device_kpi_res_id")
@@ -66,7 +59,6 @@ type NetworkDeviceKPI = struct {
             {statistic: samples::Statistic::Min, publish: "device_cpu_sample_min"}
         ]
     )
-    @samples::valid_count("source_cpuUsageEffcnt")
     @domain::count("cpu_usage_observation_count")
     cpu_usage: metric::CpuUtilization,
     @m::column("memUsage")
@@ -80,57 +72,8 @@ type NetworkDeviceKPI = struct {
             {statistic: samples::Statistic::Min, publish: "device_memory_sample_min"}
         ]
     )
-    @samples::valid_count("source_memUsageEffcnt")
     @domain::count("memory_usage_observation_count")
     mem_usage: metric::MemoryUtilization,
-    @m::column("nePingRespTime")
-    @g::view("device_ping_response_sample", True, g::numeric_filters)
-    @samples::field(ping_statistics, [
-        {statistic: samples::Statistic::Mean, publish: "device_ping_response_avg"},
-        {statistic: samples::Statistic::Min, publish: "device_ping_response_min"},
-        {statistic: samples::Statistic::Max, publish: "device_ping_response_max"}
-    ])
-    @domain::count("device_ping_response_observation_count")
-    ping_response_time: Option(PingResponseTime),
-    @m::column("portCount")
-    @g::view("port_count_sample", True, g::numeric_filters)
-    @samples::field(
-        port_count_statistics,
-        [
-            {statistic: samples::Statistic::Max, publish: "port_count_peak"},
-            {statistic: samples::Statistic::Mean, publish: "port_count_sample_avg"}
-        ]
-    )
-    @samples::valid_count("source_portCountEffcnt")
-    @domain::count("port_count_sample_avg_observation_count")
-    port_count: q::Count,
-    @m::column("portUsedCount")
-    @g::view("used_port_sample", True, g::numeric_filters)
-    @samples::field(
-        port_used_count_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "used_port_sample_avg"},
-            {statistic: samples::Statistic::Max, publish: "used_port_sample_max"}
-        ]
-    )
-    @samples::valid_count("source_portUsedCountEffcnt")
-    @domain::count("used_port_sample_avg_observation_count")
-    port_used_count: q::Count,
-    @m::column("operStatusCount")
-    @g::view("running_port_sample", True, g::numeric_filters)
-    @samples::field(
-        oper_status_count_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "running_port_sample_avg"}
-        ]
-    )
-    @samples::valid_count("source_operStatusCountEffcnt")
-    @domain::count("running_port_sample_avg_observation_count")
-    oper_status_count: q::Count,
-    @m::column("adminStatusCount")
-    @g::view("admin_port_sample", True, g::numeric_filters)
-    @samples::valid_count("source_adminStatusCountEffcnt")
-    admin_status_count: q::Count,
     @m::column("parentId")
     @g::exact("device_kpi__parentId")
     source_parentId: String,
@@ -140,60 +83,6 @@ type NetworkDeviceKPI = struct {
     @m::column("deviceName")
     @g::search("device_kpi__deviceName")
     source_deviceName: String,
-    @m::column("classification")
-    @edsl::field_role(edsl::FieldRole::Classification)
-    @g::exact("device_kpi__classification_raw")
-    source_classification: String,
-    @m::column("onlineRate")
-    @g::view("device_kpi__onlineRate", True, g::numeric_filters)
-    @samples::field(
-        metric::online_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "device_online_rate_avg"},
-            {statistic: samples::Statistic::Min, publish: "device_online_rate_min"},
-            {statistic: samples::Statistic::Max, publish: "device_online_rate_max"}
-        ]
-    )
-    @samples::valid_count("source_onlineRateEffcnt")
-    @domain::count("device_online_rate_avg_observation_count")
-    source_onlineRate: metric::OnlineProportion,
-    @m::column("ifUtilizationRate")
-    @g::view("device_kpi__ifUtilizationRate", True, g::numeric_filters)
-    @samples::field(
-        metric::DevicePortUtilization_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "device_port_usage_avg"},
-            {statistic: samples::Statistic::Max, publish: "device_port_usage_max"},
-            {statistic: samples::Statistic::Min, publish: "device_port_usage_min"}
-        ]
-    )
-    @samples::valid_count("source_ifUtilizationRateEffcnt")
-    @domain::count("device_port_usage_avg_observation_count")
-    source_ifUtilizationRate: metric::DevicePortUtilization,
-    @m::column("cpuUsageEffcnt")
-    @g::view("device_kpi__cpuUsageEffcnt", True, g::numeric_filters)
-    source_cpuUsageEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("memUsageEffcnt")
-    @g::view("device_kpi__memUsageEffcnt", True, g::numeric_filters)
-    source_memUsageEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("onlineRateEffcnt")
-    @g::view("device_kpi__onlineRateEffcnt", True, g::numeric_filters)
-    source_onlineRateEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("ifUtilizationRateEffcnt")
-    @g::view("device_kpi__ifUtilizationRateEffcnt", True, g::numeric_filters)
-    source_ifUtilizationRateEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("portCountEffcnt")
-    @g::view("device_kpi__portCountEffcnt", True, g::numeric_filters)
-    source_portCountEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("portUsedCountEffcnt")
-    @g::view("device_kpi__portUsedCountEffcnt", True, g::numeric_filters)
-    source_portUsedCountEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("operStatusCountEffcnt")
-    @g::view("device_kpi__operStatusCountEffcnt", True, g::numeric_filters)
-    source_operStatusCountEffcnt: statistic_quantity::EffectiveCount,
-    @m::column("adminStatusCountEffcnt")
-    @g::view("device_kpi__adminStatusCountEffcnt", True, g::numeric_filters)
-    source_adminStatusCountEffcnt: statistic_quantity::EffectiveCount,
 };
 def device: r::Endpoint = domain::endpoint(NetworkDeviceKPI.type, "res_id");
 def port_count_statistics: samples::Group(q::Count) = samples::group(
