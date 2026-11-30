@@ -11,6 +11,11 @@ use ontology::scalars as s;
 use ontology::relations as r;
 use ontology::ontology as edsl;
 type StorageId = struct(String);
+@domain::entity_by("StorageDevice")
+type StorageBySerial = struct(String);
+
+pub use self::{StorageBySerial};
+
 @domain::entity_by("Storage")
 type StorageById = struct(StorageId);
 use ontology::quantity::{Ratio, Megabytes};
@@ -86,6 +91,8 @@ type HuaweiStorageDevice = struct {
     @m::column("sn")
     @g::search("storage_device__sn")
     source_sn: String,
+    @m::column("sn")
+    serial_identity: StorageBySerial,
     @m::column("productmodel")
     @g::search("storage_device__productmodel")
     source_productmodel: String,

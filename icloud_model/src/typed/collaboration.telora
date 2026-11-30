@@ -11,6 +11,11 @@ use ontology::relations as r;
 use ontology::ontology as edsl;
 type CollaborationId = struct(String);
 @domain::entity_by("Collaboration")
+type CollaborationBySerial = struct(String);
+
+pub use self::{CollaborationBySerial};
+
+@domain::entity_by("Collaboration")
 type CollaborationById = struct(CollaborationId);
 @domain::subject("Collaboration", "source_id")
 @g::groupable(["EntCollaborationElement_unifiedStatus", "source_EntCollaborationElement__classification"])
@@ -67,6 +72,8 @@ type IEntCollaborationElement = struct {
     @m::column("sn")
     @g::search("source_EntCollaborationElement__sn")
     source_sn: String,
+    @m::column("sn")
+    serial_identity: CollaborationBySerial,
 };
 
 def subject: r::Endpoint = domain::endpoint(IEntCollaborationElement.type, "source_id");
@@ -94,9 +101,9 @@ type SourceEntCollaborationElementClassification = enum {
 def relations: Array(r::Relation) = [
     r::relation(
         "source_EntCollaborationElement_T_CURRENT_ALARM",
-        subject,
+        domain::endpoint(IEntCollaborationElement.type, "serial_identity"),
         alarm_reference,
-        {from: edsl::Cardinality::Optional, to: edsl::Cardinality::Many0}
+        {from: edsl::Cardinality::Many0, to: edsl::Cardinality::Many0}
     ),
     r::relation(
         "source_EntCollaborationElement_X_TENANT_VIEW",

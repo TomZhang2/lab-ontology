@@ -14,7 +14,7 @@ use ontology::scalars as s;
 use ontology::samples as samples;
 use ontology::query as qb;
 use ontology::quantity::{EffectiveCount};
-@domain::bind(slot::NetworkSlotById.type, "source_resId")
+@domain::bind(slot::NetworkSlotByNativeId.type, "source_resId")
 @domain::dataset(
     "source_NetworkDeviceBoardKPI",
     "NetworkDeviceBoardKPI",
@@ -32,7 +32,7 @@ type NetworkDeviceBoardKPI = struct {
     source_ts: s::DateTimeUtc,
     @m::column("resId")
     @g::exact("source_NetworkDeviceBoardKPI__resId")
-    source_resId: domain::Reference(slot::NetworkSlotById),
+    source_resId: domain::Reference(slot::NetworkSlotByNativeId),
     @m::column("tenantId")
     @g::exact("source_NetworkDeviceBoardKPI__tenantId")
     source_tenantId: i::TenantId,
@@ -85,7 +85,7 @@ pub use self::{NetworkDeviceBoardKPI};
 def source_relations: Array(r::Relation) = [
     r::relation(
         "source_EnterpriseSlot_NetworkDeviceBoardKPI",
-        domain::endpoint(slot::IEnterpriseSlot.type, "id"),
+        domain::endpoint(slot::IEnterpriseSlot.type, "native_id"),
         domain::endpoint(NetworkDeviceBoardKPI.type, "source_resId"),
         {from: edsl::Cardinality::Optional, to: edsl::Cardinality::Many0}
     )

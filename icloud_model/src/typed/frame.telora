@@ -1,3 +1,4 @@
+use super::component_health as health;
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
 use ontology::knowledge_policy as knowledge_policy;
@@ -13,7 +14,7 @@ type FrameDn = struct(String);
 type FrameByDn = struct(FrameDn);
 
 @domain::subject("Frame", "frame_dn")
-@g::groupable(["frame__adminState"])
+@g::groupable(["EnterpriseFrame_unifiedRunningStatus", "frame__adminState"])
 @r::sources("frame_belongs_to_device", ["source_EntNetworkElement_EnterpriseFrame"])
 @domain::dataset("frame", "EnterpriseFrame", [])
 @edsl::reference("dn", ["frame_dn"])
@@ -28,7 +29,7 @@ type IEnterpriseFrame = struct {
     tenant_id: Option(domain::Reference(i::TenantById)),
     @m::column("unifiedRunningStatus")
     @g::exact("EnterpriseFrame_unifiedRunningStatus")
-    unified_status: Option(Int),
+    unified_status: Option(health::ChassisRunningStatus),
     @m::column("manufacturer")
     @g::search("frame__manufacturer")
     source_manufacturer: Option(String),

@@ -1,6 +1,6 @@
 {
-  "format": "icloud-generation-contract/v1",
   "catalogSha256": "1df81ed2e261b4d658b7f49b43c2168bec96c1c143dd0c4dd5d91e14a50862d4",
+  "format": "icloud-generation-contract/v1",
   "model": {
     "datasets": [
       {
@@ -2379,6 +2379,15 @@
             "name": "unified_status",
             "nullable": true,
             "scalar": "Int",
+            "time": null,
+            "unit": null
+          },
+          {
+            "column": "slotNativeId",
+            "is_key": false,
+            "name": "native_id",
+            "nullable": true,
+            "scalar": "String",
             "time": null,
             "unit": null
           }
@@ -12887,17 +12896,99 @@
         "computed": false,
         "dataset": "server_fan",
         "filterable": true,
-        "groupable": false,
+        "groupable": true,
         "half_open": false,
         "id": "PhysicalServerFan_unifiedHealthStatus",
         "input_kinds": [
-          "Int"
+          "Text"
         ],
         "ops": [
           "Eq"
         ],
         "projectable": true,
-        "values": []
+        "values": [
+          {
+            "id": "Unknown",
+            "label": "unknown",
+            "wires": [
+              {
+                "Int": 0
+              }
+            ]
+          },
+          {
+            "id": "Normal",
+            "label": "normal",
+            "wires": [
+              {
+                "Int": 1
+              }
+            ]
+          },
+          {
+            "id": "Fault",
+            "label": "fault",
+            "wires": [
+              {
+                "Int": 2
+              }
+            ]
+          },
+          {
+            "id": "Warning",
+            "label": "warning",
+            "wires": [
+              {
+                "Int": 3
+              }
+            ]
+          },
+          {
+            "id": "Average",
+            "label": "average",
+            "wires": [
+              {
+                "Int": 4
+              }
+            ]
+          },
+          {
+            "id": "Serious",
+            "label": "serious",
+            "wires": [
+              {
+                "Int": 5
+              }
+            ]
+          },
+          {
+            "id": "Critical",
+            "label": "critical",
+            "wires": [
+              {
+                "Int": 6
+              }
+            ]
+          },
+          {
+            "id": "Wrong",
+            "label": "wrong",
+            "wires": [
+              {
+                "Int": 7
+              }
+            ]
+          },
+          {
+            "id": "Offline",
+            "label": "offline",
+            "wires": [
+              {
+                "Int": 8
+              }
+            ]
+          }
+        ]
       },
       {
         "authorized": true,
@@ -13140,17 +13231,126 @@
         "computed": false,
         "dataset": "server_psu",
         "filterable": true,
-        "groupable": false,
+        "groupable": true,
         "half_open": false,
         "id": "PhysicalServerPSU_unifiedHealthStatus",
         "input_kinds": [
-          "Int"
+          "Text"
         ],
         "ops": [
           "Eq"
         ],
         "projectable": true,
-        "values": []
+        "values": [
+          {
+            "id": "Unknown",
+            "label": "unknown",
+            "wires": [
+              {
+                "Int": 0
+              }
+            ]
+          },
+          {
+            "id": "Normal",
+            "label": "normal",
+            "wires": [
+              {
+                "Int": 1
+              }
+            ]
+          },
+          {
+            "id": "Fault",
+            "label": "fault",
+            "wires": [
+              {
+                "Int": 2
+              }
+            ]
+          },
+          {
+            "id": "Warning",
+            "label": "warning",
+            "wires": [
+              {
+                "Int": 3
+              }
+            ]
+          },
+          {
+            "id": "Minor",
+            "label": "minor",
+            "wires": [
+              {
+                "Int": 4
+              }
+            ]
+          },
+          {
+            "id": "Major",
+            "label": "major",
+            "wires": [
+              {
+                "Int": 5
+              }
+            ]
+          },
+          {
+            "id": "Critical",
+            "label": "critical",
+            "wires": [
+              {
+                "Int": 6
+              }
+            ]
+          },
+          {
+            "id": "Error",
+            "label": "error",
+            "wires": [
+              {
+                "Int": 7
+              }
+            ]
+          },
+          {
+            "id": "Offline",
+            "label": "offline",
+            "wires": [
+              {
+                "Int": 8
+              }
+            ]
+          },
+          {
+            "id": "Inconsistent",
+            "label": "inconsistent",
+            "wires": [
+              {
+                "Int": 9
+              }
+            ]
+          },
+          {
+            "id": "NoInput",
+            "label": "noInput",
+            "wires": [
+              {
+                "Int": 10
+              }
+            ]
+          },
+          {
+            "id": "Absent",
+            "label": "absent",
+            "wires": [
+              {
+                "Int": 11
+              }
+            ]
+          }
+        ]
       },
       {
         "authorized": true,
@@ -14463,17 +14663,81 @@
         "computed": false,
         "dataset": "frame",
         "filterable": true,
-        "groupable": false,
+        "groupable": true,
         "half_open": false,
         "id": "EnterpriseFrame_unifiedRunningStatus",
         "input_kinds": [
-          "Int"
+          "Text"
         ],
         "ops": [
           "Eq"
         ],
         "projectable": true,
-        "values": []
+        "values": [
+          {
+            "id": "Unknown",
+            "label": "unknown",
+            "wires": [
+              {
+                "Int": 0
+              }
+            ]
+          },
+          {
+            "id": "Normal",
+            "label": "normal",
+            "wires": [
+              {
+                "Int": 1
+              }
+            ]
+          },
+          {
+            "id": "Running",
+            "label": "running",
+            "wires": [
+              {
+                "Int": 2
+              }
+            ]
+          },
+          {
+            "id": "HighTemperatureSleep",
+            "label": "high temperature sleep",
+            "wires": [
+              {
+                "Int": 3
+              }
+            ]
+          },
+          {
+            "id": "Online",
+            "label": "online",
+            "wires": [
+              {
+                "Int": 4
+              }
+            ]
+          },
+          {
+            "id": "Offline",
+            "label": "offline",
+            "wires": [
+              {
+                "Int": 5
+              }
+            ]
+          },
+          {
+            "id": "Error",
+            "label": "error",
+            "wires": [
+              {
+                "Int": 6
+              }
+            ]
+          }
+        ]
       },
       {
         "authorized": true,
@@ -14795,17 +15059,126 @@
         "computed": false,
         "dataset": "network_slot",
         "filterable": true,
-        "groupable": false,
+        "groupable": true,
         "half_open": false,
         "id": "EnterpriseSlot_unifiedHealthStatus",
         "input_kinds": [
-          "Int"
+          "Text"
         ],
         "ops": [
           "Eq"
         ],
         "projectable": true,
-        "values": []
+        "values": [
+          {
+            "id": "Unknown",
+            "label": "unknown",
+            "wires": [
+              {
+                "Int": 0
+              }
+            ]
+          },
+          {
+            "id": "Normal",
+            "label": "normal",
+            "wires": [
+              {
+                "Int": 1
+              }
+            ]
+          },
+          {
+            "id": "Fault",
+            "label": "fault",
+            "wires": [
+              {
+                "Int": 2
+              }
+            ]
+          },
+          {
+            "id": "Warning",
+            "label": "warning",
+            "wires": [
+              {
+                "Int": 3
+              }
+            ]
+          },
+          {
+            "id": "Minor",
+            "label": "minor",
+            "wires": [
+              {
+                "Int": 4
+              }
+            ]
+          },
+          {
+            "id": "Major",
+            "label": "major",
+            "wires": [
+              {
+                "Int": 5
+              }
+            ]
+          },
+          {
+            "id": "Critical",
+            "label": "critical",
+            "wires": [
+              {
+                "Int": 6
+              }
+            ]
+          },
+          {
+            "id": "Error",
+            "label": "error",
+            "wires": [
+              {
+                "Int": 7
+              }
+            ]
+          },
+          {
+            "id": "Offline",
+            "label": "offline",
+            "wires": [
+              {
+                "Int": 8
+              }
+            ]
+          },
+          {
+            "id": "Inconsistent",
+            "label": "inconsistent",
+            "wires": [
+              {
+                "Int": 9
+              }
+            ]
+          },
+          {
+            "id": "NoInput",
+            "label": "noInput",
+            "wires": [
+              {
+                "Int": 10
+              }
+            ]
+          },
+          {
+            "id": "Absent",
+            "label": "absent",
+            "wires": [
+              {
+                "Int": 11
+              }
+            ]
+          }
+        ]
       },
       {
         "authorized": true,
@@ -23699,17 +24072,135 @@
         "computed": false,
         "dataset": "source_PhysicalServerDisk",
         "filterable": true,
-        "groupable": false,
+        "groupable": true,
         "half_open": false,
         "id": "PhysicalServerDisk_unifiedHealthStatus",
         "input_kinds": [
-          "Int"
+          "Text"
         ],
         "ops": [
           "Eq"
         ],
         "projectable": true,
-        "values": []
+        "values": [
+          {
+            "id": "Unknown",
+            "label": "unknown",
+            "wires": [
+              {
+                "Int": 0
+              }
+            ]
+          },
+          {
+            "id": "Normal",
+            "label": "normal",
+            "wires": [
+              {
+                "Int": 1
+              }
+            ]
+          },
+          {
+            "id": "Fault",
+            "label": "fault",
+            "wires": [
+              {
+                "Int": 2
+              }
+            ]
+          },
+          {
+            "id": "AboutToFault",
+            "label": "about_to_fault",
+            "wires": [
+              {
+                "Int": 3
+              }
+            ]
+          },
+          {
+            "id": "SingleLink",
+            "label": "single_link",
+            "wires": [
+              {
+                "Int": 4
+              }
+            ]
+          },
+          {
+            "id": "SubHealthy",
+            "label": "sub_healthy",
+            "wires": [
+              {
+                "Int": 5
+              }
+            ]
+          },
+          {
+            "id": "Erasing",
+            "label": "erasing",
+            "wires": [
+              {
+                "Int": 6
+              }
+            ]
+          },
+          {
+            "id": "ErasingCheck",
+            "label": "erasing_check",
+            "wires": [
+              {
+                "Int": 7
+              }
+            ]
+          },
+          {
+            "id": "Warning",
+            "label": "warning",
+            "wires": [
+              {
+                "Int": 8
+              }
+            ]
+          },
+          {
+            "id": "Average",
+            "label": "average",
+            "wires": [
+              {
+                "Int": 9
+              }
+            ]
+          },
+          {
+            "id": "Serious",
+            "label": "serious",
+            "wires": [
+              {
+                "Int": 10
+              }
+            ]
+          },
+          {
+            "id": "Critical",
+            "label": "critical",
+            "wires": [
+              {
+                "Int": 11
+              }
+            ]
+          },
+          {
+            "id": "Wrong",
+            "label": "wrong",
+            "wires": [
+              {
+                "Int": 12
+              }
+            ]
+          }
+        ]
       },
       {
         "authorized": true,
@@ -26947,17 +27438,81 @@
         "computed": false,
         "dataset": "source_SYS_Chassis",
         "filterable": true,
-        "groupable": false,
+        "groupable": true,
         "half_open": false,
         "id": "SYS_Chassis_unifiedRunningStatus",
         "input_kinds": [
-          "Int"
+          "Text"
         ],
         "ops": [
           "Eq"
         ],
         "projectable": true,
-        "values": []
+        "values": [
+          {
+            "id": "Unknown",
+            "label": "unknown",
+            "wires": [
+              {
+                "Int": 0
+              }
+            ]
+          },
+          {
+            "id": "Normal",
+            "label": "normal",
+            "wires": [
+              {
+                "Int": 1
+              }
+            ]
+          },
+          {
+            "id": "Running",
+            "label": "running",
+            "wires": [
+              {
+                "Int": 2
+              }
+            ]
+          },
+          {
+            "id": "HighTemperatureSleep",
+            "label": "high temperature sleep",
+            "wires": [
+              {
+                "Int": 3
+              }
+            ]
+          },
+          {
+            "id": "Online",
+            "label": "online",
+            "wires": [
+              {
+                "Int": 4
+              }
+            ]
+          },
+          {
+            "id": "Offline",
+            "label": "offline",
+            "wires": [
+              {
+                "Int": 5
+              }
+            ]
+          },
+          {
+            "id": "Error",
+            "label": "error",
+            "wires": [
+              {
+                "Int": 6
+              }
+            ]
+          }
+        ]
       },
       {
         "authorized": true,
@@ -27931,17 +28486,99 @@
         "computed": false,
         "dataset": "source_SYS_Fan",
         "filterable": true,
-        "groupable": false,
+        "groupable": true,
         "half_open": false,
         "id": "SYS_Fan_unifiedHealthStatus",
         "input_kinds": [
-          "Int"
+          "Text"
         ],
         "ops": [
           "Eq"
         ],
         "projectable": true,
-        "values": []
+        "values": [
+          {
+            "id": "Unknown",
+            "label": "unknown",
+            "wires": [
+              {
+                "Int": 0
+              }
+            ]
+          },
+          {
+            "id": "Normal",
+            "label": "normal",
+            "wires": [
+              {
+                "Int": 1
+              }
+            ]
+          },
+          {
+            "id": "Fault",
+            "label": "fault",
+            "wires": [
+              {
+                "Int": 2
+              }
+            ]
+          },
+          {
+            "id": "Warning",
+            "label": "warning",
+            "wires": [
+              {
+                "Int": 3
+              }
+            ]
+          },
+          {
+            "id": "Average",
+            "label": "average",
+            "wires": [
+              {
+                "Int": 4
+              }
+            ]
+          },
+          {
+            "id": "Serious",
+            "label": "serious",
+            "wires": [
+              {
+                "Int": 5
+              }
+            ]
+          },
+          {
+            "id": "Critical",
+            "label": "critical",
+            "wires": [
+              {
+                "Int": 6
+              }
+            ]
+          },
+          {
+            "id": "Wrong",
+            "label": "wrong",
+            "wires": [
+              {
+                "Int": 7
+              }
+            ]
+          },
+          {
+            "id": "Offline",
+            "label": "offline",
+            "wires": [
+              {
+                "Int": 8
+              }
+            ]
+          }
+        ]
       },
       {
         "authorized": true,
@@ -28541,17 +29178,126 @@
         "computed": false,
         "dataset": "source_SYS_PowerSupply",
         "filterable": true,
-        "groupable": false,
+        "groupable": true,
         "half_open": false,
         "id": "SYS_PowerSupply_unifiedHealthStatus",
         "input_kinds": [
-          "Int"
+          "Text"
         ],
         "ops": [
           "Eq"
         ],
         "projectable": true,
-        "values": []
+        "values": [
+          {
+            "id": "Unknown",
+            "label": "unknown",
+            "wires": [
+              {
+                "Int": 0
+              }
+            ]
+          },
+          {
+            "id": "Normal",
+            "label": "normal",
+            "wires": [
+              {
+                "Int": 1
+              }
+            ]
+          },
+          {
+            "id": "Fault",
+            "label": "fault",
+            "wires": [
+              {
+                "Int": 2
+              }
+            ]
+          },
+          {
+            "id": "Warning",
+            "label": "warning",
+            "wires": [
+              {
+                "Int": 3
+              }
+            ]
+          },
+          {
+            "id": "Minor",
+            "label": "minor",
+            "wires": [
+              {
+                "Int": 4
+              }
+            ]
+          },
+          {
+            "id": "Major",
+            "label": "major",
+            "wires": [
+              {
+                "Int": 5
+              }
+            ]
+          },
+          {
+            "id": "Critical",
+            "label": "critical",
+            "wires": [
+              {
+                "Int": 6
+              }
+            ]
+          },
+          {
+            "id": "Error",
+            "label": "error",
+            "wires": [
+              {
+                "Int": 7
+              }
+            ]
+          },
+          {
+            "id": "Offline",
+            "label": "offline",
+            "wires": [
+              {
+                "Int": 8
+              }
+            ]
+          },
+          {
+            "id": "Inconsistent",
+            "label": "inconsistent",
+            "wires": [
+              {
+                "Int": 9
+              }
+            ]
+          },
+          {
+            "id": "NoInput",
+            "label": "noInput",
+            "wires": [
+              {
+                "Int": 10
+              }
+            ]
+          },
+          {
+            "id": "Absent",
+            "label": "absent",
+            "wires": [
+              {
+                "Int": 11
+              }
+            ]
+          }
+        ]
       },
       {
         "authorized": true,
@@ -29113,17 +29859,135 @@
         "computed": false,
         "dataset": "source_SYS_StorageDisk",
         "filterable": true,
-        "groupable": false,
+        "groupable": true,
         "half_open": false,
         "id": "SYS_StorageDisk_unifiedHealthStatus",
         "input_kinds": [
-          "Int"
+          "Text"
         ],
         "ops": [
           "Eq"
         ],
         "projectable": true,
-        "values": []
+        "values": [
+          {
+            "id": "Unknown",
+            "label": "unknown",
+            "wires": [
+              {
+                "Int": 0
+              }
+            ]
+          },
+          {
+            "id": "Normal",
+            "label": "normal",
+            "wires": [
+              {
+                "Int": 1
+              }
+            ]
+          },
+          {
+            "id": "Fault",
+            "label": "fault",
+            "wires": [
+              {
+                "Int": 2
+              }
+            ]
+          },
+          {
+            "id": "AboutToFault",
+            "label": "about_to_fault",
+            "wires": [
+              {
+                "Int": 3
+              }
+            ]
+          },
+          {
+            "id": "SingleLink",
+            "label": "single_link",
+            "wires": [
+              {
+                "Int": 4
+              }
+            ]
+          },
+          {
+            "id": "SubHealthy",
+            "label": "sub_healthy",
+            "wires": [
+              {
+                "Int": 5
+              }
+            ]
+          },
+          {
+            "id": "Erasing",
+            "label": "erasing",
+            "wires": [
+              {
+                "Int": 6
+              }
+            ]
+          },
+          {
+            "id": "ErasingCheck",
+            "label": "erasing_check",
+            "wires": [
+              {
+                "Int": 7
+              }
+            ]
+          },
+          {
+            "id": "Warning",
+            "label": "warning",
+            "wires": [
+              {
+                "Int": 8
+              }
+            ]
+          },
+          {
+            "id": "Average",
+            "label": "average",
+            "wires": [
+              {
+                "Int": 9
+              }
+            ]
+          },
+          {
+            "id": "Serious",
+            "label": "serious",
+            "wires": [
+              {
+                "Int": 10
+              }
+            ]
+          },
+          {
+            "id": "Critical",
+            "label": "critical",
+            "wires": [
+              {
+                "Int": 11
+              }
+            ]
+          },
+          {
+            "id": "Wrong",
+            "label": "wrong",
+            "wires": [
+              {
+                "Int": 12
+              }
+            ]
+          }
+        ]
       },
       {
         "authorized": true,
@@ -31356,19 +32220,29 @@
       {
         "cardinality": {
           "from": "Many0",
-          "to": "Optional"
+          "to": "Many0"
         },
         "from_dataset": "current_alarm",
         "from_table": "T_CURRENT_ALARM",
         "id": "server_current_alarm",
         "key": {
-          "Eq": {
-            "from_column": "MEDN",
-            "to_column": "id"
-          }
+          "Or": [
+            {
+              "Eq": {
+                "from_column": "MEDN",
+                "to_column": "id"
+              }
+            },
+            {
+              "Eq": {
+                "from_column": "MEDN",
+                "to_column": "sn"
+              }
+            }
+          ]
         },
         "source_names": [
-          "source_PhysicalServer_T_CURRENT_ALARM"
+          "source_PhysicalServerView_T_CURRENT_ALARM"
         ],
         "to_dataset": "server_device",
         "to_table": "PhysicalServerView"
@@ -31395,6 +32269,36 @@
       },
       {
         "cardinality": {
+          "from": "Many0",
+          "to": "Many0"
+        },
+        "from_dataset": "current_alarm",
+        "from_table": "T_CURRENT_ALARM",
+        "id": "device_view_current_alarm",
+        "key": {
+          "Or": [
+            {
+              "Eq": {
+                "from_column": "MEDN",
+                "to_column": "id"
+              }
+            },
+            {
+              "Eq": {
+                "from_column": "MEDN",
+                "to_column": "sn"
+              }
+            }
+          ]
+        },
+        "source_names": [
+          "source_EntNetworkElementView_T_CURRENT_ALARM"
+        ],
+        "to_dataset": "device",
+        "to_table": "EntNetworkElementView"
+      },
+      {
+        "cardinality": {
           "from": "Optional",
           "to": "Many0"
         },
@@ -31413,17 +32317,27 @@
       },
       {
         "cardinality": {
-          "from": "Optional",
+          "from": "Many0",
           "to": "Many0"
         },
         "from_dataset": "storage_device",
         "from_table": "HuaweiStorageDevice",
         "id": "source_HuaweiStorageDeviceAggregationT_CURRENT_ALARM",
         "key": {
-          "Eq": {
-            "from_column": "id",
-            "to_column": "MEDN"
-          }
+          "Or": [
+            {
+              "Eq": {
+                "from_column": "id",
+                "to_column": "MEDN"
+              }
+            },
+            {
+              "Eq": {
+                "from_column": "sn",
+                "to_column": "MEDN"
+              }
+            }
+          ]
         },
         "source_names": [],
         "to_dataset": "current_alarm",
@@ -31647,7 +32561,7 @@
       },
       {
         "cardinality": {
-          "from": "Optional",
+          "from": "Many0",
           "to": "Many0"
         },
         "from_dataset": "source_EntCollaborationElement",
@@ -31655,7 +32569,7 @@
         "id": "source_EntCollaborationElement_T_CURRENT_ALARM",
         "key": {
           "Eq": {
-            "from_column": "id",
+            "from_column": "sn",
             "to_column": "MEDN"
           }
         },
@@ -31917,7 +32831,7 @@
         "id": "source_EnterpriseSlot_NetworkDeviceBoardKPI",
         "key": {
           "Eq": {
-            "from_column": "id",
+            "from_column": "slotNativeId",
             "to_column": "resId"
           }
         },

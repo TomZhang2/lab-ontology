@@ -1,3 +1,4 @@
+use super::component_health as health;
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
 use ontology::knowledge_policy as knowledge_policy;
@@ -15,6 +16,7 @@ type ServerFanById = struct(ComponentId);
 
 @r::sources("fan_parent_server", ["source_PhysicalServer_PhysicalServerFan"])
 @r::sources("fan_belongs_to_tenant", ["source_PhysicalServerFan_X_TENANT_VIEW"])
+@g::groupable(["PhysicalServerFan_unifiedHealthStatus"])
 @domain::dataset("server_fan", "PhysicalServerFan", ["id"])
 @domain::record_counts(["server_fan_count"])
 @domain::relations(relations)
@@ -38,7 +40,7 @@ type PhysicalServerFan = struct {
     source_slotId: Int,
     @m::column("unifiedHealthStatus")
     @g::exact("PhysicalServerFan_unifiedHealthStatus")
-    unified_status: Option(Int),
+    unified_status: Option(health::FanHealthStatus),
     @m::column("projectId")
     @g::exact("server_fan__projectId")
     source_projectId: String,

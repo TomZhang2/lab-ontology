@@ -12,6 +12,11 @@ use ontology::ontology as edsl;
 type ServerId = struct(String);
 type ServerOriginId = struct(String);
 @domain::entity_by("Server")
+type ServerBySerial = struct(String);
+
+pub use self::{ServerBySerial};
+
+@domain::entity_by("Server")
 type ServerById = struct(ServerId);
 # 来源资源身份用于部件parentResId，不宣称它与ServerId是同一编码
 @domain::entity_by("Server")
@@ -84,6 +89,8 @@ type PhysicalServer = struct {
     @m::column("sn")
     @g::search("server_device__sn")
     source_sn: String,
+    @m::column("sn")
+    serial_identity: ServerBySerial,
     @m::column("version")
     @g::search("server_device__version")
     source_version: String,

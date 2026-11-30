@@ -1,3 +1,4 @@
+use super::component_health as health;
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
 use ontology::knowledge_policy as knowledge_policy;
@@ -12,14 +13,19 @@ type SlotId = struct(String);
 @domain::entity_by("NetworkSlot")
 type NetworkSlotById = struct(SlotId);
 
+@domain::entity_by("NetworkSlot")
+type NetworkSlotByNativeId = struct(String);
+
 @domain::subject("NetworkSlot", "id")
-@g::groupable(["network_slot__adminstatus"])
+@g::groupable(["EnterpriseSlot_unifiedHealthStatus", "network_slot__adminstatus"])
 @domain::dataset("network_slot", "EnterpriseSlot", ["id"])
 @domain::record_counts(["slot_count"])
 @domain::relations(relations)
 type IEnterpriseSlot = struct {
     @g::exact("slot_id")
     id: NetworkSlotById,
+    @m::column("slotNativeId")
+    native_id: Option(NetworkSlotByNativeId),
     @g::search("slot_name")
     @edsl::field_role(edsl::FieldRole::Appellation)
     name: String,
@@ -52,7 +58,7 @@ type IEnterpriseSlot = struct {
     source_refParentNE: domain::Reference(i::DeviceById),
     @m::column("unifiedHealthStatus")
     @g::exact("EnterpriseSlot_unifiedHealthStatus")
-    unified_status: Option(Int),
+    unified_status: Option(health::PowerAndSlotHealthStatus),
     @m::column("adminstatus")
     @g::exact("network_slot__adminstatus")
     source_adminstatus: NetworkSlotAdminstatus,
@@ -130,6 +136,6 @@ def relations: Array(r::Relation) = [
 ];
 pub use self::{relations};
 
-pub use self::{IEnterpriseSlot, NetworkSlotById};
+pub use self::{IEnterpriseSlot, NetworkSlotById, NetworkSlotByNativeId};
 
 pub use self::{NetworkSlotOperstatus, NetworkSlotAdminstatus};

@@ -1,3 +1,4 @@
+use super::component_health as health;
 use ontology::quantity as quantity;
 use super::classifications as classes;
 use ontology::semantic as domain;
@@ -16,7 +17,7 @@ type ComponentId = struct(String);
 @domain::entity_by("StorageChassis")
 type StorageChassisById = struct(ComponentId);
 @domain::subject("StorageChassis", "source_id")
-@g::groupable(["source_SYS_Chassis__healthStatus", "source_SYS_Chassis__logicType", "source_SYS_Chassis__curSupplyMode", "source_SYS_Chassis__systemSupplyMode", "source_SYS_Chassis__boardType"])
+@g::groupable(["SYS_Chassis_unifiedRunningStatus", "source_SYS_Chassis__healthStatus", "source_SYS_Chassis__logicType", "source_SYS_Chassis__curSupplyMode", "source_SYS_Chassis__systemSupplyMode", "source_SYS_Chassis__boardType"])
 @domain::record_counts(["storage_chassis_count"])
 @domain::dataset("source_SYS_Chassis", "SYS_Chassis", ["source_id"])
 @domain::relations(relations)
@@ -112,7 +113,7 @@ type SysChassis = struct {
     source_healthStatus: SourceSYSChassisHealthStatus,
     @m::column("unifiedRunningStatus")
     @g::exact("SYS_Chassis_unifiedRunningStatus")
-    unified_status: Option(Int),
+    unified_status: Option(health::ChassisRunningStatus),
 };
 
 def subject: r::Endpoint = domain::endpoint(SysChassis.type, "source_id");

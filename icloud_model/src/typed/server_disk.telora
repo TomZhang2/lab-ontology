@@ -1,3 +1,4 @@
+use super::component_health as health;
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
 use ontology::knowledge_policy as knowledge_policy;
@@ -18,7 +19,7 @@ use ontology::quantity as q;
 )
 type DiskCapacity = struct(Int);
 @domain::subject("ServerDisk", "source_id")
-@g::groupable(["source_PhysicalServerDisk__interfaceType", "source_PhysicalServerDisk__mediaType"])
+@g::groupable(["PhysicalServerDisk_unifiedHealthStatus", "source_PhysicalServerDisk__interfaceType", "source_PhysicalServerDisk__mediaType"])
 @domain::record_counts(["server_disk_count"])
 @domain::dataset("source_PhysicalServerDisk", "PhysicalServerDisk", ["source_id"])
 @domain::relations(relations)
@@ -56,7 +57,7 @@ type PhysicalServerDisk = struct {
     source_manufacturer: String,
     @m::column("unifiedHealthStatus")
     @g::exact("PhysicalServerDisk_unifiedHealthStatus")
-    unified_status: Option(Int),
+    unified_status: Option(health::DiskHealthStatus),
     @m::column("projectId")
     @g::exact("source_PhysicalServerDisk__projectId")
     source_projectId: String,

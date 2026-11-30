@@ -2,6 +2,7 @@ pub mod classifications;
 pub mod metric_values;
 # IC 类型声明与模型准备配置
 pub mod inventory;
+pub mod component_health;
 mod profile;
 pub mod site;
 pub mod port;

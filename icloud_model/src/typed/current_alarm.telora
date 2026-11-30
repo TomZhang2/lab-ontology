@@ -34,8 +34,9 @@ use ontology::query as qb;
     ]
 )
 @r::sources("alarm_belongs_to_tenant", ["source_X_TENANT_VIEW_T_CURRENT_ALARM"])
-@r::sources("server_current_alarm", ["source_PhysicalServer_T_CURRENT_ALARM"])
+@r::sources("server_current_alarm", ["source_PhysicalServerView_T_CURRENT_ALARM"])
 @r::sources("device_current_alarm", ["source_EntNetworkElement_T_CURRENT_ALARM"])
+@r::sources("device_view_current_alarm", ["source_EntNetworkElementView_T_CURRENT_ALARM"])
 @domain::dataset("current_alarm", "T_CURRENT_ALARM", ["csn"])
 @domain::event("occur_utc")
 @domain::computed_counts(
@@ -55,6 +56,7 @@ use ontology::query as qb;
     ]
 )
 @domain::relations(relations)
+@domain::alternatives(alternatives)
 @v::computed(
     "current_alarm__METYPE",
     "source_METYPE",
@@ -164,9 +166,12 @@ type TCurrentAlarm = struct {
     @m::column("MEDN")
     @domain::targets(
         [
-            {name: "collaboration", identity: collaboration::CollaborationById.type}.ty!(
+            {name: "collaboration", identity: collaboration::CollaborationBySerial.type}.ty!(
                 domain::ReferenceTarget
             ),
+            {name: "server_serial", identity: server::ServerBySerial.type}.ty!(domain::ReferenceTarget),
+            {name: "storage_serial", identity: storage::StorageBySerial.type}.ty!(domain::ReferenceTarget),
+            {name: "device_serial", identity: i::DeviceBySerial.type}.ty!(domain::ReferenceTarget),
             {name: "device", identity: i::DeviceById.type}.ty!(domain::ReferenceTarget),
             {name: "server", identity: server::ServerById.type}.ty!(domain::ReferenceTarget),
             {name: "storage", identity: storage::StorageById.type}.ty!(domain::ReferenceTarget),
@@ -626,18 +631,11 @@ def relations: Array(r::Relation) = [
         "3"
     ),
     r::relation("alarm_belongs_to_tenant", tenant, i::tenant_subject, cardinality),
-    r::relation("server_current_alarm", server_reference, server::subject, cardinality),
     r::relation("device_current_alarm", device, i::device_subject, cardinality),
     r::relation(
         "source_X_SITE_VIEW_T_CURRENT_ALARM",
         site::subject,
         site_reference,
-        source_cardinality
-    ),
-    r::relation(
-        "source_HuaweiStorageDeviceAggregationT_CURRENT_ALARM",
-        storage::subject,
-        storage_reference,
         source_cardinality
     ),
     r::relation(
@@ -647,6 +645,67 @@ def relations: Array(r::Relation) = [
         source_cardinality
     ),
 ];
+def ambiguous_cardinality: edsl::RelationCardinality = {
+    from: edsl::Cardinality::Many0,
+    to: edsl::Cardinality::Many0
+};
+def alternatives: Array(domain::Alternative) = [
+    {
+        id: "server_current_alarm",
+        cardinality: ambiguous_cardinality,
+        choices: [
+            r::relation(
+                "server_current_alarm_id",
+                server_reference,
+                server::subject,
+                ambiguous_cardinality
+            ),
+            r::relation(
+                "server_current_alarm_serial",
+                domain::endpoint(TCurrentAlarm.type, "server_serial"),
+                domain::endpoint(server::PhysicalServer.type, "serial_identity"),
+                ambiguous_cardinality
+            )
+        ]
+    },
+    {
+        id: "source_HuaweiStorageDeviceAggregationT_CURRENT_ALARM",
+        cardinality: ambiguous_cardinality,
+        choices: [
+            r::relation(
+                "source_HuaweiStorageDeviceAggregationT_CURRENT_ALARM_id",
+                storage::subject,
+                storage_reference,
+                ambiguous_cardinality
+            ),
+            r::relation(
+                "source_HuaweiStorageDeviceAggregationT_CURRENT_ALARM_serial",
+                domain::endpoint(storage::HuaweiStorageDevice.type, "serial_identity"),
+                domain::endpoint(TCurrentAlarm.type, "storage_serial"),
+                ambiguous_cardinality
+            )
+        ]
+    },
+    {
+        id: "device_view_current_alarm",
+        cardinality: ambiguous_cardinality,
+        choices: [
+            r::relation(
+                "device_view_current_alarm_id",
+                device,
+                i::device_subject,
+                ambiguous_cardinality
+            ),
+            r::relation(
+                "device_view_current_alarm_serial",
+                domain::endpoint(TCurrentAlarm.type, "device_serial"),
+                domain::endpoint(i::IEntNetworkElement.type, "serial_identity"),
+                ambiguous_cardinality
+            )
+        ]
+    },
+];
+
 pub use self::{TCurrentAlarm, AlarmSeverity, relations};
 
 pub use self::{

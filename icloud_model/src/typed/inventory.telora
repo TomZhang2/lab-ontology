@@ -14,6 +14,11 @@ use ontology::ontology as edsl;
 type TenantId = struct(String);
 type DeviceId = struct(String);
 type SiteId = struct(String);
+@domain::entity_by("Device")
+type DeviceBySerial = struct(String);
+
+pub use self::{DeviceBySerial};
+
 @domain::entity_by("Tenant")
 type TenantById = struct(TenantId);
 @domain::entity_by("Device")
@@ -88,6 +93,8 @@ type IEntNetworkElement = struct {
     @m::column("sn")
     @g::search("device__sn")
     source_sn: String,
+    @m::column("sn")
+    serial_identity: DeviceBySerial,
     @m::column("productName")
     @g::search("device__productName")
     source_productName: String,

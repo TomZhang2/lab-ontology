@@ -1,0 +1,138 @@
+use ontology::enum_values as ev;
+
+type PowerAndSlotHealthStatus = enum {
+    @ev::description("unknown", "未知")
+    @ev::itag(0)
+    Unknown,
+    @ev::description("normal", "正常")
+    @ev::itag(1)
+    Normal,
+    @ev::description("fault", "故障")
+    @ev::itag(2)
+    Fault,
+    @ev::description("warning", "警告")
+    @ev::itag(3)
+    Warning,
+    @ev::description("minor", "一般")
+    @ev::itag(4)
+    Minor,
+    @ev::description("major", "严重")
+    @ev::itag(5)
+    Major,
+    @ev::description("critical", "紧急")
+    @ev::itag(6)
+    Critical,
+    @ev::description("error", "错误")
+    @ev::itag(7)
+    Error,
+    @ev::description("offline", "离线")
+    @ev::itag(8)
+    Offline,
+    @ev::description("inconsistent", "不一致")
+    @ev::itag(9)
+    Inconsistent,
+    @ev::description("noInput", "无输入")
+    @ev::itag(10)
+    NoInput,
+    @ev::description("absent", "不在位")
+    @ev::itag(11)
+    Absent,
+};
+
+type FanHealthStatus = enum {
+    @ev::description("unknown", "未知")
+    @ev::itag(0)
+    Unknown,
+    @ev::description("normal", "正常")
+    @ev::itag(1)
+    Normal,
+    @ev::description("fault", "故障")
+    @ev::itag(2)
+    Fault,
+    @ev::description("warning", "警告")
+    @ev::itag(3)
+    Warning,
+    @ev::description("average", "一般")
+    @ev::itag(4)
+    Average,
+    @ev::description("serious", "严重")
+    @ev::itag(5)
+    Serious,
+    @ev::description("critical", "紧急")
+    @ev::itag(6)
+    Critical,
+    @ev::description("wrong", "错误")
+    @ev::itag(7)
+    Wrong,
+    @ev::description("offline", "离线")
+    @ev::itag(8)
+    Offline,
+};
+
+type DiskHealthStatus = enum {
+    @ev::description("unknown", "未知")
+    @ev::itag(0)
+    Unknown,
+    @ev::description("normal", "正常")
+    @ev::itag(1)
+    Normal,
+    @ev::description("fault", "故障")
+    @ev::itag(2)
+    Fault,
+    @ev::description("about_to_fault", "即将故障")
+    @ev::itag(3)
+    AboutToFault,
+    @ev::description("single_link", "单链路")
+    @ev::itag(4)
+    SingleLink,
+    @ev::description("sub_healthy", "亚健康")
+    @ev::itag(5)
+    SubHealthy,
+    @ev::description("erasing", "擦除中")
+    @ev::itag(6)
+    Erasing,
+    @ev::description("erasing_check", "擦除校验中")
+    @ev::itag(7)
+    ErasingCheck,
+    @ev::description("warning", "警告")
+    @ev::itag(8)
+    Warning,
+    @ev::description("average", "一般")
+    @ev::itag(9)
+    Average,
+    @ev::description("serious", "严重")
+    @ev::itag(10)
+    Serious,
+    @ev::description("critical", "紧急")
+    @ev::itag(11)
+    Critical,
+    @ev::description("wrong", "错误")
+    @ev::itag(12)
+    Wrong,
+};
+
+type ChassisRunningStatus = enum {
+    @ev::description("unknown", "未知")
+    @ev::itag(0)
+    Unknown,
+    @ev::description("normal", "正常")
+    @ev::itag(1)
+    Normal,
+    @ev::description("running", "运行")
+    @ev::itag(2)
+    Running,
+    @ev::description("high temperature sleep", "高温休眠")
+    @ev::itag(3)
+    HighTemperatureSleep,
+    @ev::description("online", "在线")
+    @ev::itag(4)
+    Online,
+    @ev::description("offline", "离线")
+    @ev::itag(5)
+    Offline,
+    @ev::description("error", "故障")
+    @ev::itag(6)
+    Error,
+};
+
+pub use self::{ChassisRunningStatus, PowerAndSlotHealthStatus, FanHealthStatus, DiskHealthStatus};

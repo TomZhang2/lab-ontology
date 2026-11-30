@@ -1,3 +1,4 @@
+use super::component_health as health;
 use ontology::quantity as q;
 use super::classifications as classes;
 use ontology::semantic as domain;
@@ -15,7 +16,7 @@ type ComponentId = struct(String);
 @domain::entity_by("ServerPsu")
 type ServerPsuById = struct(ComponentId);
 @domain::subject("ServerPsu", "id")
-@g::groupable(["server_psu__redundancyMode", "server_psu__workMode"])
+@g::groupable(["PhysicalServerPSU_unifiedHealthStatus", "server_psu__redundancyMode", "server_psu__workMode"])
 @domain::record_counts(["server_psu_count"])
 @r::sources("psu_parent_server", ["source_PhysicalServer_PhysicalServerPSU"])
 @r::sources("psu_belongs_to_tenant", ["source_PhysicalServerPSU_X_TENANT_VIEW"])
@@ -51,7 +52,7 @@ type PhysicalServerPSU = struct {
     manufacturer: String,
     @m::column("unifiedHealthStatus")
     @g::exact("PhysicalServerPSU_unifiedHealthStatus")
-    unified_status: Option(Int),
+    unified_status: Option(health::PowerAndSlotHealthStatus),
     @m::column("name")
     @g::search("server_psu__name")
     @edsl::field_role(edsl::FieldRole::Appellation)

@@ -1,3 +1,4 @@
+use super::component_health as health;
 use super::classifications as classes;
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
@@ -15,7 +16,7 @@ type ComponentId = struct(String);
 @domain::entity_by("StorageFan")
 type StorageFanById = struct(ComponentId);
 @domain::subject("StorageFan", "source_id")
-@g::groupable(["source_SYS_Fan__runLevel", "source_SYS_Fan__runningStatus", "source_SYS_Fan__type", "source_SYS_Fan__boardType"])
+@g::groupable(["SYS_Fan_unifiedHealthStatus", "source_SYS_Fan__runLevel", "source_SYS_Fan__runningStatus", "source_SYS_Fan__type", "source_SYS_Fan__boardType"])
 @domain::record_counts(["storage_fan_count"])
 @domain::dataset("source_SYS_Fan", "SYS_Fan", ["source_id"])
 @domain::relations(relations)
@@ -86,7 +87,7 @@ type SysFan = struct {
     source_runningStatus: SourceSYSFanRunningStatus,
     @m::column("unifiedHealthStatus")
     @g::exact("SYS_Fan_unifiedHealthStatus")
-    unified_status: Option(Int),
+    unified_status: Option(health::FanHealthStatus),
     @m::column("runLevel")
     @g::exact("source_SYS_Fan__runLevel")
     source_runLevel: SourceSYSFanRunLevel,
