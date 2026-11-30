@@ -1317,7 +1317,9 @@ def check_leaf: Fn(
                 }
             } else if step.kind == "pivot" {
                 let pivot = codec::decode@[Pivot](step.body).unwrap!();
-                if request.pair != None || state.identity != [] || state.ordered || !state.projected {
+                if envelope.dialect == Some(typed::Dialect::Uql) {
+                    fail!("UQL dialect does not support remote pivot", step.body)
+                } else if request.pair != None || state.identity != [] || state.ordered || !state.projected {
                     fail!("pivot requires an unordered aggregate projection over one remote root")
                 } else if pivot.max_rows < 1 || pivot.max_rows > 500 || pivot.max_columns < 1 || pivot.max_columns > 500 {
                     fail!("pivot budgets must be within 1..500")
@@ -1427,6 +1429,7 @@ type UnionLeaf = struct {
     pivot: Option(Pivot),
     max_rows: Option(Int),
     total_sql: Option(String),
+    total_bindings: Option(Value),
     sql: String,
     bindings: Value,
     columns: Array(UnionColumn)
@@ -1436,6 +1439,13 @@ def check_type: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(typed::Re
     let envelope = codec::decode@[Envelope](input).unwrap!();
     let request = codec::decode@[Intent](envelope.intent).unwrap!();
     let postgres = envelope.dialect == Some(typed::Dialect::Postgres);
+    let uql = envelope.dialect == Some(typed::Dialect::Uql);
+    # UQL quotes identifiers with backticks; the SQL dialects keep double quotes.
+    let quote: Fn(String) -> String = if uql {
+        fn(name) { `\`\{name}\`` }
+    } else {
+        fn(name) { `"\{name}"` }
+    };
     match request.branches {
         None => check_leaf(payload, catalog, relations, contract_id, input),
         Some(branches) => {
@@ -1498,10 +1508,10 @@ def check_type: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(typed::Re
                             };
                             `CAST(\{parameter} AS \{storage})`
                         } else { parameter };
-                        `\{sql} AS "\{field.name}"`
-                    } else { `"\{field.name}"` }
+                        `\{sql} AS \{quote(field.name)}`
+                    } else { quote(field.name) }
                 }), ", ");
-                leaf <~ {columns, sql: `SELECT \{select} FROM (\{leaf.sql}) AS union_branch`}
+                leaf <~ {columns, sql: `SELECT \{select} FROM (\{leaf.sql}) AS \{quote("union_branch")}`}
             });
             let columns = array::map(array::enumerate(checked[0].columns), fn(entry) {
                 let column = entry.1;
@@ -1529,17 +1539,18 @@ def check_type: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(typed::Re
                     fail!("union_all ordering requires a projected scalar with declared ordering", term.value)
                 } else { () };
                 let direction = match term.direction { qb::Ordering::Asc => "ASC", qb::Ordering::Desc => "DESC" };
-                let nulls = if postgres {
+                let nulls = if postgres || uql {
                     match term.direction { qb::Ordering::Asc => " NULLS FIRST", qb::Ordering::Desc => " NULLS LAST" }
                 } else { "" };
-                `"\{key.name}" \{direction}\{nulls}`
+                `\{quote(key.name)} \{direction}\{nulls}`
             }), ", ");
             let take = qb::public_take(codec::decode@[Take](request.steps[1].body).unwrap!().count);
             let receipt = {contractId: contract_id, inputDigest: hash::sha256(json::stringify(envelope.intent)),
                 consumedStepIds: array::map(request.steps, fn(step) { step.id })}.ty!(Receipt);
+            let rows = quote("union_rows");
             codec::encode({container: "table", receipt, columns, max_rows: take, union_branches: checked,
-                sql: `SELECT * FROM (__dari_union_branches__) AS union_rows ORDER BY \{order_sql} LIMIT \{take}`,
-                total_sql: "SELECT COUNT(*) AS total FROM (__dari_union_branches__) AS union_rows"}.ty!(UnionTemplate))
+                sql: `SELECT * FROM (__dari_union_branches__) AS \{rows} ORDER BY \{order_sql} LIMIT \{take}`,
+                total_sql: `SELECT COUNT(*) AS total FROM (__dari_union_branches__) AS \{rows}`}.ty!(UnionTemplate))
         }
     }
 };

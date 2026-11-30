@@ -1,5 +1,6 @@
 use crate::query as qb;
 use crate::uql as uql;
+use crate::typed_query as typed_query;
 use std::array as array;
 use std::codec as codec;
 use std::string as string;
@@ -326,14 +327,28 @@ pub def epoch_millis_to_utc_is_rejected: test::Test = test::should_fail_with(
     },
     "UQL does not define epoch millis to timestamp conversion"
 );
-pub def symbolic_parameter_is_rejected: test::Test = test::should_fail_with(
+pub def symbolic_parameter_is_a_host_bound_token: test::Test = test::should_ok(
+    fn() {
+        let query = uql::render_expr_with_context(
+            qb::scalar(qb::ScalarFunction::IsNotNull, [qb::Expr::Parameter(3)]),
+            cap.0
+        );
+        if !string::contains(query.sql, ":__dari_3 IS NOT NULL") {
+            fail!("a symbolic parameter must render its host-bound token", query.sql)
+        } else { () };
+        if placeholder_count(query.sql) != 0 || query.bindings != [] {
+            fail!("a symbolic parameter must not add an occurrence binding", query.sql, query.bindings)
+        } else { () }
+    }
+);
+pub def invalid_symbolic_parameter_is_rejected: test::Test = test::should_fail_with(
     fn() {
         uql::render_expr_with_context(
-            qb::scalar(qb::ScalarFunction::IsNotNull, [qb::Expr::Parameter(0)]),
+            qb::scalar(qb::ScalarFunction::IsNotNull, [qb::Expr::Parameter(-1)]),
             cap.0
         )
     },
-    "symbolic query parameters require binding before this dialect"
+    "invalid symbolic parameter"
 );
 pub def epoch_boundaries_expand_per_occurrence: test::Test = test::should_ok(fn() {
     type EpochEntry = struct {value: qb::Val, unit: qb::UtcBucketUnit};
@@ -1074,3 +1089,53 @@ def epoch_cases: Array(Case) = array::flat_map(
     }
 );
 pub def execution_queries: Value = codec::encode(array::concat([cases, epoch_cases]));
+pub def nonnull_wrapper_keeps_occurrence_bindings: test::Test = test::should_ok(
+    fn() {
+        let ast = {
+            ...qb::finish(null_time.0, qb::QueryPlan::Rows({...plan, filter: Some(predicate)})),
+            output_columns: Some(["id"]),
+            selection: Some({
+                order_by: [{key: qb::Expr::Column({source: "__q_result", column: "id"}), direction: qb::Ordering::Desc}],
+                take: 2
+            })
+        };
+        let query = uql::build_query_not_none(ast, ["id"]);
+        if !string::contains(query.sql, "AS `__dari_nonnull` WHERE `__dari_nonnull`.`id` IS NOT NULL") {
+            fail!("the non-null wrapper must keep the UQL identifier quoting", query.sql)
+        } else { () };
+        if !string::contains(query.sql, "AS `__q_result`") || !string::contains(query.sql, "LIMIT 2") {
+            fail!("the global selection must wrap the non-null projection", query.sql)
+        } else { () };
+        if query.bindings != [qb::Val::String("active")] {
+            fail!("the wrapper must not add bindings", query.bindings)
+        } else { () };
+        if placeholder_count(query.sql) != array::length(query.bindings) {
+            fail!("placeholder count must equal the bindings length", query.sql, query.bindings)
+        } else { () };
+        let plain = uql::build_query_not_none(ast, []);
+        let direct = uql::build_query(ast);
+        if plain.sql != direct.sql || plain.bindings != direct.bindings {
+            fail!("an empty non-null list must equal the plain build", plain.sql)
+        } else { () }
+    }
+);
+pub def invalid_nonnull_column_is_rejected: test::Test = test::should_fail_with(
+    fn() {
+        uql::build_query_not_none(qb::finish(null_time.0, qb::QueryPlan::Rows(plan)), ["bad-id"])
+    },
+    "invalid non-null projection column"
+);
+pub def typed_dialect_routes_to_uql_renderer: test::Test = test::should_ok(
+    fn() {
+        let ast = qb::finish(needle.0, qb::QueryPlan::Rows({...plan, filter: Some(predicate)}));
+        let routed = typed_query::build_query(typed_query::Dialect::Uql, ast, []);
+        let direct = uql::build_query(ast);
+        if routed.sql != direct.sql || routed.bindings != direct.bindings {
+            fail!("the typed Uql dialect must use the UQL renderer", routed.sql)
+        } else { () };
+        let wrapped = typed_query::build_query(typed_query::Dialect::Uql, ast, ["id"]);
+        if !string::contains(wrapped.sql, "`__dari_nonnull`") {
+            fail!("the typed Uql dialect must apply non-null projections", wrapped.sql)
+        } else { () }
+    }
+);

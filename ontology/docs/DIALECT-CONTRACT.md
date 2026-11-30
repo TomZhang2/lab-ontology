@@ -4,6 +4,7 @@
 `ontology/sqlite`、`ontology/postgres` 和 `ontology/uql` 提供 `build_query(QueryAst) -> Query`。
 当前示例和 IC 服务使用 SQLite 渲染器。PostgreSQL 渲染器已经存在，但尚未证明与整个公共 AST 的执行等价性；准入需要下面的检查，不能仅凭 SQL 看似合理。
 UQL 渲染器及验证范围见 [UQL](UQL.md)。
+类型化模型协议（`ontology/typed_query`）按请求信封的 `dialect` 在三个渲染器之间路由，`Uql` 的准入边界同样是渲染契约，不包含引擎执行等价性。
 
 `ontology/postgres` 提供表达式、Rows／DistinctRows、GroupCount 和集合候选渲染器，涵盖投影、限定作用域的源、JOIN ON、分组聚合、HAVING、分页、派生 UNION ALL 源及相关 EXISTS，
 包括受限关联与成对端点主体、标量聚合比较、排名键比较和初始分区 Top-N。

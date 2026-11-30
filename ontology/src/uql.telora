@@ -169,9 +169,13 @@ type Arguments = struct {
 # occurrence expansion.
 pub def emit_expr: Fn(qb::Expr, RenderCtx) -> Emitted = fn(expr, ctx) {
     match expr {
-        qb::Expr::Parameter(_) => fail!(
-            "symbolic query parameters require binding before this dialect"
-        ),
+        # Symbolic parameters stay host-bound tokens, as in the SQL dialects; the
+        # host substitutes them in text order, so they add no occurrence binding.
+        qb::Expr::Parameter(index) => if index >= 0 {
+            {sql: `:__dari_\{index}`, ctx}
+        } else {
+            fail!("invalid symbolic parameter", index)
+        },
         qb::Expr::Column(ref) => if qb::is_sql_identifier(ref.source) && qb::is_sql_identifier(
             ref.column
         ) {
@@ -1401,7 +1405,7 @@ def render_selection: Fn(Emitted, qb::ResultSelection, Option(Array(String))) ->
     }
 };
 
-pub def build_query: Fn(qb::QueryAst) -> qb::Query = fn(ast) {
+def render_plan: Fn(qb::QueryAst) -> Emitted = fn(ast) {
     let raw = ast.plan;
     let builder = ast.ctx;
     let plan = qb::validate_query_plan(qb::validate_contextual_pagination(raw, builder));
@@ -1419,7 +1423,7 @@ pub def build_query: Fn(qb::QueryAst) -> qb::Query = fn(ast) {
         ),
     };
     let ctx = context(reserved, builder.bindings);
-    let rendered = match plan {
+    match plan {
         qb::QueryPlan::Rows(rows) => emit_rows_from(rows, False, ctx, None),
         qb::QueryPlan::DistinctRows(rows) => emit_rows_from(rows, True, ctx, None),
         qb::QueryPlan::GroupCount(rows) => count_over(emit_rows(rows, False, ctx)),
@@ -1427,10 +1431,46 @@ pub def build_query: Fn(qb::QueryAst) -> qb::Query = fn(ast) {
         qb::QueryPlan::SetCount(set) => count_over(emit_set(set, ctx)),
         qb::QueryPlan::JoinedGroups(joined) => emit_joined_groups(joined, False, ctx),
         qb::QueryPlan::JoinedGroupCount(joined) => emit_joined_groups(joined, True, ctx),
-    };
+    }
+};
+
+def finish_query: Fn(Emitted, qb::QueryAst) -> qb::Query = fn(rendered, ast) {
     let selected = match ast.selection {
         Some(selection) => render_selection(rendered, selection, ast.output_columns),
         None => rendered,
     };
     {sql: selected.sql, bindings: selected.ctx.occurrences}
+};
+
+pub def build_query: Fn(qb::QueryAst) -> qb::Query = fn(ast) {
+    finish_query(render_plan(ast), ast)
+};
+
+# Projection-local non-null guarantees run after aggregation and before global selection.
+# The wrapper keeps every inner column so hidden ordering keys stay reachable.
+pub def build_query_not_none: Fn(qb::QueryAst, Array(String)) -> qb::Query = fn(ast, columns) {
+    if columns == [] {
+        build_query(ast)
+    } else {
+        if !array::all(columns, qb::is_sql_identifier) {
+            fail!("invalid non-null projection column")
+        } else {
+            ()
+        };
+        let rendered = render_plan(ast);
+        let condition = string::join(
+            array::map(
+                columns,
+                fn(name) {
+                    `\`__dari_nonnull\`.\{quoted(name)} IS NOT NULL`
+                }
+            ),
+            " AND "
+        );
+        let wrapped: Emitted = {
+            sql: `SELECT * FROM (\{rendered.sql}) AS \`__dari_nonnull\` WHERE \{condition}`,
+            ctx: rendered.ctx
+        };
+        finish_query(wrapped, ast)
+    }
 };
