@@ -2,331 +2,6 @@
   "format": "icloud-source-catalog/v1",
   "datasets": [
     {
-      "file": "AlarmRecord.logical.yaml",
-      "sha256": "492fc2a519b1225c47b37bd070bba73793ec2ae9aba6bc1374b8856b8509bd3c",
-      "name": "AlarmRecord",
-      "table": "AlarmRecord",
-      "label": null,
-      "label_zh": "告警模型",
-      "description": null,
-      "description_zh": "当前告警基础模型",
-      "properties": {
-        "anly_domain": "PTN",
-        "dte.entityType": "alarm",
-        "dte.llmFriendly": "Y",
-        "longjing_resSpecName": "FlexEthInterface",
-        "longjing_solution": "PTN"
-      },
-      "fields": [
-        {
-          "name": "csn",
-          "type": {
-            "name": "csn",
-            "type": "integer"
-          },
-          "businessName": null,
-          "businessName_cn": "网管告警流水号",
-          "description": null,
-          "description_cn": "网管告警流水号",
-          "nullable": "N",
-          "isPK": "Y",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "cleared",
-          "type": {
-            "name": "cleared",
-            "type": "integer"
-          },
-          "businessName": null,
-          "businessName_cn": "告警是否清除",
-          "description": null,
-          "description_cn": "告警是否清除",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "clearUtc",
-          "type": {
-            "name": "clearUtc",
-            "type": "long"
-          },
-          "businessName": null,
-          "businessName_cn": "告警清除UTC时间",
-          "description": null,
-          "description_cn": "告警清除UTC时间",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "timestamp",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "clearCategory",
-          "type": {
-            "name": "clearCategory",
-            "type": "integer"
-          },
-          "businessName": null,
-          "businessName_cn": "告警是否可自动清除",
-          "description": null,
-          "description_cn": "告警是否可自动清除",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "measure",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "acked",
-          "type": {
-            "name": "acked",
-            "type": "integer"
-          },
-          "businessName": null,
-          "businessName_cn": "告警是否确认",
-          "description": null,
-          "description_cn": "告警是否确认",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "ackUtc",
-          "type": {
-            "name": "ackUtc",
-            "type": "long"
-          },
-          "businessName": null,
-          "businessName_cn": "确认/反确认UTC时间",
-          "description": null,
-          "description_cn": "确认/反确认UTC时间",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "timestamp",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "arriveUtc",
-          "type": {
-            "name": "arriveUtc",
-            "type": "long"
-          },
-          "businessName": null,
-          "businessName_cn": "告警到达网管的UTC时间",
-          "description": null,
-          "description_cn": "告警到达网管的UTC时间",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "timestamp",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "latestOccurUtc",
-          "type": {
-            "name": "latestOccurUtc",
-            "type": "long"
-          },
-          "businessName": null,
-          "businessName_cn": "告警发生的UTC时间",
-          "description": null,
-          "description_cn": "告警发生的UTC时间",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "timestamp",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "meDn",
-          "type": {
-            "name": "meDn",
-            "type": "uuid"
-          },
-          "businessName": null,
-          "businessName_cn": "告警对应的对象标识",
-          "description": null,
-          "description_cn": "告警对应的对象标识",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "measure",
-          "aliasName": null,
-          "properties": {
-            "isResIdentity": "Y"
-          }
-        },
-        {
-          "name": "meName",
-          "type": {
-            "name": "meName",
-            "type": "string"
-          },
-          "businessName": null,
-          "businessName_cn": "告警对应的对象名称",
-          "description": null,
-          "description_cn": "告警对应的对象名称",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "meType",
-          "type": {
-            "name": "meType",
-            "type": "string"
-          },
-          "businessName": null,
-          "businessName_cn": "对象类型",
-          "description": null,
-          "description_cn": "对象类型",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "eventType",
-          "type": {
-            "name": "eventType",
-            "type": "integer"
-          },
-          "businessName": null,
-          "businessName_cn": "事件类型",
-          "description": null,
-          "description_cn": "事件类型",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "alarmId",
-          "type": {
-            "name": "alarmId",
-            "type": "string"
-          },
-          "businessName": null,
-          "businessName_cn": "告警ID（标识）",
-          "description": null,
-          "description_cn": "告警ID（标识）",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "alarmName",
-          "type": {
-            "name": "alarmName",
-            "type": "string"
-          },
-          "businessName": null,
-          "businessName_cn": "告警名称",
-          "description": null,
-          "description_cn": "告警名称",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "severity",
-          "type": {
-            "name": "severity",
-            "type": "integer"
-          },
-          "businessName": null,
-          "businessName_cn": "告警级别",
-          "description": null,
-          "description_cn": "告警级别",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "probableCause",
-          "type": {
-            "name": "probableCause",
-            "type": "string"
-          },
-          "businessName": null,
-          "businessName_cn": "X733ProbableCause字典值对应的字符告警名",
-          "description": null,
-          "description_cn": "X733ProbableCause字典值对应的字符告警名",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "additionalInformation",
-          "type": {
-            "name": "additionalInformation",
-            "type": "string"
-          },
-          "businessName": null,
-          "businessName_cn": "附加信息",
-          "description": null,
-          "description_cn": "附加信息",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "nativeMeDn",
-          "type": {
-            "name": "nativeMeDn",
-            "type": "string"
-          },
-          "businessName": null,
-          "businessName_cn": "Driver层的资源标识",
-          "description": null,
-          "description_cn": "Driver层的资源标识",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "moi",
-          "type": {
-            "name": "moi",
-            "type": "string"
-          },
-          "businessName": null,
-          "businessName_cn": "定位信息",
-          "description": null,
-          "description_cn": "定位信息",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        }
-      ]
-    },
-    {
       "file": "DeviceOnlineKPI.logical.yaml",
       "sha256": "6a8a7a88fdf99ab55f18dc5a6b90435386b7506e0ddf8ac0b044b925a5b7cdc3",
       "name": "DeviceOnlineKPI",
@@ -1941,7 +1616,7 @@
     },
     {
       "file": "EnterpriseFrame.logical.yaml",
-      "sha256": "8dc2f15a96bb6f0f4be10c5c074fd9ae0b6a07fbd59c31199018bf2e08482b27",
+      "sha256": "53bb6122ad09b709fc080c26372aee63e47806b37e4862712b7301b7ed024083",
       "name": "EnterpriseFrame",
       "table": "EnterpriseFrame",
       "label": "Network Device Frame Information",
@@ -2108,8 +1783,8 @@
           "businessName_cn": "机框 ID",
           "description": "Frame ID",
           "description_cn": "机框 ID",
-          "nullable": "Y",
-          "isPK": "N",
+          "nullable": "N",
+          "isPK": "Y",
           "columnType": "dimension",
           "aliasName": null,
           "properties": {}
@@ -2537,7 +2212,7 @@
     },
     {
       "file": "EnterpriseOpticalModule.logical.yaml",
-      "sha256": "739ec1d9e1bb55978ab3fa669462f7ad0049decc7f1e5948a23d0e1e90e8dbfa",
+      "sha256": "c227cb50245ac03dfc73e82d0ae3125133964e07b4924c00b243f83aedff778d",
       "name": "EnterpriseOpticalModule",
       "table": "EnterpriseOpticalModule",
       "label": "Network Device Optical Module Information",
@@ -2556,6 +2231,22 @@
         "rowAccessRule": "EnterpriseOpticalModule_domain"
       },
       "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "id",
+            "type": "uuid"
+          },
+          "businessName": "Resource ID",
+          "businessName_cn": "资源id",
+          "description": "Unique identifier of a resource.",
+          "description_cn": "该资源的唯一标识符",
+          "nullable": "N",
+          "isPK": "Y",
+          "columnType": "dimension",
+          "aliasName": null,
+          "properties": {}
+        },
         {
           "name": "tenantId",
           "type": {
@@ -3974,1048 +3665,6 @@
           "nullable": "Y",
           "isPK": "N",
           "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        }
-      ]
-    },
-    {
-      "file": "FusionComputeClusterKPI.logical.yaml",
-      "sha256": "2d43e354157dc9de7f273737e8a27bee5fa2e5623940135b207a5e9bb758dd0b",
-      "name": "FusionComputeClusterKPI",
-      "table": "FusionComputeClusterKPI",
-      "label": "FusionCompute cluster KPI table",
-      "label_zh": "FusionCompute集群KPI统计表",
-      "description": "FusionCompute cluster KPI table",
-      "description_zh": "FusionCompute集群KPI统计表",
-      "properties": {
-        "dte.entityType": "performance",
-        "dte.llmFriendly": "Y"
-      },
-      "fields": [
-        {
-          "name": "ts",
-          "type": {
-            "name": "ts",
-            "type": "datetime"
-          },
-          "businessName": "collect time",
-          "businessName_cn": "采集时间",
-          "description": "collect time",
-          "description_cn": "采集时间",
-          "nullable": "N",
-          "isPK": "N",
-          "columnType": "timestamp",
-          "aliasName": null,
-          "properties": {
-            "dte.query.default.range.endTime": "LocalDateTime.now.minusMinutes(0)",
-            "dte.query.default.range.startTime": "LocalDateTime.now.minusMinutes(120)"
-          }
-        },
-        {
-          "name": "resId",
-          "type": {
-            "name": "resId",
-            "type": "string"
-          },
-          "businessName": "cluster id",
-          "businessName_cn": "集群ID",
-          "description": "cluster id",
-          "description_cn": "集群ID",
-          "nullable": "N",
-          "isPK": "Y",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "tenantId",
-          "type": {
-            "name": "tenantId",
-            "type": "string"
-          },
-          "businessName": "Customer ID",
-          "businessName_cn": "客户ID",
-          "description": "Customer ID",
-          "description_cn": "客户ID",
-          "nullable": "N",
-          "isPK": "N",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "parentId",
-          "type": {
-            "name": "parentId",
-            "type": "string"
-          },
-          "businessName": "parent id",
-          "businessName_cn": "父ID",
-          "description": "parent id",
-          "description_cn": "父ID",
-          "nullable": "N",
-          "isPK": "N",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "projectId",
-          "type": {
-            "name": "projectId",
-            "type": "string"
-          },
-          "businessName": "project id",
-          "businessName_cn": "项目ID",
-          "description": "project id",
-          "description_cn": "项目ID",
-          "nullable": "N",
-          "isPK": "N",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "cpuUsage",
-          "type": {
-            "name": "cpuUsage",
-            "type": "double"
-          },
-          "businessName": "cluster CPU usage",
-          "businessName_cn": "CPU使用率",
-          "description": "cluster CPU usage",
-          "description_cn": "CPU使用率",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "measure",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "memUsage",
-          "type": {
-            "name": "memUsage",
-            "type": "double"
-          },
-          "businessName": "cluster memory usage",
-          "businessName_cn": "内存使用率",
-          "description": "cluster memory usage",
-          "description_cn": "内存使用率",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "measure",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "cpuUsageEffcnt",
-          "type": {
-            "name": "cpuUsageEffcnt",
-            "type": "integer"
-          },
-          "businessName": "cluster CPU usage effective count",
-          "businessName_cn": "CPU使用率有效计数",
-          "description": "cluster CPU usage effective count",
-          "description_cn": "CPU使用率有效计数",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "measure",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "memUsageEffcnt",
-          "type": {
-            "name": "memUsageEffcnt",
-            "type": "integer"
-          },
-          "businessName": "cluster memory usage effective count",
-          "businessName_cn": "内存使用率有效计数",
-          "description": "cluster memory usage effective count",
-          "description_cn": "内存使用率有效计数",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "measure",
-          "aliasName": null,
-          "properties": {}
-        }
-      ]
-    },
-    {
-      "file": "FusionComputeHostKPI.logical.yaml",
-      "sha256": "784ee0f092dbdcf43791f87a876964374b9ef942de6f0147ec4acdfad10fcc42",
-      "name": "FusionComputeHostKPI",
-      "table": "FusionComputeHostKPI",
-      "label": "FusionCompute host KPI table",
-      "label_zh": "FusionCompute主机KPI统计表",
-      "description": "FusionCompute host KPI table",
-      "description_zh": "FusionCompute主机KPI统计表",
-      "properties": {
-        "dte.entityType": "performance",
-        "dte.llmFriendly": "Y"
-      },
-      "fields": [
-        {
-          "name": "ts",
-          "type": {
-            "name": "ts",
-            "type": "datetime"
-          },
-          "businessName": "collect time",
-          "businessName_cn": "采集时间",
-          "description": "collect time",
-          "description_cn": "采集时间",
-          "nullable": "N",
-          "isPK": "N",
-          "columnType": "timestamp",
-          "aliasName": null,
-          "properties": {
-            "dte.query.default.range.endTime": "LocalDateTime.now.minusMinutes(0)",
-            "dte.query.default.range.startTime": "LocalDateTime.now.minusMinutes(120)"
-          }
-        },
-        {
-          "name": "resId",
-          "type": {
-            "name": "resId",
-            "type": "string"
-          },
-          "businessName": "host id",
-          "businessName_cn": "主机ID",
-          "description": "host id",
-          "description_cn": "主机ID",
-          "nullable": "N",
-          "isPK": "Y",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "tenantId",
-          "type": {
-            "name": "tenantId",
-            "type": "string"
-          },
-          "businessName": "Customer ID",
-          "businessName_cn": "客户ID",
-          "description": "Customer ID",
-          "description_cn": "客户ID",
-          "nullable": "N",
-          "isPK": "N",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "parentId",
-          "type": {
-            "name": "parentId",
-            "type": "string"
-          },
-          "businessName": "parent id",
-          "businessName_cn": "父ID",
-          "description": "parent id",
-          "description_cn": "父ID",
-          "nullable": "N",
-          "isPK": "N",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "projectId",
-          "type": {
-            "name": "projectId",
-            "type": "string"
-          },
-          "businessName": "project id",
-          "businessName_cn": "项目ID",
-          "description": "project id",
-          "description_cn": "项目ID",
-          "nullable": "N",
-          "isPK": "N",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "cpuUsage",
-          "type": {
-            "name": "cpuUsage",
-            "type": "double"
-          },
-          "businessName": "host CPU usage",
-          "businessName_cn": "CPU占用率",
-          "description": "host CPU usage",
-          "description_cn": "CPU占用率",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "measure",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "memUsage",
-          "type": {
-            "name": "memUsage",
-            "type": "double"
-          },
-          "businessName": "host memory usage",
-          "businessName_cn": "内存占用率",
-          "description": "host memory usage",
-          "description_cn": "内存占用率",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "measure",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "cpuUsageEffcnt",
-          "type": {
-            "name": "cpuUsageEffcnt",
-            "type": "integer"
-          },
-          "businessName": "host CPU usage effective count",
-          "businessName_cn": "CPU占用率有效计数",
-          "description": "host CPU usage effective count",
-          "description_cn": "CPU占用率有效计数",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "measure",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "memUsageEffcnt",
-          "type": {
-            "name": "memUsageEffcnt",
-            "type": "integer"
-          },
-          "businessName": "host memory usage effective count",
-          "businessName_cn": "内存占用率有效计数",
-          "description": "host memory usage effective count",
-          "description_cn": "内存占用率有效计数",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "measure",
-          "aliasName": null,
-          "properties": {}
-        }
-      ]
-    },
-    {
-      "file": "FusionComputeVmKPI.logical.yaml",
-      "sha256": "418825ebeb8e8ddec05ca0967cf59bfcee52e00cf11c8555d2c5fd749db75e12",
-      "name": "FusionComputeVmKPI",
-      "table": "FusionComputeVmKPI",
-      "label": "FusionCompute VM KPI table",
-      "label_zh": "FusionCompute虚拟机KPI统计表",
-      "description": "FusionCompute VM KPI table",
-      "description_zh": "FusionCompute虚拟机KPI统计表",
-      "properties": {
-        "dte.entityType": "performance",
-        "dte.llmFriendly": "Y"
-      },
-      "fields": [
-        {
-          "name": "ts",
-          "type": {
-            "name": "ts",
-            "type": "datetime"
-          },
-          "businessName": "collect time",
-          "businessName_cn": "采集时间",
-          "description": "collect time",
-          "description_cn": "采集时间",
-          "nullable": "N",
-          "isPK": "N",
-          "columnType": "timestamp",
-          "aliasName": null,
-          "properties": {
-            "dte.query.default.range.endTime": "LocalDateTime.now.minusMinutes(0)",
-            "dte.query.default.range.startTime": "LocalDateTime.now.minusMinutes(120)"
-          }
-        },
-        {
-          "name": "resId",
-          "type": {
-            "name": "resId",
-            "type": "string"
-          },
-          "businessName": "VM id",
-          "businessName_cn": "虚拟机ID",
-          "description": "VM id",
-          "description_cn": "虚拟机ID",
-          "nullable": "N",
-          "isPK": "Y",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "tenantId",
-          "type": {
-            "name": "tenantId",
-            "type": "string"
-          },
-          "businessName": "Customer ID",
-          "businessName_cn": "客户ID",
-          "description": "Customer ID",
-          "description_cn": "客户ID",
-          "nullable": "N",
-          "isPK": "N",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "parentId",
-          "type": {
-            "name": "parentId",
-            "type": "string"
-          },
-          "businessName": "parent id",
-          "businessName_cn": "父ID",
-          "description": "parent id",
-          "description_cn": "父ID",
-          "nullable": "N",
-          "isPK": "N",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "projectId",
-          "type": {
-            "name": "projectId",
-            "type": "string"
-          },
-          "businessName": "project id",
-          "businessName_cn": "项目ID",
-          "description": "project id",
-          "description_cn": "项目ID",
-          "nullable": "N",
-          "isPK": "N",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "cpuUsage",
-          "type": {
-            "name": "cpuUsage",
-            "type": "double"
-          },
-          "businessName": "VM CPU usage",
-          "businessName_cn": "CPU占用率",
-          "description": "VM CPU usage",
-          "description_cn": "CPU占用率",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "measure",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "memUsage",
-          "type": {
-            "name": "memUsage",
-            "type": "double"
-          },
-          "businessName": "VM memory usage",
-          "businessName_cn": "内存占用率",
-          "description": "VM memory usage",
-          "description_cn": "内存占用率",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "measure",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "diskUsage",
-          "type": {
-            "name": "diskUsage",
-            "type": "double"
-          },
-          "businessName": "VM disk usage",
-          "businessName_cn": "磁盘占用率",
-          "description": "VM disk usage",
-          "description_cn": "磁盘占用率",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "measure",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "cpuUsageEffcnt",
-          "type": {
-            "name": "cpuUsageEffcnt",
-            "type": "integer"
-          },
-          "businessName": "VM CPU usage effective count",
-          "businessName_cn": "CPU占用率有效计数",
-          "description": "VM CPU usage effective count",
-          "description_cn": "CPU占用率有效计数",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "measure",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "memUsageEffcnt",
-          "type": {
-            "name": "memUsageEffcnt",
-            "type": "integer"
-          },
-          "businessName": "VM memory usage effective count",
-          "businessName_cn": "内存占用率有效计数",
-          "description": "VM memory usage effective count",
-          "description_cn": "内存占用率有效计数",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "measure",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "diskUsageEffcnt",
-          "type": {
-            "name": "diskUsageEffcnt",
-            "type": "integer"
-          },
-          "businessName": "VM disk usage effective count",
-          "businessName_cn": "磁盘占用率有效计数",
-          "description": "VM disk usage effective count",
-          "description_cn": "磁盘占用率有效计数",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "measure",
-          "aliasName": null,
-          "properties": {}
-        }
-      ]
-    },
-    {
-      "file": "FusionCubeClusterKPI.logical.yaml",
-      "sha256": "dd8d9c18637cf3384ac553a01e5844ebab8ab536034d30fe06a5a8deb2a24f31",
-      "name": "FusionCubeClusterKPI",
-      "table": "FusionCubeClusterKPI",
-      "label": "FusionCube cluster KPI table",
-      "label_zh": "超融合集群KPI统计表",
-      "description": "FusionCube cluster KPI table",
-      "description_zh": "超融合集群KPI统计表",
-      "properties": {
-        "dte.entityType": "performance",
-        "dte.llmFriendly": "Y"
-      },
-      "fields": [
-        {
-          "name": "ts",
-          "type": {
-            "name": "ts",
-            "type": "datetime"
-          },
-          "businessName": "collect time",
-          "businessName_cn": "采集时间",
-          "description": "collect time",
-          "description_cn": "采集时间",
-          "nullable": "N",
-          "isPK": "N",
-          "columnType": "timestamp",
-          "aliasName": null,
-          "properties": {
-            "dte.query.default.range.endTime": "LocalDateTime.now.minusMinutes(0)",
-            "dte.query.default.range.startTime": "LocalDateTime.now.minusMinutes(120)"
-          }
-        },
-        {
-          "name": "resId",
-          "type": {
-            "name": "resId",
-            "type": "string"
-          },
-          "businessName": "cluster id",
-          "businessName_cn": "集群ID",
-          "description": "cluster id",
-          "description_cn": "集群ID",
-          "nullable": "N",
-          "isPK": "Y",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "tenantId",
-          "type": {
-            "name": "tenantId",
-            "type": "string"
-          },
-          "businessName": "Customer ID",
-          "businessName_cn": "客户ID",
-          "description": "Customer ID",
-          "description_cn": "客户ID",
-          "nullable": "N",
-          "isPK": "N",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "parentId",
-          "type": {
-            "name": "parentId",
-            "type": "string"
-          },
-          "businessName": "parent id",
-          "businessName_cn": "父ID",
-          "description": "parent id",
-          "description_cn": "父ID",
-          "nullable": "N",
-          "isPK": "N",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "projectId",
-          "type": {
-            "name": "projectId",
-            "type": "string"
-          },
-          "businessName": "project id",
-          "businessName_cn": "项目ID",
-          "description": "project id",
-          "description_cn": "项目ID",
-          "nullable": "N",
-          "isPK": "N",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "cpuUsage",
-          "type": {
-            "name": "cpuUsage",
-            "type": "double"
-          },
-          "businessName": "cluster CPU usage",
-          "businessName_cn": "CPU使用率",
-          "description": "cluster CPU usage",
-          "description_cn": "CPU使用率",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "measure",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "memUsage",
-          "type": {
-            "name": "memUsage",
-            "type": "double"
-          },
-          "businessName": "cluster memory usage",
-          "businessName_cn": "内存使用率",
-          "description": "cluster memory usage",
-          "description_cn": "内存使用率",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "measure",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "cpuUsageEffcnt",
-          "type": {
-            "name": "cpuUsageEffcnt",
-            "type": "integer"
-          },
-          "businessName": "cluster CPU usage effective count",
-          "businessName_cn": "CPU使用率有效计数",
-          "description": "cluster CPU usage effective count",
-          "description_cn": "CPU使用率有效计数",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "measure",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "memUsageEffcnt",
-          "type": {
-            "name": "memUsageEffcnt",
-            "type": "integer"
-          },
-          "businessName": "cluster memory usage effective count",
-          "businessName_cn": "内存使用率有效计数",
-          "description": "cluster memory usage effective count",
-          "description_cn": "内存使用率有效计数",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "measure",
-          "aliasName": null,
-          "properties": {}
-        }
-      ]
-    },
-    {
-      "file": "FusionCubeHostKPI.logical.yaml",
-      "sha256": "e3d98d0de533273462bfdc353618e7d662a2df8fc80f1b75f7bad86bc2921482",
-      "name": "FusionCubeHostKPI",
-      "table": "FusionCubeHostKPI",
-      "label": "FusionCube host KPI table",
-      "label_zh": "超融合主机KPI统计表",
-      "description": "FusionCube host KPI table",
-      "description_zh": "超融合主机KPI统计表",
-      "properties": {
-        "dte.entityType": "performance",
-        "dte.llmFriendly": "Y"
-      },
-      "fields": [
-        {
-          "name": "ts",
-          "type": {
-            "name": "ts",
-            "type": "datetime"
-          },
-          "businessName": "collect time",
-          "businessName_cn": "采集时间",
-          "description": "collect time",
-          "description_cn": "采集时间",
-          "nullable": "N",
-          "isPK": "N",
-          "columnType": "timestamp",
-          "aliasName": null,
-          "properties": {
-            "dte.query.default.range.endTime": "LocalDateTime.now.minusMinutes(0)",
-            "dte.query.default.range.startTime": "LocalDateTime.now.minusMinutes(120)"
-          }
-        },
-        {
-          "name": "resId",
-          "type": {
-            "name": "resId",
-            "type": "string"
-          },
-          "businessName": "host id",
-          "businessName_cn": "主机ID",
-          "description": "host id",
-          "description_cn": "主机ID",
-          "nullable": "N",
-          "isPK": "Y",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "tenantId",
-          "type": {
-            "name": "tenantId",
-            "type": "string"
-          },
-          "businessName": "Customer ID",
-          "businessName_cn": "客户ID",
-          "description": "Customer ID",
-          "description_cn": "客户ID",
-          "nullable": "N",
-          "isPK": "N",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "parentId",
-          "type": {
-            "name": "parentId",
-            "type": "string"
-          },
-          "businessName": "parent id",
-          "businessName_cn": "父ID",
-          "description": "parent id",
-          "description_cn": "父ID",
-          "nullable": "N",
-          "isPK": "N",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "projectId",
-          "type": {
-            "name": "projectId",
-            "type": "string"
-          },
-          "businessName": "project id",
-          "businessName_cn": "项目ID",
-          "description": "project id",
-          "description_cn": "项目ID",
-          "nullable": "N",
-          "isPK": "N",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "cpuUsage",
-          "type": {
-            "name": "cpuUsage",
-            "type": "double"
-          },
-          "businessName": "host CPU usage",
-          "businessName_cn": "CPU占用率",
-          "description": "host CPU usage",
-          "description_cn": "CPU占用率",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "measure",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "memUsage",
-          "type": {
-            "name": "memUsage",
-            "type": "double"
-          },
-          "businessName": "host memory usage",
-          "businessName_cn": "内存占用率",
-          "description": "host memory usage",
-          "description_cn": "内存占用率",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "measure",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "cpuUsageEffcnt",
-          "type": {
-            "name": "cpuUsageEffcnt",
-            "type": "integer"
-          },
-          "businessName": "host CPU usage effective count",
-          "businessName_cn": "CPU占用率有效计数",
-          "description": "host CPU usage effective count",
-          "description_cn": "CPU占用率有效计数",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "measure",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "memUsageEffcnt",
-          "type": {
-            "name": "memUsageEffcnt",
-            "type": "integer"
-          },
-          "businessName": "host memory usage effective count",
-          "businessName_cn": "内存占用率有效计数",
-          "description": "host memory usage effective count",
-          "description_cn": "内存占用率有效计数",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "measure",
-          "aliasName": null,
-          "properties": {}
-        }
-      ]
-    },
-    {
-      "file": "FusionCubeVmKPI.logical.yaml",
-      "sha256": "4c2a3fc6b2c86cfa045a9f631bdf9ae1198f1ed715865612e4ba02975bf4184c",
-      "name": "FusionCubeVmKPI",
-      "table": "FusionCubeVmKPI",
-      "label": "FusionCube VM KPI table",
-      "label_zh": "超融合虚拟机KPI统计表",
-      "description": "FusionCube VM KPI table",
-      "description_zh": "超融合虚拟机KPI统计表",
-      "properties": {
-        "dte.entityType": "performance",
-        "dte.llmFriendly": "Y"
-      },
-      "fields": [
-        {
-          "name": "ts",
-          "type": {
-            "name": "ts",
-            "type": "datetime"
-          },
-          "businessName": "collect time",
-          "businessName_cn": "采集时间",
-          "description": "collect time",
-          "description_cn": "采集时间",
-          "nullable": "N",
-          "isPK": "N",
-          "columnType": "timestamp",
-          "aliasName": null,
-          "properties": {
-            "dte.query.default.range.endTime": "LocalDateTime.now.minusMinutes(0)",
-            "dte.query.default.range.startTime": "LocalDateTime.now.minusMinutes(120)"
-          }
-        },
-        {
-          "name": "resId",
-          "type": {
-            "name": "resId",
-            "type": "string"
-          },
-          "businessName": "VM id",
-          "businessName_cn": "虚拟机ID",
-          "description": "VM id",
-          "description_cn": "虚拟机ID",
-          "nullable": "N",
-          "isPK": "Y",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "tenantId",
-          "type": {
-            "name": "tenantId",
-            "type": "string"
-          },
-          "businessName": "Customer ID",
-          "businessName_cn": "客户ID",
-          "description": "Customer ID",
-          "description_cn": "客户ID",
-          "nullable": "N",
-          "isPK": "N",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "parentId",
-          "type": {
-            "name": "parentId",
-            "type": "string"
-          },
-          "businessName": "parent id",
-          "businessName_cn": "父ID",
-          "description": "parent id",
-          "description_cn": "父ID",
-          "nullable": "N",
-          "isPK": "N",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "projectId",
-          "type": {
-            "name": "projectId",
-            "type": "string"
-          },
-          "businessName": "project id",
-          "businessName_cn": "项目ID",
-          "description": "project id",
-          "description_cn": "项目ID",
-          "nullable": "N",
-          "isPK": "N",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "cpuUsage",
-          "type": {
-            "name": "cpuUsage",
-            "type": "double"
-          },
-          "businessName": "VM CPU usage",
-          "businessName_cn": "CPU占用率",
-          "description": "VM CPU usage",
-          "description_cn": "CPU占用率",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "measure",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "memUsage",
-          "type": {
-            "name": "memUsage",
-            "type": "double"
-          },
-          "businessName": "VM memory usage",
-          "businessName_cn": "内存占用率",
-          "description": "VM memory usage",
-          "description_cn": "内存占用率",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "measure",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "diskUsage",
-          "type": {
-            "name": "diskUsage",
-            "type": "double"
-          },
-          "businessName": "VM disk usage",
-          "businessName_cn": "磁盘占用率",
-          "description": "VM disk usage",
-          "description_cn": "磁盘占用率",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "measure",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "cpuUsageEffcnt",
-          "type": {
-            "name": "cpuUsageEffcnt",
-            "type": "integer"
-          },
-          "businessName": "VM CPU usage effective count",
-          "businessName_cn": "CPU占用率有效计数",
-          "description": "VM CPU usage effective count",
-          "description_cn": "CPU占用率有效计数",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "measure",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "memUsageEffcnt",
-          "type": {
-            "name": "memUsageEffcnt",
-            "type": "integer"
-          },
-          "businessName": "VM memory usage effective count",
-          "businessName_cn": "内存占用率有效计数",
-          "description": "VM memory usage effective count",
-          "description_cn": "内存占用率有效计数",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "measure",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "diskUsageEffcnt",
-          "type": {
-            "name": "diskUsageEffcnt",
-            "type": "integer"
-          },
-          "businessName": "VM disk usage effective count",
-          "businessName_cn": "磁盘占用率有效计数",
-          "description": "VM disk usage effective count",
-          "description_cn": "磁盘占用率有效计数",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "measure",
           "aliasName": null,
           "properties": {}
         }
@@ -6791,40 +5440,6 @@
           "properties": {},
           "unitName": "percent",
           "unitType": "ratio"
-        }
-      ]
-    },
-    {
-      "file": "NetworkDeviceKPI_1h.logical.yaml",
-      "sha256": "17935ccad2cb88b7af45ebfaa25de17c4ad54cf010958c8f29e21f4c0d3ef4a5",
-      "name": "NetworkDeviceKPI_1h",
-      "table": "NetworkDeviceKPI_1h",
-      "label": "Network device 1 hour KPI table ",
-      "label_zh": "网络设备KPI统计表1小时",
-      "description": "Network device 1 hour KPI table ",
-      "description_zh": "网络设备KPI统计表1小时",
-      "properties": {
-        "dte.entityType": "performance",
-        "dte.llmFriendly": "Y",
-        "rowAccessRule": "NetworkDeviceKPI_1h_domain"
-      },
-      "fields": [
-        {
-          "name": "cpuUsageAvgAgg",
-          "type": {
-            "name": "cpuUsageAvgAgg",
-            "type": "double"
-          },
-          "businessName": "CPU usage avg",
-          "businessName_cn": "CPU使用率平均值",
-          "description": null,
-          "description_cn": null,
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "measure",
-          "aliasName": null,
-          "properties": {},
-          "aggregation": "avg"
         }
       ]
     },
@@ -11815,7 +10430,7 @@
     },
     {
       "file": "SYS_StorageDisk.logical.yaml",
-      "sha256": "8f4e307a2e7a36170c664b706e1ee3db720b688e5da42151da65cb03ecb79df7",
+      "sha256": "0fe1dab062fdfc29f99c6602e32fd720496a8d66d9ea72af03c93e5fd3225468",
       "name": "SYS_StorageDisk",
       "table": "SYS_StorageDisk",
       "label": "Storage Device Disk Information",
@@ -11833,6 +10448,22 @@
         "rowAccessRule": "ordsParentResIdDomain"
       },
       "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "id",
+            "type": "uuid"
+          },
+          "businessName": "id",
+          "businessName_cn": "资源id",
+          "description": "Unique identifier of a resource.",
+          "description_cn": "该资源的唯一标识符",
+          "nullable": "N",
+          "isPK": "Y",
+          "columnType": "dimension",
+          "aliasName": null,
+          "properties": {}
+        },
         {
           "name": "unifiedHealthStatus",
           "type": {
@@ -13201,133 +11832,6 @@
       ]
     },
     {
-      "file": "TBL_DEVICE_EOX_RESULT.logical.yaml",
-      "sha256": "07f99cbd75af774971fc7050b65827055eec37fc67f561a7d98432775a8e9628",
-      "name": "TBL_DEVICE_EOX_RESULT",
-      "table": "TBL_DEVICE_EOX_RESULT",
-      "label": "device life cycle record table",
-      "label_zh": "设备硬件生命周期记录表",
-      "description": "Record the hardware lifecycle of the device.",
-      "description_zh": "记录设备硬件生命周期",
-      "properties": {
-        "dte.llmFriendly": "Y"
-      },
-      "fields": [
-        {
-          "name": "RES_ID",
-          "type": {
-            "name": "RES_ID",
-            "type": "string"
-          },
-          "businessName": "device id",
-          "businessName_cn": "设备id",
-          "description": "device id",
-          "description_cn": "设备id",
-          "nullable": "N",
-          "isPK": "Y",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "BASE_ID",
-          "type": {
-            "name": "BASE_ID",
-            "type": "string"
-          },
-          "businessName": "Device model and version.",
-          "businessName_cn": "设备型号和设备版本",
-          "description": "Device model and version.",
-          "description_cn": "设备型号和设备版本",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "EOX_STATUS",
-          "type": {
-            "name": "EOX_STATUS",
-            "type": "string"
-          },
-          "businessName": "Lifecycle Status",
-          "businessName_cn": "生命周期状态",
-          "description": "Lifecycle Status",
-          "description_cn": "生命周期状态",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "EOX_TIME",
-          "type": {
-            "name": "EOX_TIME",
-            "type": "long"
-          },
-          "businessName": "eox time",
-          "businessName_cn": "EOX截止时间",
-          "description": "eox time",
-          "description_cn": "EOX截止时间",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "timestamp",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "UPDATE_TIME",
-          "type": {
-            "name": "UPDATE_TIME",
-            "type": "long"
-          },
-          "businessName": "update time",
-          "businessName_cn": "更新时间",
-          "description": "update time",
-          "description_cn": "更新时间",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "timestamp",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "TENANT_ID",
-          "type": {
-            "name": "TENANT_ID",
-            "type": "string"
-          },
-          "businessName": "tenant id",
-          "businessName_cn": "租户id",
-          "description": "tenant id",
-          "description_cn": "租户id",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        },
-        {
-          "name": "DEVICE_TYPE",
-          "type": {
-            "name": "DEVICE_TYPE",
-            "type": "string"
-          },
-          "businessName": "device type",
-          "businessName_cn": "设备类型",
-          "description": "device type",
-          "description_cn": "设备类型",
-          "nullable": "Y",
-          "isPK": "N",
-          "columnType": "dimension",
-          "aliasName": null,
-          "properties": {}
-        }
-      ]
-    },
-    {
       "file": "TBL_TERMINAL_INFO.logical.yaml",
       "sha256": "851069fc06ceafb4f8db58e2cce27ca7ee42b4f757dad9f6eccc4f54aa7d68cc",
       "name": "TBL_TERMINAL_INFO",
@@ -14378,7 +12882,7 @@
     },
     {
       "file": "V_SITE.logical.yaml",
-      "sha256": "e61868708b6897957c6b2aa566db59b7e9fcc8bc6c5550a6b2848358cb308a5d",
+      "sha256": "20b3f4b04c2505c2ce503bd7e70d8738ac35deb0522cf015fe45e27216e3f818",
       "name": "V_SITE",
       "table": "V_SITE",
       "label": "Sites",
@@ -14401,8 +12905,8 @@
           "businessName_cn": "站点标识",
           "description": "Site ID.",
           "description_cn": "站点标识",
-          "nullable": "Y",
-          "isPK": "N",
+          "nullable": "N",
+          "isPK": "Y",
           "columnType": "dimension",
           "aliasName": "siteId",
           "properties": {}
@@ -14510,7 +13014,7 @@
     },
     {
       "file": "V_TENANT.logical.yaml",
-      "sha256": "09de497fb68b7f981077a727656312099d47a1c83bef80c5d83fa5a386b8caf5",
+      "sha256": "88c971885dfda21e7be4b1dc08f9a9eba3c826639af7fd55cea36e0bf873ce13",
       "name": "V_TENANT",
       "table": "V_TENANT",
       "label": "Tenant Information",
@@ -14533,8 +13037,8 @@
           "businessName_cn": "客户 ID",
           "description": "Customer ID",
           "description_cn": "客户ID",
-          "nullable": "Y",
-          "isPK": "N",
+          "nullable": "N",
+          "isPK": "Y",
           "columnType": "dimension",
           "aliasName": "tenantId",
           "properties": {}
@@ -14607,14 +13111,14 @@
       }
     },
     {
-      "file": "EntNetworkElementView_EnterpriseFrame_EntNetworkElementView_EnterpriseFrame.relation.yaml",
-      "sha256": "785985ccc02dd56c5890b6bf985bc92460c3712e41f8e1157533d9656b64970c",
-      "name": "EntNetworkElementView_EnterpriseFrame",
+      "file": "EntNetworkElementView_DeviceOnlineKPI_EntNetworkElementView_DeviceOnlineKPI.relation.yaml",
+      "sha256": "7776497a794d5561bbc545fc879035fed1eea5790644068a9e44f594b85fa05b",
+      "name": "EntNetworkElementView_DeviceOnlineKPI",
       "source": "EntNetworkElementView",
-      "target": "EnterpriseFrame",
+      "target": "DeviceOnlineKPI",
       "cardinality": "1:M",
-      "description": "网络设备和网络机框的关系",
-      "condition": "EnterpriseFrame.refParentNE=EntNetworkElementView.id",
+      "description": "网络设备和设备在线率KPI的关系",
+      "condition": "EntNetworkElementView.id=DeviceOnlineKPI.resId",
       "condition_type": "sql",
       "properties": {
         "dte.llmFriendly": "Y",
@@ -14623,9 +13127,9 @@
       }
     },
     {
-      "file": "EntNetworkElementView_EnterpriseFrame_EntNetworkElement_EnterpriseFrame.relation.yaml",
-      "sha256": "f0f552f8503699c491d96a623f84fe554d7241fe8656abec385d1d3cdfcef6cc",
-      "name": "EntNetworkElement_EnterpriseFrame",
+      "file": "EntNetworkElementView_EnterpriseFrame_EntNetworkElementView_EnterpriseFrame.relation.yaml",
+      "sha256": "785985ccc02dd56c5890b6bf985bc92460c3712e41f8e1157533d9656b64970c",
+      "name": "EntNetworkElementView_EnterpriseFrame",
       "source": "EntNetworkElementView",
       "target": "EnterpriseFrame",
       "cardinality": "1:M",
@@ -14655,41 +13159,9 @@
       }
     },
     {
-      "file": "EntNetworkElementView_EnterpriseNetworkLTP_EntNetworkElement_EnterpriseNetworkLTP.relation.yaml",
-      "sha256": "9df4e4fc46ad071b805a161325e7de59736eb4e5dd493c94fd5061b7d4ebfd66",
-      "name": "EntNetworkElement_EnterpriseNetworkLTP",
-      "source": "EntNetworkElementView",
-      "target": "EnterpriseNetworkLTP",
-      "cardinality": "1:M",
-      "description": "网络设备和网络接口的关系",
-      "condition": "EnterpriseNetworkLTP.refParentNE=EntNetworkElementView.id",
-      "condition_type": "sql",
-      "properties": {
-        "dte.llmFriendly": "Y",
-        "instantiatedStorage": "none",
-        "sendEvent": "N"
-      }
-    },
-    {
       "file": "EntNetworkElementView_EnterpriseOpticalModule_EntNetworkElementView_EnterpriseOpticalModule.relation.yaml",
       "sha256": "b42440980536996d1d4c7090ee8a262dc733a43a7c4af533f0f7b900d1766af0",
       "name": "EntNetworkElementView_EnterpriseOpticalModule",
-      "source": "EntNetworkElementView",
-      "target": "EnterpriseOpticalModule",
-      "cardinality": "1:M",
-      "description": "网络设备和网络光模块的关系",
-      "condition": "EnterpriseOpticalModule.neResId=EntNetworkElementView.id",
-      "condition_type": "sql",
-      "properties": {
-        "dte.llmFriendly": "Y",
-        "instantiatedStorage": "none",
-        "sendEvent": "N"
-      }
-    },
-    {
-      "file": "EntNetworkElementView_EnterpriseOpticalModule_EntNetworkElement_EnterpriseOpticalModule.relation.yaml",
-      "sha256": "876079c320d0f318a5cbdae0dfafffe1644a1bc83f434e04937f3dd159eb2d89",
-      "name": "EntNetworkElement_EnterpriseOpticalModule",
       "source": "EntNetworkElementView",
       "target": "EnterpriseOpticalModule",
       "cardinality": "1:M",
@@ -14735,57 +13207,9 @@
       }
     },
     {
-      "file": "EntNetworkElementView_EnterprisePhysicalLink_EntNetworkElement_EnterprisePhysicalLink_a.relation.yaml",
-      "sha256": "936b15f9c162ba04d0e5c8318b8137296cdcbad59f7977fcba41ac629e67e19a",
-      "name": "EntNetworkElement_EnterprisePhysicalLink_a",
-      "source": "EntNetworkElementView",
-      "target": "EnterprisePhysicalLink",
-      "cardinality": "1:M",
-      "description": "网络设备和物理链路a端的关系",
-      "condition": "EntNetworkElementView.id=EnterprisePhysicalLink.aNeResId",
-      "condition_type": "sql",
-      "properties": {
-        "dte.llmFriendly": "Y",
-        "instantiatedStorage": "none",
-        "sendEvent": "N"
-      }
-    },
-    {
-      "file": "EntNetworkElementView_EnterprisePhysicalLink_EntNetworkElement_EnterprisePhysicalLink_z.relation.yaml",
-      "sha256": "7448305cc09d2791fb167798602031c88c7c223515453132303ed0d82803cdf1",
-      "name": "EntNetworkElement_EnterprisePhysicalLink_z",
-      "source": "EntNetworkElementView",
-      "target": "EnterprisePhysicalLink",
-      "cardinality": "1:M",
-      "description": "网络设备和物理链路z端的关系",
-      "condition": "EntNetworkElementView.id=EnterprisePhysicalLink.zNeResId",
-      "condition_type": "sql",
-      "properties": {
-        "dte.llmFriendly": "Y",
-        "instantiatedStorage": "none",
-        "sendEvent": "N"
-      }
-    },
-    {
       "file": "EntNetworkElementView_EnterpriseSlot_EntNetworkElementView_EnterpriseSlot.relation.yaml",
       "sha256": "9c2aeaed38bddd12165a91a53b5cbc0a317b78a994700876ab8e965824810512",
       "name": "EntNetworkElementView_EnterpriseSlot",
-      "source": "EntNetworkElementView",
-      "target": "EnterpriseSlot",
-      "cardinality": "1:M",
-      "description": "网络设备和网络单板的关系",
-      "condition": "EnterpriseSlot.refParentNE=EntNetworkElementView.id",
-      "condition_type": "sql",
-      "properties": {
-        "dte.llmFriendly": "Y",
-        "instantiatedStorage": "none",
-        "sendEvent": "N"
-      }
-    },
-    {
-      "file": "EntNetworkElementView_EnterpriseSlot_EntNetworkElement_EnterpriseSlot.relation.yaml",
-      "sha256": "b5445a9b7593587210a7149ddf92b943f8021ede8875b4655e49984fc845e1a6",
-      "name": "EntNetworkElement_EnterpriseSlot",
       "source": "EntNetworkElementView",
       "target": "EnterpriseSlot",
       "cardinality": "1:M",
@@ -14815,41 +13239,9 @@
       }
     },
     {
-      "file": "EntNetworkElementView_NetworkAPKPI_EntNetworkElement_NetworkAPKPI.relation.yaml",
-      "sha256": "ba7d5de782a73cb62f0254b910c25041c1ecfe8b59fcf04a5f6775eac1073b48",
-      "name": "EntNetworkElement_NetworkAPKPI",
-      "source": "EntNetworkElementView",
-      "target": "NetworkAPKPI",
-      "cardinality": "1:M",
-      "description": "网络设备和网络AP设备KPI的关系",
-      "condition": "EntNetworkElementView.id=NetworkAPKPI.resId",
-      "condition_type": "sql",
-      "properties": {
-        "dte.llmFriendly": "Y",
-        "instantiatedStorage": "none",
-        "sendEvent": "N"
-      }
-    },
-    {
       "file": "EntNetworkElementView_NetworkApRadioKPI_EntNetworkElementView_NetworkApRadioKPI.relation.yaml",
       "sha256": "3e6897a45de4aa7ee5c0772f54bd3712a50a6447f3017f94560d52b38cee3ca5",
       "name": "EntNetworkElementView_NetworkApRadioKPI",
-      "source": "EntNetworkElementView",
-      "target": "NetworkApRadioKPI",
-      "cardinality": "1:M",
-      "description": "网络设备和网络AP设备射频KPI的关系",
-      "condition": "EntNetworkElementView.id=NetworkApRadioKPI.parentId",
-      "condition_type": "sql",
-      "properties": {
-        "dte.llmFriendly": "Y",
-        "instantiatedStorage": "none",
-        "sendEvent": "N"
-      }
-    },
-    {
-      "file": "EntNetworkElementView_NetworkApRadioKPI_EntNetworkElement_NetworkApRadioKPI.relation.yaml",
-      "sha256": "ee72d5394eca19ea5c5bb0812029e3fc69f6629d1e6d93978523de7a6b01f8c0",
-      "name": "EntNetworkElement_NetworkApRadioKPI",
       "source": "EntNetworkElementView",
       "target": "NetworkApRadioKPI",
       "cardinality": "1:M",
@@ -14879,41 +13271,9 @@
       }
     },
     {
-      "file": "EntNetworkElementView_NetworkApRadioSsidKPI_EntNetworkElement_NetworkApRadioSsidKPI.relation.yaml",
-      "sha256": "e00587f19eafa08b9b08757adb363e1e1eb909ee0047680adae6398970d622d6",
-      "name": "EntNetworkElement_NetworkApRadioSsidKPI",
-      "source": "EntNetworkElementView",
-      "target": "NetworkApRadioSsidKPI",
-      "cardinality": "1:M",
-      "description": "网络设备和网络AP设备射频SSID KPI的关系",
-      "condition": "EntNetworkElementView.id=NetworkApRadioSsidKPI.parentId",
-      "condition_type": "sql",
-      "properties": {
-        "dte.llmFriendly": "Y",
-        "instantiatedStorage": "none",
-        "sendEvent": "N"
-      }
-    },
-    {
       "file": "EntNetworkElementView_NetworkDeviceKPI_EntNetworkElementView_NetworkDeviceKPI.relation.yaml",
       "sha256": "b4d6eb90f138ed7a45812f9a971e5f6de6bf5d831c73ddeae09de488bda4854b",
       "name": "EntNetworkElementView_NetworkDeviceKPI",
-      "source": "EntNetworkElementView",
-      "target": "NetworkDeviceKPI",
-      "cardinality": "1:M",
-      "description": "网络设备和网络设备KPI的关系",
-      "condition": "EntNetworkElementView.id=NetworkDeviceKPI.resId",
-      "condition_type": "sql",
-      "properties": {
-        "dte.llmFriendly": "Y",
-        "instantiatedStorage": "none",
-        "sendEvent": "N"
-      }
-    },
-    {
-      "file": "EntNetworkElementView_NetworkDeviceKPI_EntNetworkElement_NetworkDeviceKPI.relation.yaml",
-      "sha256": "07df931d865fc340f82b96defb2b5f34625f5652505a542466cb9dfdf65c998f",
-      "name": "EntNetworkElement_NetworkDeviceKPI",
       "source": "EntNetworkElementView",
       "target": "NetworkDeviceKPI",
       "cardinality": "1:M",
@@ -14935,22 +13295,6 @@
       "cardinality": "1:M",
       "description": "网络设备和告警的关系",
       "condition": "EntNetworkElementView.id=T_CURRENT_ALARM.MEDN or EntNetworkElementView.sn=T_CURRENT_ALARM.MEDN",
-      "condition_type": "sql",
-      "properties": {
-        "dte.llmFriendly": "Y",
-        "instantiatedStorage": "none",
-        "sendEvent": "N"
-      }
-    },
-    {
-      "file": "EntNetworkElementView_T_CURRENT_ALARM_EntNetworkElement_T_CURRENT_ALARM.relation.yaml",
-      "sha256": "9c957fe4329cef53093dbd7d01767aedf9635701ce0a0ced2d5d808c2032c602",
-      "name": "EntNetworkElement_T_CURRENT_ALARM",
-      "source": "EntNetworkElementView",
-      "target": "T_CURRENT_ALARM",
-      "cardinality": "1:M",
-      "description": "网络设备和告警的关系",
-      "condition": "EntNetworkElementView.id=T_CURRENT_ALARM.MEDN",
       "condition_type": "sql",
       "properties": {
         "dte.llmFriendly": "Y",
@@ -15029,6 +13373,22 @@
       "cardinality": "1:M",
       "description": "Pon光设备与物理链路的关联关系--z端",
       "condition": "EntPonElement.id = EnterprisePhysicalLink.zNeResId",
+      "condition_type": "sql",
+      "properties": {
+        "dte.llmFriendly": "Y",
+        "instantiatedStorage": "none",
+        "sendEvent": "N"
+      }
+    },
+    {
+      "file": "EntPonElement_LinkOnlineKPI_EntPonElementAssociationLinkOnlineKPI.relation.yaml",
+      "sha256": "367b84c26dbbedf6aabc231687eb712505809b94942fe1a206f4fba6d650479e",
+      "name": "EntPonElementAssociationLinkOnlineKPI",
+      "source": "EntPonElement",
+      "target": "LinkOnlineKPI",
+      "cardinality": "1:M",
+      "description": "Pon光设备与链路在线率KPI的关联关系",
+      "condition": "EntPonElement.id = LinkOnlineKPI.resId",
       "condition_type": "sql",
       "properties": {
         "dte.llmFriendly": "Y",
@@ -15143,22 +13503,6 @@
       "condition_type": "sql",
       "properties": {
         "dte.llmFriendly": "Y",
-        "sendEvent": "N"
-      }
-    },
-    {
-      "file": "EntTerminalElement_EntNetworkElementView_EntTerminalElement_EntNetworkElement.relation.yaml",
-      "sha256": "7ce916d26bf2e4afefb15933663c2ba7feddc249a25b04b51929522f3672f102",
-      "name": "EntTerminalElement_EntNetworkElement",
-      "source": "EntTerminalElement",
-      "target": "EntNetworkElementView",
-      "cardinality": "M:N",
-      "description": "终端设备和网络设备的关系",
-      "condition": "EntTerminalElement.accessDeviceId = EntNetworkElementView.id",
-      "condition_type": "sql",
-      "properties": {
-        "dte.llmFriendly": "Y",
-        "instantiatedStorage": "none",
         "sendEvent": "N"
       }
     },

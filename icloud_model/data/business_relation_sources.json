@@ -1,30 +1,114 @@
 {
-  "device_belongs_to_tenant": ["EntNetworkElement_X_TENANT_VIEW", false],
-  "device_located_at_site": ["EntNetworkElement_X_SITE_VIEW", false],
-  "site_belongs_to_tenant": ["X_TENANT_VIEW_X_SITE_VIEW", true],
-  "port_belongs_to_device": ["EntNetworkElement_EnterpriseNetworkLTP", true],
-  "interface_kpi_of_port": ["EnterpriseNetworkLTP_NetworkDeviceInterfaceKPI", true],
-  "server_located_at_site": ["PhysicalServer_X_SITE_VIEW", false],
-  "server_belongs_to_tenant": ["PhysicalServer_X_TENANT_VIEW", false],
-  "fan_parent_server": ["PhysicalServer_PhysicalServerFan", true],
-  "fan_belongs_to_tenant": ["PhysicalServerFan_X_TENANT_VIEW", false],
-  "psu_parent_server": ["PhysicalServer_PhysicalServerPSU", true],
-  "psu_belongs_to_tenant": ["PhysicalServerPSU_X_TENANT_VIEW", false],
-  "memory_parent_server": ["PhysicalServer_PhysicalServerMemory", true],
-  "storage_device_belongs_to_tenant": ["HuaweiStorageDeviceAssociationX_TENANT_VIEW", false],
-  "storage_device_site": ["HuaweiStorageDeviceAssociationX_SITE_VIEW", false],
-  "frame_belongs_to_device": ["EntNetworkElement_EnterpriseFrame", true],
-  "pon_onu_parent_olt": ["EntPonElementAssociationEntPonElement", true],
-  "onu_kpi_of_pon_device": ["EntPonElementAssociationPonDeviceOnuKPI", true],
-  "onu_kpi_of_onu_role": ["EntPonElementAssociationPonDeviceOnuKPI", true],
-  "pon_port_kpi_of_device": ["EntPonElementAssociationPonDevicePonPortKPI", true],
-  "ap_ssid_kpi_of_device": ["EntNetworkElement_NetworkApRadioSsidKPI", true],
-  "device_kpi_of_device": ["EntNetworkElement_NetworkDeviceKPI", true],
-  "server_kpi_of_server": ["PhysicalServer_ServerDeviceKPI", true],
-  "alarm_belongs_to_tenant": ["X_TENANT_VIEW_T_CURRENT_ALARM", true],
-  "server_current_alarm": ["PhysicalServer_T_CURRENT_ALARM", true],
-  "device_current_alarm": ["EntNetworkElement_T_CURRENT_ALARM", true],
-  "physical_link_belongs_to_tenant": ["X_TENANT_VIEW_PhysicalLink", true],
-  "physical_link_a_device": ["EntNetworkElement_EnterprisePhysicalLink_a", true],
-  "physical_link_z_device": ["EntNetworkElement_EnterprisePhysicalLink_z", true]
+  "device_belongs_to_tenant": [
+    "EntNetworkElement_X_TENANT_VIEW",
+    false
+  ],
+  "device_located_at_site": [
+    "EntNetworkElement_X_SITE_VIEW",
+    false
+  ],
+  "site_belongs_to_tenant": [
+    "X_TENANT_VIEW_X_SITE_VIEW",
+    true
+  ],
+  "port_belongs_to_device": [
+    "EntNetworkElementView_EnterpriseNetworkLTP",
+    true
+  ],
+  "interface_kpi_of_port": [
+    "EnterpriseNetworkLTP_NetworkDeviceInterfaceKPI",
+    true
+  ],
+  "server_located_at_site": [
+    "PhysicalServer_X_SITE_VIEW",
+    false
+  ],
+  "server_belongs_to_tenant": [
+    "PhysicalServer_X_TENANT_VIEW",
+    false
+  ],
+  "fan_parent_server": [
+    "PhysicalServer_PhysicalServerFan",
+    true
+  ],
+  "fan_belongs_to_tenant": [
+    "PhysicalServerFan_X_TENANT_VIEW",
+    false
+  ],
+  "psu_parent_server": [
+    "PhysicalServer_PhysicalServerPSU",
+    true
+  ],
+  "psu_belongs_to_tenant": [
+    "PhysicalServerPSU_X_TENANT_VIEW",
+    false
+  ],
+  "memory_parent_server": [
+    "PhysicalServer_PhysicalServerMemory",
+    true
+  ],
+  "storage_device_belongs_to_tenant": [
+    "HuaweiStorageDeviceAssociationX_TENANT_VIEW",
+    false
+  ],
+  "storage_device_site": [
+    "HuaweiStorageDeviceAssociationX_SITE_VIEW",
+    false
+  ],
+  "frame_belongs_to_device": [
+    "EntNetworkElementView_EnterpriseFrame",
+    true
+  ],
+  "pon_onu_parent_olt": [
+    "EntPonElementAssociationEntPonElement",
+    true
+  ],
+  "onu_kpi_of_pon_device": [
+    "EntPonElementAssociationPonDeviceOnuKPI",
+    true
+  ],
+  "onu_kpi_of_onu_role": [
+    "EntPonElementAssociationPonDeviceOnuKPI",
+    true
+  ],
+  "pon_port_kpi_of_device": [
+    "EntPonElementAssociationPonDevicePonPortKPI",
+    true
+  ],
+  "ap_ssid_kpi_of_device": [
+    "EntNetworkElementView_NetworkApRadioSsidKPI",
+    true
+  ],
+  "device_kpi_of_device": [
+    "EntNetworkElementView_NetworkDeviceKPI",
+    true
+  ],
+  "server_kpi_of_server": [
+    "PhysicalServer_ServerDeviceKPI",
+    true
+  ],
+  "alarm_belongs_to_tenant": [
+    "X_TENANT_VIEW_T_CURRENT_ALARM",
+    true
+  ],
+  "server_current_alarm": [
+    "PhysicalServer_T_CURRENT_ALARM",
+    true
+  ],
+  "device_current_alarm": [
+    "EntNetworkElementView_T_CURRENT_ALARM",
+    true
+  ],
+  "physical_link_belongs_to_tenant": [
+    "X_TENANT_VIEW_PhysicalLink",
+    true
+  ],
+  "physical_link_a_device": [
+    "EntNetworkElementView_EnterprisePhysicalLink_a",
+    true
+  ],
+  "physical_link_z_device": [
+    "EntNetworkElementView_EnterprisePhysicalLink_z",
+    true
+  ]
 }

@@ -29,6 +29,14 @@ def online_statistics: samples::Group(Percent) = samples::group(
     "DeviceOnlineKPI",
     ["source_resId", "source_tenantId", "source_ts"]
 )
+@domain::relations([
+    r::relation(
+        "source_EntNetworkElementView_DeviceOnlineKPI",
+        domain::endpoint(i::IEntNetworkElement.type, "id"),
+        domain::endpoint(NetworkDeviceOnlineKPI.type, "source_resId"),
+        {from: edsl::Cardinality::Optional, to: edsl::Cardinality::Many0}
+    )
+])
 @domain::metric("source_ts")
 type NetworkDeviceOnlineKPI = struct {
     @m::column("ts")

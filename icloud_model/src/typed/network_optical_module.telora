@@ -8,8 +8,9 @@ use super::inventory as i;
 use ontology::model as m;
 @domain::entity_by("NetworkOpticalModule")
 type NetworkOpticalModuleById = struct(String);
+@domain::subject("NetworkOpticalModule", "id")
 @domain::record_counts(["network_optical_module_count"])
-@domain::dataset("source_EnterpriseOpticalModule", "EnterpriseOpticalModule", ["source_neResId", "source_ifName"])
+@domain::dataset("source_EnterpriseOpticalModule", "EnterpriseOpticalModule", ["id"])
 @domain::relations(source_relations)
 @domain::role(
     "port_reference",
@@ -17,6 +18,8 @@ type NetworkOpticalModuleById = struct(String);
     {device: "source_neResId", name: "source_ifName"}
 )
 type IEnterpriseOpticalModule = struct {
+    @g::exact("network_optical_module_id")
+    id: NetworkOpticalModuleById,
     @m::column("tenantId")
     @g::exact("network_optical_module_tenant_id")
     source_tenantId: Option(domain::Reference(i::TenantById)),
@@ -50,7 +53,7 @@ def source_relations: Array(r::Relation) = [
         domain::endpoint(IEnterpriseOpticalModule.type, "source_tenantId"), i::tenant_subject,
         {from: edsl::Cardinality::Many0, to: edsl::Cardinality::Optional}),
     r::relation(
-        "source_EntNetworkElement_EnterpriseOpticalModule",
+        "source_EntNetworkElementView_EnterpriseOpticalModule",
         i::device_subject,
         domain::endpoint(IEnterpriseOpticalModule.type, "source_neResId"),
         {from: edsl::Cardinality::Optional, to: edsl::Cardinality::Many0}

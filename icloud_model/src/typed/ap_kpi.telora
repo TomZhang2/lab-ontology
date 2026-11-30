@@ -102,7 +102,7 @@ pub use self::{NetworkAPKPI};
 
 def source_relations: Array(r::Relation) = [
     r::relation(
-        "source_EntNetworkElement_NetworkAPKPI",
+        "source_EntNetworkElementView_NetworkAPKPI",
         i::ap_subject,
         domain::endpoint(NetworkAPKPI.type, "source_resId"),
         {from: edsl::Cardinality::Optional, to: edsl::Cardinality::Many0}

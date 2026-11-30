@@ -116,7 +116,7 @@ type NetworkSlotAdminstatus = enum {
 
 def relations: Array(r::Relation) = [
     r::relation(
-        "source_EntNetworkElement_EnterpriseSlot",
+        "source_EntNetworkElementView_EnterpriseSlot",
         i::device_subject,
         domain::endpoint(IEnterpriseSlot.type, "source_refParentNE"),
         {from: edsl::Cardinality::Optional, to: edsl::Cardinality::Many0}

@@ -107,7 +107,7 @@ def relations: Array(r::Relation) = [
         {from: edsl::Cardinality::Many0, to: edsl::Cardinality::Optional}
     ),
     r::relation(
-        "source_EntNetworkElement_NetworkApRadioSsidKPI",
+        "source_EntNetworkElementView_NetworkApRadioSsidKPI",
         i::ap_subject,
         device,
         {from: edsl::Cardinality::Optional, to: edsl::Cardinality::Many0}

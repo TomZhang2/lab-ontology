@@ -12,8 +12,6 @@ use ontology::groups as g;
 use ontology::scalars as s;
 use ontology::relations as r;
 use ontology::ontology as edsl;
-# 来源没有唯一键；diskId 不是已经确认的全局身份。
-# 主体字段用于知识归属，不声明全局唯一性。
 @domain::entity_by("StorageDisk")
 type StorageDiskById = struct(String);
 @domain::subject("StorageDisk", "source_id")
@@ -22,9 +20,12 @@ type StorageDiskById = struct(String);
 @domain::dataset("source_SYS_StorageDisk", "SYS_StorageDisk", ["source_id"])
 @domain::relations(relations)
 type SysStorageDisk = struct {
-    @m::column("diskId")
+    @m::column("id")
     @g::exact("storage_disk_id")
     source_id: StorageDiskById,
+    @m::column("diskId")
+    @g::exact("storage_disk_native_id")
+    disk_id: String,
     @m::column("unifiedHealthStatus")
     @g::exact("SYS_StorageDisk_unifiedHealthStatus")
     unified_status: Option(health::DiskHealthStatus),

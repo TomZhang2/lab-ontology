@@ -117,7 +117,7 @@ pub use self::{SourceNetworkApRadioKPIFrequency};
 
 def source_relations: Array(r::Relation) = [
     r::relation(
-        "source_EntNetworkElement_NetworkApRadioKPI",
+        "source_EntNetworkElementView_NetworkApRadioKPI",
         i::ap_subject,
         domain::endpoint(NetworkApRadioKPI.type, "source_parentId"),
         {from: edsl::Cardinality::Optional, to: edsl::Cardinality::Many0}

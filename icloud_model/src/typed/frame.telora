@@ -2,22 +2,19 @@ use super::component_health as health;
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
 use ontology::knowledge_policy as knowledge_policy;
-# Frame独立声明，保留源可空性和已声明粒度
 use super::inventory as i;
 use ontology::model as m;
 use ontology::groups as g;
 use ontology::relations as r;
 use ontology::ontology as edsl;
-# 可空DN仅表达来源引用，不虚构Frame主键或grain
 type FrameDn = struct(String);
 @domain::entity_by("Frame")
 type FrameByDn = struct(FrameDn);
 
 @domain::subject("Frame", "frame_dn")
 @g::groupable(["EnterpriseFrame_unifiedRunningStatus", "frame__adminState"])
-@r::sources("frame_belongs_to_device", ["source_EntNetworkElement_EnterpriseFrame"])
-@domain::dataset("frame", "EnterpriseFrame", [])
-@edsl::reference("dn", ["frame_dn"])
+@r::sources("frame_belongs_to_device", ["source_EntNetworkElementView_EnterpriseFrame"])
+@domain::dataset("frame", "EnterpriseFrame", ["frame_dn"])
 @domain::relations(relations)
 type IEnterpriseFrame = struct {
     @edsl::field_role(edsl::FieldRole::Appellation)
@@ -44,7 +41,7 @@ type IEnterpriseFrame = struct {
     source_projectId: Option(String),
     @m::column("frameDn")
     @g::exact("frame__frameDn")
-    frame_dn: Option(domain::Reference(FrameByDn)),
+    frame_dn: FrameByDn,
     @m::column("adminState")
     @g::exact("frame__adminState")
     source_adminState: Option(FrameAdminState),
