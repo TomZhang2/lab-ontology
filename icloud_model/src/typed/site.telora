@@ -14,10 +14,19 @@ type SiteById = struct(i::SiteId);
 type SiteType = enum {
     @ev::description("Online site", "线上站点")
     @ev::rename("onlineSite")
+    @ev::alias("1")
+    @ev::alias("2")
+    @ev::alias("4")
+    @ev::alias("8")
+    @ev::alias("16")
+    @ev::alias("32")
     Online,
 
     @ev::description("Offline site", "线下站点")
     @ev::rename("offlineSite")
+    @ev::alias("2048")
+    @ev::alias("4096")
+    @ev::alias("8192")
     Offline,
 };
 @domain::subject("Site", "site_id")

@@ -181,6 +181,10 @@ type StorageDeviceSubclass = enum {
     @ev::rename("VSPStorageDevice")
     VspStorageDevice,
 
+    @ev::description("Ethernet switch device", "以太交换机")
+    @ev::rename("ETHSwitchDevice")
+    EthernetSwitchDevice,
+
     @ev::description("FC switch device", "FC交换机")
     @ev::rename("FCSwitchDevice")
     FcSwitchDevice,

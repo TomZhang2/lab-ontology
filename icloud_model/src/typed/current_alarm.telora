@@ -74,6 +74,7 @@ use ontology::query as qb;
         v::member(classes::AlarmResourceType::Olt, ["ne.category.olt"]),
         v::member(classes::AlarmResourceType::Onu, ["ne.category.pon.onu"]),
         v::member(classes::AlarmResourceType::Splitter, ["ne.category.pon.spl"]),
+        v::member(classes::AlarmResourceType::Server, ["ne.category.server"]),
         v::member(classes::AlarmResourceType::ServerSubrack, ["ne.category.server.subrack"]),
         v::member(classes::AlarmResourceType::ServerKunlun, ["ne.category.server.kunlun"]),
         v::member(classes::AlarmResourceType::ServerRack, ["ne.category.server.rack"]),
@@ -146,6 +147,8 @@ type TCurrentAlarm = struct {
     @m::column("STREXT8")
     @g::exact("current_alarm__STREXT8")
     source_STREXT8: Option(String),
+    @m::column("STREXT8")
+    strext8_site: Option(domain::Reference(site::SiteById)),
     @m::column("CSN")
     @g::view("alarm_csn", True, g::numeric_filters)
     @domain::count("alarm_count")
@@ -487,6 +490,7 @@ def device: r::Endpoint = domain::endpoint(TCurrentAlarm.type, "device");
 def server_reference: r::Endpoint = domain::endpoint(TCurrentAlarm.type, "server");
 def storage_reference: r::Endpoint = domain::endpoint(TCurrentAlarm.type, "storage");
 def pon_reference: r::Endpoint = domain::endpoint(TCurrentAlarm.type, "pon");
+def legacy_site_reference: r::Endpoint = domain::endpoint(TCurrentAlarm.type, "strext8_site");
 def site_reference: r::Endpoint = domain::endpoint(TCurrentAlarm.type, "strext13");
 def tenant: r::Endpoint = domain::endpoint(TCurrentAlarm.type, "tenant_id");
 @knowledge_policy::reverse_references(True)
@@ -634,12 +638,6 @@ def relations: Array(r::Relation) = [
     ),
     r::relation("alarm_belongs_to_tenant", tenant, i::tenant_subject, cardinality),
     r::relation(
-        "source_X_SITE_VIEW_T_CURRENT_ALARM",
-        site::subject,
-        site_reference,
-        source_cardinality
-    ),
-    r::relation(
         "source_EntPonElementAssociationT_CURRENT_ALARM",
         pon::subject,
         pon_reference,
@@ -651,6 +649,14 @@ def ambiguous_cardinality: edsl::RelationCardinality = {
     to: edsl::Cardinality::Many0
 };
 def alternatives: Array(domain::Alternative) = [
+    {
+        id: "source_V_SITE_T_CURRENT_ALARM",
+        cardinality: source_cardinality,
+        choices: [
+            r::relation("alarm_strext8_site", site::subject, legacy_site_reference, source_cardinality),
+            r::relation("alarm_strext13_site", site::subject, site_reference, source_cardinality)
+        ]
+    },
     {
         id: "server_current_alarm",
         cardinality: ambiguous_cardinality,

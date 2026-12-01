@@ -142,6 +142,7 @@ def pon: r::Endpoint = domain::endpoint(EntTerminalElement.type, "pon");
 type SourceEntTerminalElementStatus = enum {
     @ev::description("Unknown", "未知")
     @ev::itag(-1)
+    @ev::alias(99)
     Unknown,
     @ev::description("Online", "在线")
     @ev::itag(0)

@@ -109,6 +109,7 @@ type AlarmResourceType = enum {
     Olt,
     Onu,
     Splitter,
+    Server,
     ServerSubrack,
     ServerKunlun,
     ServerRack,

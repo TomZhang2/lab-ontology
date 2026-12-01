@@ -10968,6 +10968,15 @@
             "wires": [
               {
                 "Text": "offlineSite"
+              },
+              {
+                "Text": "2048"
+              },
+              {
+                "Text": "4096"
+              },
+              {
+                "Text": "8192"
               }
             ]
           },
@@ -10977,6 +10986,24 @@
             "wires": [
               {
                 "Text": "onlineSite"
+              },
+              {
+                "Text": "1"
+              },
+              {
+                "Text": "2"
+              },
+              {
+                "Text": "4"
+              },
+              {
+                "Text": "8"
+              },
+              {
+                "Text": "16"
+              },
+              {
+                "Text": "32"
               }
             ]
           }
@@ -13243,6 +13270,15 @@
             ]
           },
           {
+            "id": "Server",
+            "label": "Server",
+            "wires": [
+              {
+                "Text": "ne.category.server"
+              }
+            ]
+          },
+          {
             "id": "Subrack",
             "label": "Tiangong chassis server",
             "wires": [
@@ -15312,6 +15348,15 @@
             "wires": [
               {
                 "Text": "EnterpriseStorage"
+              }
+            ]
+          },
+          {
+            "id": "EthernetSwitchDevice",
+            "label": "Ethernet switch device",
+            "wires": [
+              {
+                "Text": "ETHSwitchDevice"
               }
             ]
           },
@@ -19999,6 +20044,22 @@
       },
       {
         "authorized": true,
+        "column": "STREXT8",
+        "computed": false,
+        "dataset": "current_alarm",
+        "filterable": false,
+        "groupable": false,
+        "half_open": false,
+        "id": "current_alarm__strext8_site",
+        "input_kinds": [
+          "Text"
+        ],
+        "ops": [],
+        "projectable": true,
+        "values": []
+      },
+      {
+        "authorized": true,
         "column": "TENANTID",
         "computed": false,
         "dataset": "current_alarm",
@@ -20567,6 +20628,15 @@
             "wires": [
               {
                 "Text": "ne.category.pon.spl"
+              }
+            ]
+          },
+          {
+            "id": "Server",
+            "label": "Server",
+            "wires": [
+              {
+                "Text": "ne.category.server"
               }
             ]
           },
@@ -22715,6 +22785,9 @@
             "wires": [
               {
                 "Int": -1
+              },
+              {
+                "Int": 99
               }
             ]
           }
@@ -33689,24 +33762,6 @@
           "from": "Optional",
           "to": "Many0"
         },
-        "from_dataset": "site",
-        "from_table": "V_SITE",
-        "id": "source_X_SITE_VIEW_T_CURRENT_ALARM",
-        "key": {
-          "Eq": {
-            "from_column": "SITE_ID",
-            "to_column": "STREXT13"
-          }
-        },
-        "source_names": [],
-        "to_dataset": "current_alarm",
-        "to_table": "T_CURRENT_ALARM"
-      },
-      {
-        "cardinality": {
-          "from": "Optional",
-          "to": "Many0"
-        },
         "from_dataset": "pon_device",
         "from_table": "EntPonElement",
         "id": "source_EntPonElementAssociationT_CURRENT_ALARM",
@@ -34893,6 +34948,34 @@
         "source_names": [],
         "to_dataset": "site",
         "to_table": "V_SITE"
+      },
+      {
+        "cardinality": {
+          "from": "Optional",
+          "to": "Many0"
+        },
+        "from_dataset": "site",
+        "from_table": "V_SITE",
+        "id": "source_V_SITE_T_CURRENT_ALARM",
+        "key": {
+          "Or": [
+            {
+              "Eq": {
+                "from_column": "SITE_ID",
+                "to_column": "STREXT8"
+              }
+            },
+            {
+              "Eq": {
+                "from_column": "SITE_ID",
+                "to_column": "STREXT13"
+              }
+            }
+          ]
+        },
+        "source_names": [],
+        "to_dataset": "current_alarm",
+        "to_table": "T_CURRENT_ALARM"
       },
       {
         "cardinality": {
