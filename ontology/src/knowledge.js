@@ -252,7 +252,44 @@ function conceptualProperties(s) {
     root.value.props = [...props.values()];
   }
 }
+function memberOrigins(s) {
+  const rawByField = new Map();
+  for (const [key, {value}] of s.facts) {
+    if (!key.includes('#dimensions/') || value.computed !== false || !value.projectable) continue;
+    const candidates = rawByField.get(value.field) ?? [];
+    candidates.push(key);
+    rawByField.set(value.field, candidates);
+  }
+  function inputFields(dataset, expression) {
+    if (expression.op === 'column') return [member(dataset, 'fields', expression.input.name)];
+    if (expression.op === 'rate') return [...inputFields(dataset, expression.amount), ...inputFields(dataset, expression.duration)];
+    return expression.input ? inputFields(dataset, expression.input) : [];
+  }
+  for (const [key, fact] of s.facts) {
+    const [root, path] = key.split('#');
+    if (!path?.match(/^(dimensions|measures)\//)) continue;
+    const dataset = decodeURIComponent(root.split('/')[1]);
+    const value = fact.value;
+    const binding = s.facts.get(value.binding)?.value;
+    const expression = binding?.input ?? binding?.members?.find(m => m.publish === decodeURIComponent(path.split('/')[1]))?.input;
+    let origin;
+    if (path.startsWith('measures/') && value.computed) {
+      origin = [value.computed.left, value.computed.right].map(id => member(dataset, 'measures', id));
+    } else if ((path.startsWith('dimensions/') && value.computed) || expression || value.sampling) {
+      const fields = expression ? inputFields(dataset, expression) : [value.field ?? value.anchor_field];
+      origin = fields.map(field => {
+        const candidates = rawByField.get(field);
+        return candidates?.length === 1 ? candidates[0] : undefined;
+      });
+    }
+    if (origin?.length && origin.every(ref => ref !== key && s.facts.has(ref))) {
+      value.origin = [...new Set(origin)];
+      for (const ref of value.origin) fact.references.add(ref);
+    }
+  }
+}
 function finish(s) {
+  memberOrigins(s);
   conceptualProperties(s);
   const kinds = { entities: 'Entity', datasets: 'Dataset', dimension_groups: 'DimensionGroup', measure_groups: 'MeasureGroup', types: 'Ty', relations: 'Relation',
     bindings: 'Binding', roles: 'Role', fields: 'Field', dimensions: 'Dimension', measures: 'Measure', values: 'Value', time_roles: 'TimeRole', business_links: 'BusinessLink' };

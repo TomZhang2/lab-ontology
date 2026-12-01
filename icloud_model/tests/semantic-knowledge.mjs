@@ -99,3 +99,12 @@ const deviceClasses = facts.get('datasets/network_device').dimensions.device_cla
 assert.equal(deviceClasses.find(value => value.id === 'Lsw')?.wires.length, 2,
   'Switch classification must publish both source values');
 console.log('Passed: logical/storage type publication, role coverage, inherited units, classification mappings, canonical relations and source provenance');
+
+assert.deepEqual(device.measures.cpu_usage.origin, ['datasets/device_kpi#dimensions/device_cpu_sample']);
+assert.deepEqual(facts.get('datasets/interface_kpi').measures.interface_rx_rate.origin,
+  ['datasets/interface_kpi#dimensions/interface_kpi__ifHCInOctetsSpeed']);
+assert.deepEqual(facts.get('datasets/network_device').dimensions.device_class.origin,
+  ['datasets/network_device#dimensions/device_class_raw']);
+assert.deepEqual(facts.get('datasets/current_alarm').measures.weighted_severe_alarm_score.origin,
+  ['datasets/current_alarm#measures/critical_or_major_alarm_count', 'datasets/current_alarm#measures/critical_alarm_count']);
+assert.equal(device.dimensions.device_cpu_sample.origin, undefined);
