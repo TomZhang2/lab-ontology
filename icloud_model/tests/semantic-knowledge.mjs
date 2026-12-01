@@ -108,3 +108,7 @@ assert.deepEqual(facts.get('datasets/network_device').dimensions.device_class.or
 assert.deepEqual(facts.get('datasets/current_alarm').measures.weighted_severe_alarm_score.origin,
   ['datasets/current_alarm#measures/critical_or_major_alarm_count', 'datasets/current_alarm#measures/critical_alarm_count']);
 assert.equal(device.dimensions.device_cpu_sample.origin, undefined);
+
+const alarms = facts.get('datasets/current_alarm');
+assert.equal(alarms.dimensions.current_alarm__res_id.groupable, true);
+assert.equal(alarms.measures.alarm_device_reference_count.aggregate, 'CountDistinct');

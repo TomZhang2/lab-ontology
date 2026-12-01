@@ -22,6 +22,7 @@ pub use crate::semantic_model::{
     Statistic,
     count,
     count_when,
+    count_distinct,
     computed_counts,
     native_pairs
 };

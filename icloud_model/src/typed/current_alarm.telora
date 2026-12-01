@@ -30,6 +30,7 @@ use ontology::query as qb;
         "current_alarm__METYPE",
         "current_alarm__ORIGINSYSTEMTYPE",
         "current_alarm__MECATEGORY",
+        "current_alarm__res_id",
         "alarm_name"
     ]
 )
@@ -169,6 +170,7 @@ type TCurrentAlarm = struct {
     @m::column("OCCURTIME")
     occur_time: s::EpochMillis,
     @m::column("MEDN")
+    @domain::count_distinct("alarm_device_reference_count")
     @domain::targets(
         [
             {name: "collaboration", identity: collaboration::CollaborationBySerial.type}.ty!(

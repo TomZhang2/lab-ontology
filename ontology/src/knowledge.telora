@@ -375,7 +375,7 @@ def local_capabilities: Fn(edsl::PreparedPayload) -> LocalCapabilities = fn(payl
                     ("dataset", codec::encode(payload.entities[m.entity].id)),
                     ("id", codec::encode(m.id)),
                     ("anchor_field", codec::encode(payload.entities[m.entity].fields[m.field].name)),
-                    ("aggregate", codec::encode(m.aggregate)),
+                    ("aggregate", if m.distinct { codec::encode("CountDistinct") } else { codec::encode(m.aggregate) }),
                     (
                         "observation_count",
                         codec::encode(
@@ -383,7 +383,7 @@ def local_capabilities: Fn(edsl::PreparedPayload) -> LocalCapabilities = fn(payl
                                 match array::find(
                                     payload.measures,
                                     fn(counter) {
-                                        counter.entity == m.entity && counter.field == m.field && counter.aggregate == qb::AggregateFunction::Count && counter.predicate == None
+                                        counter.entity == m.entity && counter.field == m.field && counter.aggregate == qb::AggregateFunction::Count && !counter.distinct && counter.predicate == None
                                     }
                                 ) {
                                     Some(counter) => Some(counter.id),

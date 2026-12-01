@@ -32,6 +32,7 @@ type FieldCount(Row) = struct {
     id: String
 };
 type FieldCountFacts = struct {
+    distinct: Bool,
     index: Int,
     condition: Option(v::MemberPredicate),
     row: Type,
@@ -742,6 +743,7 @@ def lower_prepared: Fn(Array(Declaration), Array(edsl::EntityEntry)) -> Prepared
                                     entity: entity.index,
                                     field: field.index,
                                     aggregate: function,
+                                    distinct: False,
                                     alias: member.id,
                                     predicate: None,
                                     computed: None,
@@ -772,6 +774,7 @@ def lower_prepared: Fn(Array(Declaration), Array(edsl::EntityEntry)) -> Prepared
                         entity: entity.index,
                         field: field.index,
                         aggregate: qb::AggregateFunction::Count,
+                        distinct: False,
                         alias: id,
                         predicate: None,
                         row_expression: None,
@@ -790,6 +793,7 @@ def lower_prepared: Fn(Array(Declaration), Array(edsl::EntityEntry)) -> Prepared
                         entity: entity.index,
                         field: field.index,
                         aggregate: qb::AggregateFunction::Count,
+                        distinct: count.distinct,
                         alias: count.id,
                         predicate: match count.condition {
                             None => None,
@@ -828,6 +832,7 @@ def lower_prepared: Fn(Array(Declaration), Array(edsl::EntityEntry)) -> Prepared
                                 entity: entity.index,
                                 field: field.index,
                                 aggregate: sample.aggregate,
+                                distinct: False,
                                 alias: sample.id,
                                 predicate: None,
                                 row_expression: None,
@@ -848,6 +853,7 @@ def lower_prepared: Fn(Array(Declaration), Array(edsl::EntityEntry)) -> Prepared
                         entity: entity.index,
                         field: anchor,
                         aggregate: qb::AggregateFunction::Count,
+                        distinct: False,
                         alias: count.result.id,
                         predicate: None,
                         row_expression: None,

@@ -197,6 +197,7 @@ def field_counts: for(Row) Fn(
                 fn(value) {
                     {
                         condition: value.condition,
+                        distinct: False,
                         index: value.index,
                         row: value.row,
                         dataset: value.dataset,

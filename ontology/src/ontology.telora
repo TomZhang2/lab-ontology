@@ -821,6 +821,7 @@ type PreparedMeasurePredicate = struct {
     column: String
 };
 type MeasureEntry = struct {
+    distinct: Bool,
     output_type: OutputType,
     latest: Option(qb::LatestOrder),
     id: String,
@@ -3689,7 +3690,7 @@ def graph_aggregate_having: Fn(
                         graph_aggregate_op(spec.op),
                         measure.aggregate,
                         input.1,
-                        False,
+                        measure.distinct,
                         filtered.1,
                         threshold.1
                     );
@@ -5019,7 +5020,7 @@ def graph_measure_projection: Fn(
             let call: qb::AggregateCall = {
                 function: measure.aggregate,
                 arg: input.1,
-                distinct: False,
+                distinct: measure.distinct,
                 filter: filtered.1,
                 alias,
                 latest: measure_latest_order(entity, measure, instance.source)
@@ -6914,7 +6915,7 @@ def prepare_local_contract: Fn(PreparedPayload) -> qb::PlanProfile = fn(payload)
                         {
                             function: entry.aggregate,
                             arg: input.1,
-                            distinct: False,
+                            distinct: entry.distinct,
                             filter: match entry.predicate {
                                 Some(predicate) => Some(
                                     resolve_measure_predicate_with_context(

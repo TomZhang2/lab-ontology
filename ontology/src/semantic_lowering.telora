@@ -596,6 +596,7 @@ def local_definition: Fn(Mapping) -> transform::LocalDefinition = fn(mapping) {
                                 value: pair.1.value,
                                 nullable: pair.1.nullable,
                                 id: count.name,
+                                distinct: count.distinct,
                                 condition: match count.condition {
                                     None => None,
                                     Some(condition) => {

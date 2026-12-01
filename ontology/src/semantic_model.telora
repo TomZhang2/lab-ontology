@@ -454,6 +454,7 @@ type CountCondition = struct {
     member: String
 };
 type FieldCount = struct {
+    distinct: Bool,
     name: String,
     condition: Option(CountCondition)
 };
@@ -463,21 +464,25 @@ type FieldCounts = struct {
 };
 def field_count: Fn(
     String,
-    Option(CountCondition)
-) -> Fn(property::FieldPropertyCtx, Option(FieldCounts)) -> FieldCounts = fn(name, condition) {
+    Option(CountCondition),
+    Bool
+) -> Fn(property::FieldPropertyCtx, Option(FieldCounts)) -> FieldCounts = fn(name, condition, distinct) {
     contract::publish_name(name);
     fn(ctx, previous) {
         let before = match previous {
             Some(spec) => spec.items,
             None => []
         };
-        {items: array::push(before, {name, condition}.ty!(FieldCount))}
+        {items: array::push(before, {name, condition, distinct}.ty!(FieldCount))}
     }
 };
 def count: Fn(String) -> Fn(property::FieldPropertyCtx, Option(FieldCounts)) -> FieldCounts = fn(
     name
 ) {
-    field_count(name, None)
+    field_count(name, None, False)
+};
+def count_distinct: Fn(String) -> Fn(property::FieldPropertyCtx, Option(FieldCounts)) -> FieldCounts = fn(name) {
+    field_count(name, None, True)
 };
 def count_when: for(Member: codec::Encode) Fn(
     String,
@@ -492,7 +497,7 @@ def count_when: for(Member: codec::Encode) Fn(
         Value::String(member) => member,
         _ => fail!("count condition requires a canonical enum member", name)
     };
-    field_count(name, Some({dimension, member}))
+    field_count(name, Some({dimension, member}), False)
 };
 type ComputedCount = struct {
     name: String,
@@ -1221,6 +1226,7 @@ pub use self::{
     NativePairs,
     count,
     count_when,
+    count_distinct,
     computed_counts,
     native_pairs,
     attribute,
