@@ -166,7 +166,9 @@ type Connect = struct {
     from: String,
     to: String
 };
+type ExistsStep = struct { relation: String, from: String, to: String, predicate: Value };
 type State = struct {
+    existence: Array(typed::Existence),
     identity: Array(String),
     edges: Array(edsl::GraphEdge),
     projected: Bool,
@@ -187,6 +189,7 @@ type Receipt = struct {
     consumedStepIds: Array(String)
 };
 type LoweredRequest = struct {
+    existence: Array(typed::Existence),
     node: String,
     projections: Array(Projection),
     nodes: Array(edsl::GraphNode),
@@ -985,6 +988,7 @@ def check_leaf: Fn(
     let initial = {
         identity: [],
         edges: [],
+        existence: [],
         projected: False,
         pivot: None,
         ordered: False,
@@ -1040,6 +1044,29 @@ def check_leaf: Fn(
                         {relation: relation.id, from: edge.from, to: edge.to}.ty!(edsl::GraphEdge)
                     )
                 }
+            } else if step.kind == "exists" {
+                let spec = codec::decode@[ExistsStep](step.body).unwrap!();
+                let relation = match array::find(relations, fn(r) { r.symbol == spec.relation }) {
+                    Some(r) => r,
+                    None => fail!("unknown published Relation symbol", spec.relation)
+                };
+                let peer = if spec.from == node.id { spec.to } else { spec.from };
+                if state.projected || request.pair != None || peer == node.id ||
+                    (spec.from != node.id && spec.to != node.id) ||
+                    array::any(connections, fn(edge) { edge.0.from == peer || edge.0.to == peer }) {
+                    fail!("exists requires a root and an independent peer before projection")
+                } else {
+                    ()
+                };
+                let peer_node = match array::find(nodes, fn(n) { n.id == peer }) {
+                    Some(n) => n,
+                    None => fail!("exists peer must name a declared node", peer)
+                };
+                state <~ {existence: array::push(state.existence, {
+                    peer: peer_node,
+                    edge: {relation: relation.id, from: spec.from, to: spec.to}.ty!(edsl::GraphEdge),
+                    predicate: row_expression(spec.predicate, member, False)
+                }.ty!(typed::Existence))}
             } else if step.kind == "group_by_identity" {
                 let group = codec::decode@[Group](step.body).unwrap!();
                 if array::any(
@@ -1376,6 +1403,7 @@ def check_leaf: Fn(
         projections: state.projections,
         nodes,
         edges: state.edges,
+        existence: state.existence,
         predicate: state.predicate,
         row_predicates: state.row_predicates,
         order_by: state.order_by,

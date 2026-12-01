@@ -111,7 +111,9 @@ type BooleanPredicate = struct {
     left: Value,
     right: Value
 };
+type Existence = struct { peer: edsl::GraphNode, edge: edsl::GraphEdge, predicate: Value };
 type Request = struct {
+    existence: Option(Array(Existence)),
     node: String,
     nodes: Array(edsl::GraphNode),
     edges: Array(edsl::GraphEdge),
@@ -136,7 +138,9 @@ type ResultOrder = struct {
     column: String,
     direction: qb::Ordering
 };
+type GraphExistence = struct { anchor: String, nodes: Array(edsl::GraphNode), edges: Array(edsl::GraphEdge) };
 type BaseGraph = struct {
+    exists: Array(GraphExistence),
     op: String,
     root: String,
     nodes: Array(edsl::GraphNode),
@@ -782,9 +786,13 @@ def check_type: Fn(edsl::PreparedPayload, Array(Dataset), Value, Dialect) -> Val
     dialect
 ) {
     let request = codec::decode@[Request](input).unwrap!();
+    let existence = match request.existence { Some(value) => value, None => [] };
+    let outer_nodes = array::filter(request.nodes, fn(node) {
+        !array::any(existence, fn(spec) { spec.peer.id == node.id })
+    });
     let find = fn(node: String, kind: String, id: String) {
         let source = match array::find(
-            request.nodes,
+            outer_nodes,
             fn(n) {
                 n.id == node
             }
@@ -905,7 +913,10 @@ def check_type: Fn(edsl::PreparedPayload, Array(Dataset), Value, Dialect) -> Val
         {
             op: "Graph",
             root: request.node,
-            nodes: request.nodes,
+            nodes: outer_nodes,
+            exists: array::map(existence, fn(spec) {
+                {anchor: request.node, nodes: [spec.peer], edges: [spec.edge]}.ty!(GraphExistence)
+            }),
             edges: request.edges,
             select: dimensions,
             measures,
@@ -949,6 +960,25 @@ def check_type: Fn(edsl::PreparedPayload, Array(Dataset), Value, Dialect) -> Val
     } else {
         ()
     };
+    let ast = match ast.plan {
+        qb::QueryPlan::Rows(plan) => do {
+            let result = array::fold(existence, (ast.ctx, [], 0), fn(state, spec) {
+                let item = plan.exists[state.2];
+                let scoped = plan <~ {sources: [item.source], joins: []};
+                let predicate = row_predicate(payload, [spec.peer], catalog, state.0, scoped, spec.predicate);
+                let filter = match item.filter {
+                    Some(previous) => qb::scalar(qb::ScalarFunction::And, [previous, predicate.1]),
+                    None => predicate.1
+                };
+                (predicate.0, array::push(state.1, item <~ {filter: Some(filter)}), state.2 + 1)
+            });
+            ast <~ {ctx: result.0, plan: qb::QueryPlan::Rows(qb::validate(
+                plan <~ {exists: array::concat([result.1, array::map(array::filter(array::enumerate(plan.exists), fn(pair) { pair.0 >= result.2 }), fn(pair) { pair.1 })])},
+                payload.profile
+            ))}
+        },
+        _ => ast
+    };
     let ast = array::fold(
         request.predicate,
         ast,
@@ -970,7 +1000,7 @@ def check_type: Fn(edsl::PreparedPayload, Array(Dataset), Value, Dialect) -> Val
                 qb::QueryPlan::Rows(plan) => do {
                     let output = row_predicate(
                         payload,
-                        request.nodes,
+                        outer_nodes,
                         catalog,
                         ast.ctx,
                         plan,
@@ -1167,3 +1197,5 @@ def aggregate_threshold: Fn(edsl::PreparedPayload, qb::Plan, Threshold) -> qb::P
 };
 
 pub use self::{aggregate_threshold};
+
+pub use self::{Existence};
