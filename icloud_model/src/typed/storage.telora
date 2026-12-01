@@ -1,5 +1,6 @@
 use ontology::quantity as presentation;
 use ontology::semantic as domain;
+use ontology::samples as samples;
 use ontology::enum_values as ev;
 use ontology::knowledge_policy as knowledge_policy;
 # 存储资源独立声明，只准备transform所需契约
@@ -19,6 +20,9 @@ pub use self::{StorageBySerial};
 @domain::entity_by("Storage")
 type StorageById = struct(StorageId);
 use ontology::quantity::{Ratio, Megabytes};
+def capacity_statistics: samples::Group(Megabytes) = samples::group(
+    "storage_capacity", Megabytes.type, samples::Statistic::Sum, [], None
+);
 @edsl::reference("id", ["id"])
 @domain::subject("Storage", "id")
 @g::groupable(["HuaweiStorageDevice_unifiedStatus", "storage_device__deviceType", "storage_device_subclass", "storage_device__manufacturer"])
@@ -89,6 +93,10 @@ type HuaweiStorageDevice = struct {
     source_usedCapacity: Megabytes,
     @m::column("totalCapacity")
     @g::view("storage_device__totalCapacity", True, g::numeric_filters)
+    @samples::field(
+        capacity_statistics,
+        [{statistic: samples::Statistic::Sum, publish: "storage_total_capacity"}]
+    )
     source_totalCapacity: Megabytes,
     @m::column("manufacturer")
     @g::search("storage_device__manufacturer")

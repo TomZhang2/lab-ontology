@@ -1445,6 +1445,7 @@ def check_leaf: Fn(
     }
 };
 
+type CountDistinct = struct { column: String };
 type UnionColumn = struct {
     name: String,
     type: intent::ResultType,
@@ -1479,7 +1480,43 @@ def check_type: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(typed::Re
         fn(name) { `"\{name}"` }
     };
     match request.branches {
-        None => check_leaf(payload, catalog, relations, contract_id, input),
+        None => {
+            let size = array::length(request.steps);
+            if size == 0 || request.steps[size - 1].kind != "count_distinct" {
+                check_leaf(payload, catalog, relations, contract_id, input)
+            } else {
+                let step = request.steps[size - 1];
+                if size < 2 || request.pair != None || request.steps[size - 2].kind != "project" {
+                    fail!("count_distinct requires an unbounded projected model query", step.body)
+                } else { () };
+                let steps = array::map(
+                    array::filter(array::enumerate(request.steps), fn(entry) { entry.0 < size - 1 }),
+                    fn(entry) { entry.1 }
+                );
+                let leaf_input = codec::encode(envelope <~ {intent: codec::encode(request <~ {steps})});
+                let leaf = codec::decode@[UnionLeaf](check_leaf(payload, catalog, relations, contract_id, leaf_input)).unwrap!();
+                let selected = codec::decode@[CountDistinct](step.body).unwrap!();
+                if !payload.profile.allow_distinct || !qb::is_sql_identifier(selected.column) ||
+                    !array::any(leaf.columns, fn(column) { column.name == selected.column }) ||
+                    array::any(steps, fn(previous) { previous.id == step.id }) || step.id == "" {
+                    fail!("count_distinct requires a projected column and distinct capability", step.body)
+                } else { () };
+                let key = quote(selected.column);
+                let name = quote("count");
+                let output: UnionColumn = {name: "count", type: intent::ResultType::Int, logical: "Int", nullable: False};
+                codec::encode(leaf <~ {
+                    sql: `SELECT count(DISTINCT \{key}) AS \{name} FROM (\{leaf.sql}) AS __dari_population`,
+                    columns: [output],
+                    max_rows: Some(1),
+                    total_sql: None,
+                    total_bindings: None,
+                    receipt: leaf.receipt <~ {
+                        inputDigest: hash::sha256(json::stringify(envelope.intent)),
+                        consumedStepIds: array::push(leaf.receipt.consumedStepIds, step.id)
+                    }
+                })
+            }
+        },
         Some(branches) => {
             if array::length(branches) < 2 || array::length(request.steps) != 2 ||
                 request.steps[0].kind != "order_by" || request.steps[1].kind != "take" {

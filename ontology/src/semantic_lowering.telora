@@ -547,7 +547,7 @@ def local_definition: Fn(Mapping) -> transform::LocalDefinition = fn(mapping) {
             Some({name: field.name, index: field.index}.ty!(transform::Clock))
         }
     };
-    if array::length(reported) > 0 && clock == None {
+    if clock == None && array::any(reported, fn(binding) { array::any(binding.measures, fn(measure) { measure.aggregate != qb::AggregateFunction::Sum }) }) {
         fail!("sample field requires a mapping clock", mapping.id)
     } else {
         ()
