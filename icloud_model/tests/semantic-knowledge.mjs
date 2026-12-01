@@ -78,7 +78,17 @@ for (const [,dataset] of datasets) for (const field of Object.values(dataset.fie
 }
 const relationValues = graph.relations.map(r=>r.value);
 assert.deepEqual(new Set(relationValues.map(({relation}) => relation)),
-  new Set(generation.relations.map(({id}) => id)));
+  new Set([
+    ...generation.relations.map(({id}) => id),
+    'alarm_main_network_device', 'alarm_main_server_device', 'alarm_main_storage_device',
+    'alarm_main_pon_device', 'alarm_main_fc_switch', 'alarm_main_collaboration_device'
+  ]));
+for(const domain of ['network', 'server', 'storage']){
+  const key=facts.get('relations/alarm_main_'+domain+'_device').key;
+  assert.equal(key.op, 'prefer');
+  assert.equal(key.inputs.length, 2);
+  assert(key.inputs.every(branch=>branch.op==='and' && branch.inputs.length===2));
+}
 const names=relationValues.flatMap(r=>r.source_names ?? []);
 assert(names.includes('source_HuaweiStorageDeviceAssociationSYS_Controller'));
 assert(names.includes('source_EntNetworkElementView_NetworkDeviceKPI'));

@@ -26,6 +26,7 @@ type Member = struct {
     logical: String,
     storage: intent::ResultType,
     nullable: Bool,
+    sum_source: Option(String),
     projectable: Bool,
     groupable: Bool,
     filters: Array(edsl::FilterOp),
@@ -111,7 +112,7 @@ type BooleanPredicate = struct {
     left: Value,
     right: Value
 };
-type Existence = struct { peer: edsl::GraphNode, edge: edsl::GraphEdge, predicate: Value };
+type Existence = struct { anchor: String, peer: edsl::GraphNode, edge: edsl::GraphEdge, predicate: Value };
 type Request = struct {
     existence: Option(Array(Existence)),
     node: String,
@@ -250,6 +251,7 @@ def collect: Fn(edsl::PreparedPayload, String) -> Collected = fn(payload, namesp
                             id: d.id,
                             symbol: d.id,
                             kind: "dimension",
+                            sum_source: None,
                             projectable: d.projectable,
                             groupable: d.groupable,
                             filters: if d.filterable { d.ops } else { [] },
@@ -287,6 +289,20 @@ def collect: Fn(edsl::PreparedPayload, String) -> Collected = fn(payload, namesp
                             id: m.id,
                             symbol: m.id,
                             kind: "measure",
+                            sum_source: if m.aggregate == qb::AggregateFunction::Sum &&
+                                !m.distinct && m.latest == None && m.predicate == None &&
+                                m.computed == None && m.row_expression == None {
+                                match array::find(payload.dimensions, fn(d) {
+                                    d.entity == m.entity && d.field == m.field && d.projectable &&
+                                        !d.computed && d.fallback == None && d.utc_bucket == None &&
+                                        d.value_type == None
+                                }) {
+                                    Some(d) => Some(d.id),
+                                    None => None
+                                }
+                            } else {
+                                None
+                            },
                             projectable: True,
                             groupable: False,
                             filters: [],
@@ -915,7 +931,7 @@ def check_type: Fn(edsl::PreparedPayload, Array(Dataset), Value, Dialect) -> Val
             root: request.node,
             nodes: outer_nodes,
             exists: array::map(existence, fn(spec) {
-                {anchor: request.node, nodes: [spec.peer], edges: [spec.edge]}.ty!(GraphExistence)
+                {anchor: spec.anchor, nodes: [spec.peer], edges: [spec.edge]}.ty!(GraphExistence)
             }),
             edges: request.edges,
             select: dimensions,

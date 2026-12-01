@@ -453,6 +453,7 @@ type RelationKey = enum {
     Eq(RelationPair),
     And(Array(RelationKey)),
     Or(Array(RelationKey)),
+    Prefer((RelationKey, RelationKey)),
 };
 
 # One member of a logical value type, including its physical representations.
@@ -1343,6 +1344,7 @@ def exists_pairs: Fn(RelationKey) -> Array(RelationPair) = fn(key) {
     match key {
         RelationKey::Eq(pair) => [pair],
         RelationKey::And(keys) => array::flat_map(keys, exists_pairs),
+        RelationKey::Prefer(_) => fail!("safe relation identity requires conjunctive keys"),
         RelationKey::Or(_) => fail!("safe relation identity requires conjunctive keys"),
     }
 };
@@ -2672,6 +2674,7 @@ def graph_key_condition: Fn(
     RelationKey
 ) -> qb::JoinCondition = fn(payload, relation, from_source, to_source, key) {
     match key {
+        RelationKey::Prefer(_) => fail!("ordered relation requires a join context", relation.id),
         RelationKey::Eq(pair) => do {
             let from_field = payload.entities[relation.from].fields[pair.from];
             let to_field = payload.entities[relation.to].fields[pair.to];
@@ -2826,6 +2829,52 @@ def bind_link_guard: Fn(
 ) -> (qb::BuildCtx, Option(qb::Expr)) = fn(ctx, payload, link, source) {
     bind_indexed_guard(ctx, [(payload.entities[link.hub], source)], link.guard)
 };
+# EXISTS correlations require equality pairs, with the outer/hop source on the
+# left regardless of the declaration's physical from/to orientation.
+def graph_correlation_pairs: Fn(
+    PreparedPayload,
+    RelationEntry,
+    qb::Source,
+    qb::Source,
+    Bool,
+    RelationKey
+) -> Array(qb::ColumnEq) = fn(payload, relation, outer, inner, forward, key) {
+    match key {
+        RelationKey::Prefer(_) => fail!("ordered relation cannot be used in an existence path", relation.id),
+        RelationKey::Eq(pair) => do {
+            let from_field = payload.entities[relation.from].fields[pair.from];
+            let to_field = payload.entities[relation.to].fields[pair.to];
+            if forward {
+                [
+                    qb::column_eq(
+                        prepared_column_ref(outer, from_field.column),
+                        prepared_column_ref(inner, to_field.column)
+                    )
+                ]
+            } else {
+                [
+                    qb::column_eq(
+                        prepared_column_ref(outer, to_field.column),
+                        prepared_column_ref(inner, from_field.column)
+                    )
+                ]
+            }
+        },
+        RelationKey::And(parts) => array::concat(
+            array::map(
+                parts,
+                fn(part) {
+                    graph_correlation_pairs(payload, relation, outer, inner, forward, part)
+                }
+            )
+        ),
+        RelationKey::Or(_) => fail!(
+            "unsupported graph existence key with alternative matches",
+            relation.id
+        ),
+    }
+};
+
 def graph_guarded_join: Fn(
     qb::BuildCtx,
     PreparedPayload,
@@ -2833,13 +2882,37 @@ def graph_guarded_join: Fn(
     qb::Source,
     qb::Source
 ) -> (qb::BuildCtx, qb::JoinCondition) = fn(ctx, payload, relation, from_source, to_source) {
-    let key = graph_key_condition(payload, relation, from_source, to_source, relation.key);
-    let guard = bind_relation_guard(ctx, payload, relation, from_source, to_source);
+    let resolved = match relation.key {
+        RelationKey::Prefer(parts) => do {
+            let target = payload.entities[relation.to];
+            let probe = entity_source_at_with_context(ctx, payload, target, "preferred_match");
+            let primary = graph_correlation_pairs(payload, relation, from_source, probe.1, True, parts.0);
+            let secondary = graph_correlation_pairs(payload, relation, from_source, probe.1, True, parts.1);
+            let differences = array::map(target.grain_fields, fn(index) {
+                let column = target.fields[index].column;
+                qb::scalar(qb::ScalarFunction::Ne, [prepared_column(probe.1, column), prepared_column(to_source, column)])
+            });
+            let different_identity = array::fold(array::map(array::filter(array::enumerate(differences), fn(item) { item.0 > 0 }), fn(item) { item.1 }), differences[0], fn(left, right) {
+                qb::scalar(qb::ScalarFunction::Or, [left, right])
+            });
+            let primary_unique = qb::on_exists(qb::exists_not(qb::exists(probe.1, primary, Some(different_identity))));
+            let primary_absent = qb::on_exists(qb::exists_not(qb::exists(probe.1, primary, None)));
+            let secondary_unique = qb::on_exists(qb::exists_not(qb::exists(probe.1, secondary, Some(different_identity))));
+            let primary_key = graph_key_condition(payload, relation, from_source, to_source, parts.0);
+            let secondary_key = graph_key_condition(payload, relation, from_source, to_source, parts.1);
+            (probe.0, qb::on_or([
+                qb::on_and([primary_key, primary_unique]),
+                qb::on_and([secondary_key, primary_absent, secondary_unique])
+            ]))
+        },
+        key => (ctx, graph_key_condition(payload, relation, from_source, to_source, key))
+    };
+    let guard = bind_relation_guard(resolved.0, payload, relation, from_source, to_source);
     (
         guard.0,
         match guard.1 {
-            None => key,
-            Some(expr) => qb::on_and([key, qb::on_predicate(expr)]),
+            None => resolved.1,
+            Some(expr) => qb::on_and([resolved.1, qb::on_predicate(expr)]),
         }
     )
 };
@@ -2925,6 +2998,7 @@ def graph_constraint_key: Fn(
     RelationKey
 ) -> qb::Expr = fn(payload, relation, from_source, to_source, key) {
     match key {
+        RelationKey::Prefer(_) => fail!("ordered relation cannot be used as a graph constraint", relation.id),
         RelationKey::Eq(pair) => do {
             let from_field = payload.entities[relation.from].fields[pair.from];
             let to_field = payload.entities[relation.to].fields[pair.to];
@@ -3176,51 +3250,6 @@ def graph_nullable_source: Fn(
     (alternatives.0, {...allocated.1, scope: combined})
 };
 
-# EXISTS correlations require equality pairs, with the outer/hop source on the
-# left regardless of the declaration's physical from/to orientation.
-def graph_correlation_pairs: Fn(
-    PreparedPayload,
-    RelationEntry,
-    qb::Source,
-    qb::Source,
-    Bool,
-    RelationKey
-) -> Array(qb::ColumnEq) = fn(payload, relation, outer, inner, forward, key) {
-    match key {
-        RelationKey::Eq(pair) => do {
-            let from_field = payload.entities[relation.from].fields[pair.from];
-            let to_field = payload.entities[relation.to].fields[pair.to];
-            if forward {
-                [
-                    qb::column_eq(
-                        prepared_column_ref(outer, from_field.column),
-                        prepared_column_ref(inner, to_field.column)
-                    )
-                ]
-            } else {
-                [
-                    qb::column_eq(
-                        prepared_column_ref(outer, to_field.column),
-                        prepared_column_ref(inner, from_field.column)
-                    )
-                ]
-            }
-        },
-        RelationKey::And(parts) => array::concat(
-            array::map(
-                parts,
-                fn(part) {
-                    graph_correlation_pairs(payload, relation, outer, inner, forward, part)
-                }
-            )
-        ),
-        RelationKey::Or(_) => fail!(
-            "unsupported graph existence key with alternative matches",
-            relation.id
-        ),
-    }
-};
-
 # Distribute declared AND/OR keys into closed correlation branches; each
 # branch retains every equality declared for that alternative.
 def graph_correlation_alternatives: Fn(
@@ -3232,6 +3261,7 @@ def graph_correlation_alternatives: Fn(
     RelationKey
 ) -> Array(Array(qb::ColumnEq)) = fn(payload, relation, outer, inner, forward, key) {
     match key {
+        RelationKey::Prefer(_) => fail!("ordered relation cannot be used in an existence path", relation.id),
         RelationKey::Eq(_) => [
             graph_correlation_pairs(payload, relation, outer, inner, forward, key)
         ],
@@ -4190,6 +4220,9 @@ def graph_group_field: Fn(EntityEntry, Int) -> Bool = fn(entity, index) {
 };
 def graph_key_determined: Fn(RelationKey, Bool, Fn(Int) -> Bool) -> Bool = fn(key, forward, known) {
     match key {
+        RelationKey::Prefer(parts) => forward &&
+            graph_key_determined(parts.0, forward, known) &&
+            graph_key_determined(parts.1, forward, known),
         RelationKey::Eq(pair) => known(
             if forward {
                 pair.from

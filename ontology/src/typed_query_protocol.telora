@@ -746,6 +746,7 @@ def prepare_time_projections: Fn(
                                 id,
                                 symbol: id,
                                 kind: "dimension",
+                                sum_source: None,
                                 logical: "DateTimeUtc",
                                 projectable: True,
                                 groupable: True,
@@ -1054,11 +1055,14 @@ def check_leaf: Fn(
                     Some(r) => r,
                     None => fail!("unknown published Relation symbol", spec.relation)
                 };
-                let peer = if spec.from == node.id { spec.to } else { spec.from };
-                if state.projected || request.pair != None || peer == node.id ||
-                    (spec.from != node.id && spec.to != node.id) ||
+                let from_bound = array::any(presence, fn(item) { item.0 == spec.from });
+                let to_bound = array::any(presence, fn(item) { item.0 == spec.to });
+                let anchor = if from_bound { spec.from } else { spec.to };
+                let peer = if from_bound { spec.to } else { spec.from };
+                if state.projected || request.pair != None || from_bound == to_bound ||
+                    (anchor != node.id && !array::any(state.edges, fn(edge) { edge.from == anchor || edge.to == anchor })) ||
                     array::any(connections, fn(edge) { edge.0.from == peer || edge.0.to == peer }) {
-                    fail!("exists requires a root and an independent peer before projection")
+                    fail!("exists requires a joined input node and an independent peer before projection")
                 } else {
                     ()
                 };
@@ -1067,6 +1071,7 @@ def check_leaf: Fn(
                     None => fail!("exists peer must name a declared node", peer)
                 };
                 state <~ {existence: array::push(state.existence, {
+                    anchor,
                     peer: peer_node,
                     edge: {relation: relation.id, from: spec.from, to: spec.to}.ty!(edsl::GraphEdge),
                     predicate: row_expression(spec.predicate, member, False)
@@ -1518,9 +1523,13 @@ def check_type: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(typed::Re
             }
         },
         Some(branches) => {
-            if array::length(branches) < 2 || array::length(request.steps) != 2 ||
-                request.steps[0].kind != "order_by" || request.steps[1].kind != "take" {
-                fail!("remote union_all requires branches followed by global order_by and top or take", envelope.intent)
+            let grouped = array::length(request.steps) == 4;
+            let order_index = if grouped { 2 } else { 0 };
+            if array::length(branches) < 2 ||
+                (!grouped && array::length(request.steps) != 2) ||
+                (grouped && (request.steps[0].kind != "group_by" || request.steps[1].kind != "project")) ||
+                request.steps[order_index].kind != "order_by" || request.steps[order_index + 1].kind != "take" {
+                fail!("remote union_all requires global order_by and top or take, optionally after group_by and project", envelope.intent)
             } else { () };
             let checked = array::map(branches, fn(branch) {
                 let plan = codec::decode@[Intent](branch).unwrap!();
@@ -1598,7 +1607,59 @@ def check_type: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(typed::Re
                     fail!("union_all branches must project the same ordered business Schema", branches[entry.0])
                 } else { () }
             });
-            let order = codec::decode@[Ordering](request.steps[0].body).unwrap!();
+            let rows = quote("union_rows");
+            let input_sql = `SELECT * FROM (__dari_union_branches__) AS \{rows}`;
+            let population = if grouped {
+                let source = fn(value: Value) {
+                    let key = codec::decode@[Output](value).unwrap!();
+                    match array::find(columns, fn(c) { key.kind == "output" && c.name == key.name }) {
+                        Some(c) => c,
+                        None => fail!("union_all grouping requires a projected member", value)
+                    }
+                };
+                let groups = codec::decode@[Record](request.steps[0].body).unwrap!().fields;
+                let fields = codec::decode@[Record](request.steps[1].body).unwrap!().fields;
+                if groups == [] || fields == [] { fail!("grouped union_all requires keys and output columns") } else { () };
+                let keys = array::map(groups, fn(field) { quote(source(field.value).name) });
+                let output = array::map(fields, fn(field: Field) {
+                    if !qb::is_sql_identifier(field.name) ||
+                        array::length(array::filter(fields, fn(other) { other.name == field.name })) != 1 {
+                        fail!("union_all output names must be unique identifiers", field.value)
+                    } else { () };
+                    let target = quote(field.name);
+                    if wire_kind(field.value) == "output" {
+                        let key = codec::decode@[Output](field.value).unwrap!();
+                        let binding = match array::find(groups, fn(g) { g.name == key.name }) {
+                            Some(g) => g,
+                            None => fail!("union_all projection requires a group key", field.value)
+                        };
+                        let column = source(binding.value);
+                        (`\{quote(column.name)} AS \{target}`, column <~ {name: field.name})
+                    } else {
+                        let agg = codec::decode@[Call](field.value).unwrap!();
+                        let count = agg.kind == "call" && agg.name == "count" && agg.args == [];
+                        let sum = agg.kind == "call" && agg.name == "sum" && array::length(agg.args) == 1;
+                        let result: UnionColumn = {name: field.name, type: intent::ResultType::Int, logical: "Int", nullable: False};
+                        if count && array::any(payload.profile.allowed_aggregates, fn(op) { op == qb::AggregateFunction::Count }) {
+                            (`COUNT(*) AS \{target}`, result)
+                        } else if sum && array::any(payload.profile.allowed_aggregates, fn(op) { op == qb::AggregateFunction::Sum }) {
+                            let column = source(agg.args[0]);
+                            if column.logical != "Int" && column.logical != "Float" {
+                                fail!("union_all sum requires Int or Float", field.value)
+                            } else { () };
+                            (`SUM(\{quote(column.name)}) AS \{target}`, column <~ {name: field.name})
+                        } else {
+                            fail!("union_all grouping supports count() and sum(member)", field.value)
+                        }
+                    }
+                });
+                let projection = string::join(array::map(output, fn(item) { item.0 }), ", ");
+                let grouping = string::join(keys, ", ");
+                (`SELECT \{projection} FROM (\{input_sql}) AS __dari_union_input GROUP BY \{grouping}`,
+                    array::map(output, fn(item) { item.1 }))
+            } else { (input_sql, columns) };
+            let columns = population.1;
+            let order = codec::decode@[Ordering](request.steps[order_index].body).unwrap!();
             if order.terms == [] { fail!("union_all requires a global ordering", request.steps[0].body) } else { () };
             let published = typed::collect(payload, "").types;
             let order_sql = string::join(array::map(order.terms, fn(term) {
@@ -1644,13 +1705,12 @@ def check_type: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(typed::Re
                 } else { "" };
                 `\{order_key} \{direction}\{nulls}`
             }), ", ");
-            let take = qb::public_take(codec::decode@[Take](request.steps[1].body).unwrap!().count);
+            let take = qb::public_take(codec::decode@[Take](request.steps[order_index + 1].body).unwrap!().count);
             let receipt = {contractId: contract_id, inputDigest: hash::sha256(json::stringify(envelope.intent)),
                 consumedStepIds: array::map(request.steps, fn(step) { step.id })}.ty!(Receipt);
-            let rows = quote("union_rows");
             codec::encode({container: "table", receipt, columns, max_rows: take, union_branches: checked,
-                sql: `SELECT * FROM (__dari_union_branches__) AS \{rows} ORDER BY \{order_sql} LIMIT \{take}`,
-                total_sql: `SELECT COUNT(*) AS total FROM (__dari_union_branches__) AS \{rows}`}.ty!(UnionTemplate))
+                sql: `SELECT * FROM (\{population.0}) AS __dari_union_result ORDER BY \{order_sql} LIMIT \{take}`,
+                total_sql: `SELECT COUNT(*) AS total FROM (\{population.0}) AS __dari_union_result`}.ty!(UnionTemplate))
         }
     }
 };

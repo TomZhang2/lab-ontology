@@ -11,6 +11,7 @@ use ontology::model as m;
 type NetworkOpticalModuleById = struct(String);
 @domain::subject("NetworkOpticalModule", "id")
 @domain::record_counts(["network_optical_module_count"])
+@g::groupable(["source_EnterpriseOpticalModule__vendorName"])
 @domain::dataset("source_EnterpriseOpticalModule", "EnterpriseOpticalModule", ["id"])
 @domain::relations(source_relations)
 @domain::role(

@@ -90,6 +90,7 @@ type AlarmResourceKind = enum {
     PonElement,
     FcSwitch,
     Collaboration,
+    SystemService,
     Unknown,
 };
 pub use self::{AlarmResourceKind};

@@ -320,6 +320,15 @@ def raw_relation_key: Fn(edsl::EntityEntry, edsl::EntityEntry, edsl::RelationKey
                 )
             ]
         ),
+        edsl::RelationKey::Prefer(parts) => object(
+            [
+                ("op", Value::String("prefer")),
+                ("inputs", Value::Array([
+                    raw_relation_key(from, to, parts.0),
+                    raw_relation_key(from, to, parts.1)
+                ]))
+            ]
+        ),
         edsl::RelationKey::Or(keys) => object(
             [
                 ("op", Value::String("or")),

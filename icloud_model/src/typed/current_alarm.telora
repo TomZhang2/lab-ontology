@@ -140,7 +140,8 @@ use ontology::query as qb;
         v::member(classes::AlarmResourceKind::Storage, ["HuaweiStorageDevice"]),
         v::member(classes::AlarmResourceKind::PonElement, ["EntPonElement"]),
         v::member(classes::AlarmResourceKind::FcSwitch, ["FCSwitchDevice"]),
-        v::member(classes::AlarmResourceKind::Collaboration, ["CollaborationElement"])
+        v::member(classes::AlarmResourceKind::Collaboration, ["CollaborationElement"]),
+        v::member(classes::AlarmResourceKind::SystemService, ["SystemService"])
     ],
     classes::AlarmResourceKind::Unknown
 )
@@ -170,6 +171,16 @@ type TCurrentAlarm = struct {
     @m::column("OCCURTIME")
     occur_time: s::EpochMillis,
     @m::column("MEDN")
+    @edsl::dimension_description(
+        "current_alarm__res_id",
+        "原始主设备标识",
+        "MEDN 指向主设备，部件告警沿用所属主设备标识。按同租户和设备类型解析后，使用主设备身份统计。PON 和 FC 交换机使用 ID，协作设备使用序列号。网元、服务器和存储设备先匹配 ID，未命中再匹配序列号。无主设备的系统告警使用空字符串。"
+    )
+    @edsl::measure_description(
+        "alarm_device_reference_count",
+        "原始主设备标识去重数",
+        "按告警原始 MEDN 去重。同一设备以 ID 和序列号上报时可形成多个标识。设备台数和排名以解析后的主设备身份为准。"
+    )
     @domain::count_distinct("alarm_device_reference_count")
     @domain::targets(
         [
@@ -631,7 +642,70 @@ def source_cardinality: edsl::RelationCardinality = {
     from: edsl::Cardinality::Optional,
     to: edsl::Cardinality::Many0
 };
+# These device domains have a single matching key in the published MEDN policy.
+def scoped_main_device: Fn(String, String, r::Endpoint, r::Endpoint, r::Endpoint) -> r::Relation = fn(
+    id, category, alarm_key, device_key, device_tenant
+) {
+    let many = {from: edsl::Cardinality::Many0, to: edsl::Cardinality::Many0}.ty!(edsl::RelationCardinality);
+    let edge = r::relation(id, alarm_key, device_key, many);
+    let scope = r::relation(id, tenant, device_tenant, many);
+    domain::guarded(
+        edge <~ {key: edsl::RelationKey::And([edge.key, scope.key])},
+        "source_MECATEGORY",
+        edsl::FilterOp::Eq,
+        category
+    )
+};
+def preferred_main_device: Fn(String, String, r::Endpoint, r::Endpoint, r::Endpoint, r::Endpoint, r::Endpoint) -> r::Relation = fn(
+    id, category, alarm_id, alarm_serial, device_id, device_serial, device_tenant
+) {
+    let primary = scoped_main_device(id, category, alarm_id, device_id, device_tenant);
+    let fallback = scoped_main_device(id, category, alarm_serial, device_serial, device_tenant);
+    primary <~ {
+        key: edsl::RelationKey::Prefer((primary.key, fallback.key)),
+        cardinality: cardinality
+    }
+};
 def relations: Array(r::Relation) = [
+    preferred_main_device(
+        "alarm_main_network_device", "NetworkElement", device,
+        domain::endpoint(TCurrentAlarm.type, "device_serial"), i::device_subject,
+        domain::endpoint(i::IEntNetworkElement.type, "serial_identity"),
+        domain::endpoint(i::IEntNetworkElement.type, "tenant_id")
+    ),
+    preferred_main_device(
+        "alarm_main_server_device", "PhysicalServer", server_reference,
+        domain::endpoint(TCurrentAlarm.type, "server_serial"), server::subject,
+        domain::endpoint(server::PhysicalServer.type, "serial_identity"),
+        domain::endpoint(server::PhysicalServer.type, "tenant_id")
+    ),
+    preferred_main_device(
+        "alarm_main_storage_device", "HuaweiStorageDevice", storage_reference,
+        domain::endpoint(TCurrentAlarm.type, "storage_serial"), storage::subject,
+        domain::endpoint(storage::HuaweiStorageDevice.type, "serial_identity"),
+        domain::endpoint(storage::HuaweiStorageDevice.type, "tenant_id")
+    ),
+    scoped_main_device(
+        "alarm_main_pon_device",
+        "EntPonElement",
+        pon_reference,
+        pon::subject,
+        domain::endpoint(pon::IEntPonElement.type, "source_tenantId")
+    ),
+    scoped_main_device(
+        "alarm_main_fc_switch",
+        "FCSwitchDevice",
+        domain::endpoint(TCurrentAlarm.type, "fc_alarm_reference"),
+        fc_switch::subject,
+        domain::endpoint(fc_switch::FCSwitchDevice.type, "source_tenantId")
+    ),
+    scoped_main_device(
+        "alarm_main_collaboration_device",
+        "CollaborationElement",
+        domain::endpoint(TCurrentAlarm.type, "collaboration"),
+        domain::endpoint(collaboration::IEntCollaborationElement.type, "serial_identity"),
+        domain::endpoint(collaboration::IEntCollaborationElement.type, "source_tenantId")
+    ),
     domain::guarded(
         r::relation("alarm_site_reference", site_reference, site::subject, cardinality),
         "strext13",
