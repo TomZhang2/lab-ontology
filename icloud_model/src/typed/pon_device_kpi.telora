@@ -25,6 +25,13 @@ def memory_statistics: samples::Group(MemoryUsage) = samples::group(
 );
 type Controllability = struct(q::Percent);
 type PingResponseTime = struct(q::Milliseconds);
+def ping_statistics: samples::Group(PingResponseTime) = samples::group(
+    "pon_device_ping_response",
+    PingResponseTime.type,
+    samples::Statistic::Mean,
+    [],
+    None
+);
 @domain::bind(pon::PonElementById.type, "source_resId")
 @domain::dataset(
     "source_PonDeviceKPI",
@@ -78,6 +85,10 @@ type PonDeviceKPI = struct {
     source_neContrlableRate: Controllability,
     @m::column("nePingRespTime")
     @g::view("source_PonDeviceKPI__nePingRespTime", True, g::numeric_filters)
+    @samples::field(
+        ping_statistics,
+        [{statistic: samples::Statistic::Mean, publish: "pon_device_ping_response_avg"}]
+    )
     source_nePingRespTime: PingResponseTime,
 };
 def owner: r::Endpoint = domain::endpoint(PonDeviceKPI.type, "source_resId");
