@@ -22,6 +22,10 @@ type DiskCapacity = struct(Int);
 @domain::subject("ServerDisk", "source_id")
 @g::groupable(["PhysicalServerDisk_unifiedHealthStatus", "source_PhysicalServerDisk__interfaceType", "source_PhysicalServerDisk__mediaType"])
 @domain::record_counts(["server_disk_count"])
+@edsl::dataset_description(
+    "服务器硬盘",
+    "硬盘归属于当前宿主服务器的租户。按租户查询时，沿 ic::relations::source_PhysicalServer_PhysicalServerDisk 找到宿主，再沿 ic::relations::server_belongs_to_tenant 按租户筛选。"
+)
 @domain::dataset("source_PhysicalServerDisk", "PhysicalServerDisk", ["source_id"])
 @domain::relations(relations)
 type PhysicalServerDisk = struct {

@@ -396,6 +396,7 @@ def raw_dataset: Fn(t::Declaration, edsl::EntityEntry) -> Value = fn(d, dataset)
     object(
         [
             ("id", codec::encode(d.dataset.id)),
+            ("description", codec::encode(property::get_type_prop(d.dataset.row, edsl::DatasetDescription.type))),
             ("member_texts", codec::encode(member_texts)),
             ("member_aliases", codec::encode(member_aliases)),
             ("subjects", codec::encode(subjects_of(dataset.entity_type))),

@@ -97,11 +97,12 @@ type PonDevicePonPortKPI = struct {
     @m::column("hwOpticsTemperature")
     @g::view("pon_port_kpi__hwOpticsTemperature", True, g::numeric_filters)
     @samples::field(
-        q::DegreesCelsius_statistics,
+        q::OpticsTemperature_statistics,
         [
             {statistic: samples::Statistic::Mean, publish: "pon_port_optics_temperature"},
             {statistic: samples::Statistic::Max, publish: "pon_port_optics_temperature_max"},
-            {statistic: samples::Statistic::Min, publish: "pon_port_optics_temperature_min"}
+            {statistic: samples::Statistic::Min, publish: "pon_port_optics_temperature_min"},
+            {statistic: samples::Statistic::Latest, publish: "pon_port_optics_temperature_latest"}
         ]
     )
     @domain::count("pon_port_optics_temperature_observation_count")

@@ -118,6 +118,7 @@ function dataset(s, d) {
   const subjects = (d.subjects ?? []).map(subject => ({ entity: address('entities', subject.entity), field: member(d.id, 'fields', subject.field) }));
   for (const subject of subjects) if (!s.facts.has(subject.entity)) merge(s, subject.entity, {identities: []});
   merge(s, address('datasets', d.id), { source: d.source, grain: d.grain, group_identity: d.group_identity ?? null, kind: d.kind, scope: d.scope, clock: d.clock, references: d.references ?? [], ...(subjects.length ? {subjects} : {}) }, subjects.map(subject => subject.entity));
+  if (d.description) merge(s, address('datasets', d.id), {names: [d.description.label], doc: d.description.summary});
   for (const r of d.roles) {
     merge(s, member(d.id, 'roles', r.id), { entity: address('entities', r.entity), identity: typeref(s, r.identity), optional: r.optional,
       parts: r.parts.map(p => ({ ...p, type: typeref(s, p.type), raw: p.raw === null ? null : typeref(s, p.raw) })) },

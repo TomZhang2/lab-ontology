@@ -17,6 +17,10 @@ type StorageDiskById = struct(String);
 @domain::subject("StorageDisk", "source_id")
 @domain::record_counts(["storage_disk_count"])
 @g::groupable(["SYS_StorageDisk_unifiedHealthStatus", "source_SYS_StorageDisk__devRole", "source_SYS_StorageDisk__diskType", "source_SYS_StorageDisk__logicalType", "source_SYS_StorageDisk__role"])
+@edsl::dataset_description(
+    "存储硬盘",
+    "硬盘归属于当前宿主存储设备的租户。按租户查询时，沿 ic::relations::source_HuaweiStorageDeviceAssociationSYS_StorageDisk 找到宿主，再沿 ic::relations::storage_device_belongs_to_tenant 按租户筛选。"
+)
 @domain::dataset("source_SYS_StorageDisk", "SYS_StorageDisk", ["source_id"])
 @domain::relations(relations)
 type SysStorageDisk = struct {
