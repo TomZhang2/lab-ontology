@@ -133,6 +133,19 @@ function dataset(s, d) {
   for (const b of d.bindings) binding(s, d.id, b);
   for (const b of d.domains) domain(s, d.id, b);
   for (const b of d.samples) sample(s, d.id, b);
+  for (const entry of d.member_texts ?? []) {
+    const category = entry.kind === 'Measure' ? 'measures' : 'dimensions';
+    const value = s.facts.get(member(d.id, category, entry.id))?.value;
+    if (value) {
+      value.names = [...(value.names ?? []), entry.text.label];
+      value.doc = [value.doc, entry.text.summary].filter(Boolean).join('\n');
+    }
+  }
+  for (const entry of d.member_aliases ?? []) {
+    const category = entry.kind === 'Measure' ? 'measures' : 'dimensions';
+    const value = s.facts.get(member(d.id, category, entry.id))?.value;
+    if (value) value.names = [...(value.names ?? []), entry.label];
+  }
 }
 function relationkey(from, to, key) {
   return key.op === 'eq' ? { ...key, from: member(from, 'fields', key.from), to: member(to, 'fields', key.to) }
@@ -250,7 +263,7 @@ function finish(s) {
     const name = decodeURIComponent(part[1]);
     const value = suffix === undefined ? roots.get(node) : part.reduce((value, key) => value?.[decodeURIComponent(key)], roots.get(node));
     const aliases = [...new Set([value?.label, ...(Array.isArray(value?.names) ? value.names : [])].filter(item => typeof item === 'string' && item && item !== name))];
-    return { key, kind: kinds[part[0]], name, doc: '', aliases,
+    return { key, kind: kinds[part[0]], name, doc: value?.doc ?? '', aliases,
       owner: suffix === undefined ? null : root[0] === 'datasets' ? 'dataset' : 'ty', ownerValue: suffix === undefined ? null : decodeURIComponent(root[1]) };
   });
   return { graph: { knowledge_contract: 'ontology-knowledge-v5', intent_contract: 'ontology-intent-v1', addressing: 'node-member-uri-v1', discovery_roots: ['entities','datasets','relations'], revision: s.revision, facts, relations: relationDescriptors, items: [] }, vocabulary };

@@ -41,6 +41,9 @@ type PhysicalServer = struct {
     @m::column("ipAddress")
     @g::search("server_ip_address")
     @g::ipv4_view("server_ip_address_ipv4")
+    @edsl::dimension_alias("server_ip_address", "设备台账 IP")
+    @edsl::localized_dimension("server_ip_address", "zh-CN", "服务器台账 IP", "设备台账登记的服务器 IP 地址。")
+    @edsl::localized_dimension("server_ip_address_ipv4", "zh-CN", "服务器台账 IP（IPv4）", "设备台账登记的服务器 IP 地址。")
     ip_address: String,
     @m::column("oriResId")
     ori_res_id: domain::Reference(ServerByOriginId),

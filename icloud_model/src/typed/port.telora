@@ -70,6 +70,9 @@ type IEnterpriseNetworkLTP = struct {
     @m::column("ipAddress")
     @g::search("port__ipAddress")
     @g::ipv4_view("port__ipAddress_ipv4")
+    @edsl::dimension_alias("port__ipAddress", "接口 IP")
+    @edsl::localized_dimension("port__ipAddress", "zh-CN", "网络接口 IP", "网络接口上配置的 IP 地址。")
+    @edsl::localized_dimension("port__ipAddress_ipv4", "zh-CN", "网络接口 IP（IPv4）", "网络接口上配置的 IP 地址。")
     ip_address: String,
     @m::column("ifMtu")
     @g::numeric("port__ifMtu")

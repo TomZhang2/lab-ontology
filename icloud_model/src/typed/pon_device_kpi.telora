@@ -16,6 +16,13 @@ use ontology::samples as samples;
 use ontology::query as qb;
 use ontology::quantity::{EffectiveCount};
 type MemoryUsage = struct(metric::MemoryUtilization);
+def memory_statistics: samples::Group(MemoryUsage) = samples::group(
+    "pon_memory_statistics",
+    MemoryUsage.type,
+    samples::Statistic::Mean,
+    [],
+    None
+);
 type Controllability = struct(q::Percent);
 type PingResponseTime = struct(q::Milliseconds);
 @domain::bind(pon::PonElementById.type, "source_resId")
@@ -60,6 +67,11 @@ type PonDeviceKPI = struct {
     source_cpuUsage: metric::CpuUtilization,
     @m::column("memUsage")
     @g::view("source_PonDeviceKPI__memUsage", True, g::numeric_filters)
+    @samples::field(
+        memory_statistics,
+        [{statistic: samples::Statistic::Mean, publish: "pon_memory_usage"}]
+    )
+    @domain::count("pon_memory_usage_observation_count")
     source_memUsage: MemoryUsage,
     @m::column("neContrlableRate")
     @g::view("source_PonDeviceKPI__neContrlableRate", True, g::numeric_filters)

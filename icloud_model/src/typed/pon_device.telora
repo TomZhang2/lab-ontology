@@ -48,6 +48,9 @@ type IEntPonElement = struct {
     @m::column("ipAddress")
     @g::search("pon_device__ipAddress")
     @g::ipv4_view("pon_device__ipAddress_ipv4")
+    @edsl::dimension_alias("pon_device__ipAddress", "设备台账 IP")
+    @edsl::localized_dimension("pon_device__ipAddress", "zh-CN", "PON 设备台账 IP", "设备台账登记的PON 设备 IP 地址。")
+    @edsl::localized_dimension("pon_device__ipAddress_ipv4", "zh-CN", "PON 设备台账 IP（IPv4）", "设备台账登记的PON 设备 IP 地址。")
     source_ipAddress: String,
     @m::column("mac")
     @g::search("pon_device__mac")

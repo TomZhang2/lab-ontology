@@ -102,6 +102,9 @@ type HuaweiStorageDevice = struct {
     @m::column("ipAddress")
     @g::search("storage_device__ipAddress")
     @g::ipv4_view("storage_device__ipAddress_ipv4")
+    @edsl::dimension_alias("storage_device__ipAddress", "设备台账 IP")
+    @edsl::localized_dimension("storage_device__ipAddress", "zh-CN", "存储设备台账 IP", "设备台账登记的存储设备 IP 地址。")
+    @edsl::localized_dimension("storage_device__ipAddress_ipv4", "zh-CN", "存储设备台账 IP（IPv4）", "设备台账登记的存储设备 IP 地址。")
     source_ipAddress: String,
     @m::column("version")
     @g::search("storage_device__version")

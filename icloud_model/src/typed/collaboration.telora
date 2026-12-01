@@ -65,6 +65,9 @@ type IEntCollaborationElement = struct {
     @m::column("ipAddress")
     @g::search("source_EntCollaborationElement__ipAddress")
     @g::ipv4_view("source_EntCollaborationElement__ipAddress_ipv4")
+    @edsl::dimension_alias("source_EntCollaborationElement__ipAddress", "设备台账 IP")
+    @edsl::localized_dimension("source_EntCollaborationElement__ipAddress", "zh-CN", "协作设备台账 IP", "设备台账登记的协作设备 IP 地址。")
+    @edsl::localized_dimension("source_EntCollaborationElement__ipAddress_ipv4", "zh-CN", "协作设备台账 IP（IPv4）", "设备台账登记的协作设备 IP 地址。")
     source_ipAddress: String,
     @m::column("mac")
     @g::search("source_EntCollaborationElement__mac")
