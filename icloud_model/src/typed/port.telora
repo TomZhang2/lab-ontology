@@ -55,7 +55,7 @@ type IEnterpriseNetworkLTP = struct {
     bandwidth: BitsPerSecond,
     @g::search("port__alias")
     @edsl::field_role(edsl::FieldRole::Appellation)
-    alias: String,
+    alias: Option(String),
     @m::column("portIndex")
     @g::exact("port__portIndex")
     port_index: String,
@@ -63,7 +63,7 @@ type IEnterpriseNetworkLTP = struct {
     @g::exact("port__nativeId")
     native_id: String,
     @g::search("port__remark")
-    remark: String,
+    remark: Option(String),
     @m::column("duplexMode")
     @g::exact("port__duplexMode_raw")
     duplex_mode: String,

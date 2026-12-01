@@ -71,7 +71,7 @@ type HuaweiStorageDevice = struct {
     source_belongSeries: String,
     @m::column("hotPatchVersion")
     @g::search("storage_device__hotPatchVersion")
-    source_hotPatchVersion: String,
+    source_hotPatchVersion: Option(String),
     @m::column("deviceType")
     @g::exact("storage_device__deviceType")
     source_deviceType: StorageDeviceDeviceType,

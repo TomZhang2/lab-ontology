@@ -46,7 +46,7 @@ type SysController = struct {
     source_name: String,
     @m::column("parentId")
     @g::exact("source_SYS_Controller__parentId")
-    source_parentId: String,
+    source_parentId: Option(String),
     @m::column("model")
     @g::search("source_SYS_Controller__model")
     source_model: String,
@@ -58,7 +58,7 @@ type SysController = struct {
     source_cpuCount: CpuCount,
     @m::column("oriResId")
     @g::exact("source_SYS_Controller__oriResId")
-    source_oriResId: String,
+    source_oriResId: Option(String),
     @m::column("bomId")
     @g::search("source_SYS_Controller__bomId")
     source_bomId: String,

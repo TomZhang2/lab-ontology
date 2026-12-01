@@ -4,6 +4,7 @@ use ontology::knowledge_policy as knowledge_policy;
 # 服务器组件来源：parent 使用服务器原始身份，不以服务 ID 替代。
 use super::inventory as i;
 use super::server as server;
+use super::server_network_adapter as adapter;
 use ontology::model as m;
 use ontology::groups as g;
 use ontology::scalars as s;
@@ -36,7 +37,7 @@ type PhysicalServerPort = struct {
     source_linkStatus: SourcePhysicalServerPortLinkStatus,
     @m::column("cardResId")
     @g::exact("source_PhysicalServerPort__cardResId")
-    source_cardResId: String,
+    source_cardResId: Option(domain::Reference(adapter::ServerNetworkAdapterById)),
     @m::column("macAddress")
     @g::search("source_PhysicalServerPort__macAddress")
     source_macAddress: String,

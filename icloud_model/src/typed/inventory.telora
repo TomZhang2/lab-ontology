@@ -106,13 +106,16 @@ type IEntNetworkElement = struct {
     source_language: String,
     @m::column("remark")
     @g::search("device__remark")
-    source_remark: String,
+    source_remark: Option(String),
+    @m::column("refParentNE")
+    @g::exact("network_device_parent_id")
+    source_refParentNE: Option(domain::Reference(DeviceById)),
     @m::column("neOsVersion")
     @g::search("device__neOsVersion")
     source_neOsVersion: String,
     @m::column("nePatchVersion")
     @g::search("device__nePatchVersion")
-    source_nePatchVersion: String,
+    source_nePatchVersion: Option(String),
 };
 
 @domain::subject("Tenant", "id")

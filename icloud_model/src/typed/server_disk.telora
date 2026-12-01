@@ -36,7 +36,7 @@ type PhysicalServerDisk = struct {
     source_id: ServerDiskById,
     @m::column("remainingLifespan")
     @g::exact("source_PhysicalServerDisk__remainingLifespan")
-    source_remainingLifespan: String,
+    source_remainingLifespan: Option(String),
     @m::column("serialNumber")
     @g::search("source_PhysicalServerDisk__serialNumber")
     source_serialNumber: String,

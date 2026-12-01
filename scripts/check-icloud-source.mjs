@@ -8,6 +8,41 @@ const exceptions = JSON.parse(readFileSync(new URL('../icloud_model/data/source_
 const physical = { string: 'String', uuid: 'String', ip: 'String', enum: 'String', integer: 'Int', long: 'Int', float: 'Float', double: 'Float', boolean: 'Bool', datetime: 'String' };
 assert.equal(new Set(report.datasets.map(d => d.id)).size, report.datasets.length);
 const sourceByTable = new Map(catalog.datasets.map(d => [d.table, d]));
+// Columns audited for nullable string publication in #95.
+const nullableStrings = new Map([
+  ["EntNetworkElementView", ["nePatchVersion","remark"]],
+  ["V_SITE", ["REF_PARENT_SUBNET"]],
+  ["EnterpriseNetworkLTP", ["alias","remark"]],
+  ["HuaweiStorageDevice", ["hotPatchVersion"]],
+  ["EntPonElement", ["alias","esn","nePatchVersion","remark"]],
+  ["EnterprisePhysicalLink", ["aPortAlias","alias","zPortAlias"]],
+  ["FCSwitchDevice", ["hotPatchVersion"]],
+  ["PhysicalServerDisk", ["remainingLifespan"]],
+  ["PhysicalServerOpticalModule", ["cardResId","transType"]],
+  ["PhysicalServerPort", ["cardResId"]],
+  ["PhysicalServerProcessor", ["processorType"]],
+  ["SYS_BackupPower", ["controllerId","parentId"]],
+  ["SYS_Chassis", ["boardType","curSupplyMode","oriResId","systemSupplyMode","wwn"]],
+  ["SYS_Controller", ["oriResId","parentId"]],
+  ["SYS_Fan", ["boardType","type"]],
+  ["SYS_PowerSupply", ["boardType"]],
+  ["SYS_StoragePort", ["bondName","ipAddress","ipv4Mask","ipv6Gateway","ipv6Mask","mgmtIpv6","remoteNodeWwn","remotePortWwn","wwn"]],
+]);
+for (const [table, columns] of nullableStrings) {
+  const source = sourceByTable.get(table);
+  const datasets = report.datasets.filter(dataset => dataset.table === table);
+  assert.ok(datasets.length, `missing source table ${table}`);
+  for (const column of columns) {
+    const field = source?.fields.find(field => field.name === column);
+    assert.equal(field?.nullable, 'Y', `${table}.${column}: source nullability`);
+    assert.equal(field.type.type, 'string', `${table}.${column}: source type`);
+    for (const dataset of datasets) {
+      const actual = dataset.fields.find(field => field.column === column);
+      assert.equal(actual?.scalar, 'String', `${dataset.id}.${column}: storage type`);
+      assert.equal(actual.nullable, true, `${dataset.id}.${column}: publication nullability`);
+    }
+  }
+}
 for (const source of catalog.datasets) {
   const datasets = report.datasets.filter(d => d.table === source.table);
   assert.ok(datasets.length, `missing source table ${source.table}`);

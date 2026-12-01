@@ -66,10 +66,10 @@ type SysBackupPower = struct {
     source_chargeTimes: String,
     @m::column("parentId")
     @g::exact("source_SYS_BackupPower__parentId")
-    source_parentId: String,
+    source_parentId: Option(String),
     @m::column("controllerId")
     @g::exact("source_SYS_BackupPower__controllerId")
-    source_controllerId: String,
+    source_controllerId: Option(String),
     @m::column("firmwareVer")
     @g::search("source_SYS_BackupPower__firmwareVer")
     source_firmwareVer: String,

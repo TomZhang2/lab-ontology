@@ -17,7 +17,7 @@ type ComponentId = struct(String);
 @domain::entity_by("StorageChassis")
 type StorageChassisById = struct(ComponentId);
 @domain::subject("StorageChassis", "source_id")
-@g::groupable(["SYS_Chassis_unifiedRunningStatus", "source_SYS_Chassis__healthStatus", "source_SYS_Chassis__logicType", "source_SYS_Chassis__curSupplyMode", "source_SYS_Chassis__systemSupplyMode", "source_SYS_Chassis__boardType"])
+@g::groupable(["SYS_Chassis_unifiedRunningStatus", "source_SYS_Chassis__healthStatus", "source_SYS_Chassis__logicType", "source_SYS_Chassis__curSupplyMode_raw", "source_SYS_Chassis__systemSupplyMode_raw", "source_SYS_Chassis__boardType_raw"])
 @domain::record_counts(["storage_chassis_count"])
 @domain::dataset("source_SYS_Chassis", "SYS_Chassis", ["source_id"])
 @domain::relations(relations)
@@ -68,16 +68,16 @@ type SysChassis = struct {
     source_name: String,
     @m::column("oriResId")
     @g::exact("source_SYS_Chassis__oriResId")
-    source_oriResId: String,
+    source_oriResId: Option(String),
     @m::column("parentResId")
     @g::exact("source_SYS_Chassis__parentResId")
     source_parentResId: domain::Reference(storage::StorageById),
     @m::column("curSupplyMode")
     @g::exact("source_SYS_Chassis__curSupplyMode_raw")
-    source_curSupplyMode: String,
+    source_curSupplyMode: Option(String),
     @m::column("systemSupplyMode")
     @g::exact("source_SYS_Chassis__systemSupplyMode_raw")
-    source_systemSupplyMode: String,
+    source_systemSupplyMode: Option(String),
     @m::column("macAddress")
     @g::search("source_SYS_Chassis__macAddress")
     source_macAddress: String,
@@ -92,13 +92,13 @@ type SysChassis = struct {
     source_model: String,
     @m::column("wwn")
     @g::search("source_SYS_Chassis__wwn")
-    source_wwn: String,
+    source_wwn: Option(String),
     @m::column("temperature")
     @g::exact("source_SYS_Chassis__temperature")
     source_temperature: quantity::TextDegreesCelsius,
     @m::column("boardType")
     @g::exact("source_SYS_Chassis__boardType_raw")
-    source_boardType: String,
+    source_boardType: Option(String),
     @m::column("slot")
     @g::exact("source_SYS_Chassis__slot")
     source_slot: String,

@@ -43,7 +43,7 @@ type XSiteView = struct {
     tenant_id: domain::Reference(i::TenantById),
     @m::column("REF_PARENT_SUBNET")
     @g::exact("site__PARENT_SITE_ID")
-    source_PARENT_SITE_ID: String,
+    source_PARENT_SITE_ID: Option(domain::Reference(SiteById)),
     @m::column("ALIAS")
     @g::search("site__SITE_ALIAS")
     @edsl::field_role(edsl::FieldRole::Appellation)

@@ -6,6 +6,8 @@ use ontology::knowledge_policy as knowledge_policy;
 # 服务器组件来源：parent 使用服务器原始身份，不以服务 ID 替代。
 use super::inventory as i;
 use super::server as server;
+use super::server_port as port;
+use super::server_network_adapter as adapter;
 use ontology::model as m;
 use ontology::groups as g;
 use ontology::scalars as s;
@@ -19,7 +21,7 @@ type MeanChannelCount = struct(count_quantity::MeanCount);
 @count_quantity::mean_result(MeanChannelCount.type)
 type ChannelCount = struct(count_quantity::Count);
 @domain::subject("ServerOpticalModule", "source_id")
-@g::groupable(["source_PhysicalServerOpticalModule__operStatus", "source_PhysicalServerOpticalModule__transType"])
+@g::groupable(["source_PhysicalServerOpticalModule__operStatus", "source_PhysicalServerOpticalModule__transType_raw"])
 @domain::record_counts(["server_optical_module_count"])
 @domain::dataset("source_PhysicalServerOpticalModule", "PhysicalServerOpticalModule", ["source_id"])
 @domain::relations(relations)
@@ -48,10 +50,10 @@ type PhysicalServerOpticalModule = struct {
     source_channelNum: ChannelCount,
     @m::column("portResId")
     @g::exact("source_PhysicalServerOpticalModule__portResId")
-    source_portResId: String,
+    source_portResId: Option(domain::Reference(port::ServerPortById)),
     @m::column("cardResId")
     @g::exact("source_PhysicalServerOpticalModule__cardResId")
-    source_cardResId: String,
+    source_cardResId: Option(domain::Reference(adapter::ServerNetworkAdapterById)),
     @m::column("serialNumber")
     @g::search("source_PhysicalServerOpticalModule__serialNumber")
     source_serialNumber: String,
@@ -63,7 +65,7 @@ type PhysicalServerOpticalModule = struct {
     source_adminStatus: String,
     @m::column("transType")
     @g::exact("source_PhysicalServerOpticalModule__transType_raw")
-    source_transType: String,
+    source_transType: Option(String),
     @m::column("vendorSn")
     @g::search("source_PhysicalServerOpticalModule__vendorSn")
     source_vendorSn: String,

@@ -22,7 +22,7 @@ type PonElementById = struct(PonId);
 type IEntPonElement = struct {
     @g::search("pon_alias")
     @edsl::field_role(edsl::FieldRole::Appellation)
-    alias: String,
+    alias: Option(String),
 
     @g::exact("pon_class")
     classification: PonClass,
@@ -83,10 +83,10 @@ type IEntPonElement = struct {
     source_tenantId: domain::Reference(i::TenantById),
     @m::column("remark")
     @g::search("pon_device__remark")
-    source_remark: String,
+    source_remark: Option(String),
     @m::column("nePatchVersion")
     @g::search("pon_device__nePatchVersion")
-    source_nePatchVersion: String,
+    source_nePatchVersion: Option(String),
     @m::column("neOsVersion")
     @g::search("pon_device__neOsVersion")
     source_neOsVersion: String,
@@ -95,7 +95,7 @@ type IEntPonElement = struct {
     source_parentOltResId: domain::Reference(PonElementById),
     @m::column("esn")
     @g::search("pon_device__esn")
-    source_esn: String,
+    source_esn: Option(String),
     @m::column("projectId")
     @g::exact("pon_device__projectId")
     source_projectId: domain::Reference(site::SiteById),

@@ -16,7 +16,7 @@ type ComponentId = struct(String);
 @domain::entity_by("StorageFan")
 type StorageFanById = struct(ComponentId);
 @domain::subject("StorageFan", "source_id")
-@g::groupable(["SYS_Fan_unifiedHealthStatus", "source_SYS_Fan__runLevel", "source_SYS_Fan__runningStatus", "source_SYS_Fan__type", "source_SYS_Fan__boardType"])
+@g::groupable(["SYS_Fan_unifiedHealthStatus", "source_SYS_Fan__runLevel", "source_SYS_Fan__runningStatus", "source_SYS_Fan__type_raw", "source_SYS_Fan__boardType_raw"])
 @domain::record_counts(["storage_fan_count"])
 @domain::dataset("source_SYS_Fan", "SYS_Fan", ["source_id"])
 @domain::relations(relations)
@@ -63,7 +63,7 @@ type SysFan = struct {
     source_parentResId: domain::Reference(storage::StorageById),
     @m::column("type")
     @g::exact("source_SYS_Fan__type_raw")
-    source_type: String,
+    source_type: Option(String),
     @m::column("slot")
     @g::exact("source_SYS_Fan__slot")
     source_slot: String,
@@ -75,7 +75,7 @@ type SysFan = struct {
     source_description: String,
     @m::column("boardType")
     @g::exact("source_SYS_Fan__boardType_raw")
-    source_boardType: String,
+    source_boardType: Option(String),
     @m::column("bomId")
     @g::search("source_SYS_Fan__bomId")
     source_bomId: String,

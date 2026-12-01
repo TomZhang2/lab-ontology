@@ -22,7 +22,7 @@ type SlotId = struct(Int);
     [
         "source_PhysicalServerProcessor__adminStatus",
         "source_PhysicalServerProcessor__operStatus",
-        "source_PhysicalServerProcessor__processorType"
+        "source_PhysicalServerProcessor__processorType_raw"
     ]
 )
 @domain::record_counts(["server_processor_count"])
@@ -60,7 +60,7 @@ type PhysicalServerProcessor = struct {
     source_manufacturer: String,
     @m::column("processorType")
     @g::exact("source_PhysicalServerProcessor__processorType_raw")
-    source_processorType: String,
+    source_processorType: Option(String),
     @m::column("processorId")
     @g::exact("source_PhysicalServerProcessor__processorId")
     source_processorId: String,

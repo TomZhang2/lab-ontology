@@ -93,7 +93,7 @@ type EnterprisePhysicalLink = struct {
     @m::column("alias")
     @g::search("physical_link__alias")
     @edsl::field_role(edsl::FieldRole::Appellation)
-    source_alias: String,
+    source_alias: Option(String),
     @m::column("aEndME")
     @g::exact("physical_link__aEndME")
     source_aEndME: String,
@@ -120,7 +120,7 @@ type EnterprisePhysicalLink = struct {
     source_zPortIp: String,
     @m::column("zPortAlias")
     @g::search("physical_link__zPortAlias")
-    source_zPortAlias: String,
+    source_zPortAlias: Option(String),
     @m::column("zPortDn")
     @g::exact("physical_link__zPortDn")
     source_zPortDn: domain::Reference(port::PortById),
@@ -130,7 +130,7 @@ type EnterprisePhysicalLink = struct {
     source_zNeIp: String,
     @m::column("aPortAlias")
     @g::search("physical_link__aPortAlias")
-    source_aPortAlias: String,
+    source_aPortAlias: Option(String),
     @m::column("aPortName")
     @g::search("physical_link__aPortName")
     source_aPortName: String,

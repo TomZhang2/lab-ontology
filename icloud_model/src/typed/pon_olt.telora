@@ -59,7 +59,7 @@ type IEntPonElement = struct {
     @m::column("alias")
     @g::search("pon_olt_role__alias")
     @edsl::field_role(edsl::FieldRole::Appellation)
-    source_alias: String,
+    source_alias: Option(String),
     @m::column("productName")
     @g::search("pon_olt_role__productName")
     source_productName: String,
@@ -87,10 +87,10 @@ type IEntPonElement = struct {
     source_createTime: s::EpochMillis,
     @m::column("remark")
     @g::search("pon_olt_role__remark")
-    source_remark: String,
+    source_remark: Option(String),
     @m::column("nePatchVersion")
     @g::search("pon_olt_role__nePatchVersion")
-    source_nePatchVersion: String,
+    source_nePatchVersion: Option(String),
     @m::column("neOsVersion")
     @g::search("pon_olt_role__neOsVersion")
     source_neOsVersion: String,
@@ -99,7 +99,7 @@ type IEntPonElement = struct {
     source_parentOltResId: domain::Reference(p::PonElementById),
     @m::column("esn")
     @g::search("pon_olt_role__esn")
-    source_esn: String,
+    source_esn: Option(String),
     @m::column("projectId")
     @g::exact("pon_olt_role__projectId")
     source_projectId: i::SiteId,

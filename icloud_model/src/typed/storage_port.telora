@@ -40,21 +40,24 @@ type SysStoragePort = struct {
     @g::search("source_SYS_StoragePort__name")
     @edsl::field_role(edsl::FieldRole::Appellation)
     source_name: String,
+    @m::column("ipAddress")
+    @g::search("source_SYS_StoragePort__ipAddress")
+    source_ipAddress: Option(String),
     @m::column("remotePortWwn")
     @g::search("source_SYS_StoragePort__remotePortWwn")
-    source_remotePortWwn: String,
+    source_remotePortWwn: Option(String),
     @m::column("remoteNodeWwn")
     @g::search("source_SYS_StoragePort__remoteNodeWwn")
-    source_remoteNodeWwn: String,
+    source_remoteNodeWwn: Option(String),
     @m::column("lostSync")
     @g::exact("source_SYS_StoragePort__lostSync")
     source_lostSync: String,
     @m::column("ipv6Mask")
     @g::search("source_SYS_StoragePort__ipv6Mask")
-    source_ipv6Mask: String,
+    source_ipv6Mask: Option(String),
     @m::column("ipv4Mask")
     @g::search("source_SYS_StoragePort__ipv4Mask")
-    source_ipv4Mask: String,
+    source_ipv4Mask: Option(String),
     @m::column("firmwareVersion")
     @g::search("source_SYS_StoragePort__firmwareVersion")
     source_firmwareVersion: String,
@@ -71,7 +74,7 @@ type SysStoragePort = struct {
     source_parentResId: domain::Reference(String),
     @m::column("ipv6Gateway")
     @g::search("source_SYS_StoragePort__ipv6Gateway")
-    source_ipv6Gateway: String,
+    source_ipv6Gateway: Option(String),
     @m::column("ipv4Gateway")
     @g::search("source_SYS_StoragePort__ipv4Gateway")
     @g::ipv4_view("source_SYS_StoragePort__ipv4Gateway_ipv4")
@@ -93,10 +96,10 @@ type SysStoragePort = struct {
     source_speed: IntegerMegabitsPerSecond,
     @m::column("bondName")
     @g::search("source_SYS_StoragePort__bondName")
-    source_bondName: String,
+    source_bondName: Option(String),
     @m::column("mgmtIpv6")
     @g::search("source_SYS_StoragePort__mgmtIpv6")
-    source_mgmtIpv6: String,
+    source_mgmtIpv6: Option(String),
     @m::column("mgmtIp")
     @g::search("source_SYS_StoragePort__mgmtIp")
     @g::ipv4_view("source_SYS_StoragePort__mgmtIp_ipv4")
@@ -106,7 +109,7 @@ type SysStoragePort = struct {
     source_mac: String,
     @m::column("wwn")
     @g::search("source_SYS_StoragePort__wwn")
-    source_wwn: String,
+    source_wwn: Option(String),
     @m::column("portType")
     @g::exact("source_SYS_StoragePort__portType")
     source_portType: SourceSYSStoragePortPortType,

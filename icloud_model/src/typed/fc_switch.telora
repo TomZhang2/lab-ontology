@@ -69,7 +69,7 @@ type FCSwitchDevice = struct {
     source_projectId: domain::Reference(site::SiteById),
     @m::column("hotPatchVersion")
     @g::search("source_FCSwitchDevice__hotPatchVersion")
-    source_hotPatchVersion: String,
+    source_hotPatchVersion: Option(String),
     @m::column("parentResId")
     @g::exact("source_FCSwitchDevice__parentResId")
     source_parentResId: domain::Reference(site::SiteById),
