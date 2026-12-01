@@ -72,7 +72,7 @@ try {
     assert.match(JSON.stringify(rejected.diagnostics),/multiplied|grain-safe/);
     const portCount=db.prepare('SELECT count(*) n FROM EnterpriseNetworkLTP').get().n;
     const portQuery = {op:'Graph',root:'k',nodes:[{id:'k',entity:'interface_kpi'},{id:'p',entity:'port'},{id:'d',entity:'device'}],
-      edges:[{relation:'interface_kpi_of_port',from:'k',to:'p'},{relation:'port_belongs_to_device',from:'p',to:'d'}],
+      edges:[{relation:'interface_kpi_of_port',from:'k',to:'p'},{relation:'port_belongs_to_network_device',from:'p',to:'d'}],
       select:[{node:'k',dimension:'interface_kpi_res_id'},{node:'p',dimension:'port_name'},{node:'d',dimension:'device_id'}],
       measures:[{node:'k',measure:'interface_tx'}],limit:500};
     const ports = await run(portQuery);

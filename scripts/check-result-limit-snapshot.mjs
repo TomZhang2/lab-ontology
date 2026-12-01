@@ -11,7 +11,7 @@ try {
   for (let i = 0; i < 130; i++) {
     database.prepare('INSERT INTO EntNetworkElement VALUES (?, ?, ?)').run(`device-${i}`, 'tenant', `name-${i}`);
   }
-  const graph = { op: 'Graph', root: 'd', nodes: [{ id: 'd', entity: 'device' }], edges: [],
+  const graph = { op: 'Graph', root: 'd', nodes: [{ id: 'd', entity: 'network_device' }], edges: [],
     select: [{ node: 'd', dimension: 'device_name' }] };
   await withKnowledgeRunner(artifact, async (_, request) => {
     for (const limit of [1, 100, 101]) {

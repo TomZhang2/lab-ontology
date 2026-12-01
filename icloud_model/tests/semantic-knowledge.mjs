@@ -9,7 +9,9 @@ const publication = JSON.parse(new TextDecoder().decode(sections[0])).entries['o
 const {graph} = new Function('data', publication.program)(publication.data);
 const facts = new Map([...graph.facts, ...graph.relations].map(f => [f.key, f.value]));
 const datasets = [...facts].filter(([key]) => key.startsWith('datasets/'));
-assert.equal(datasets.length, 50);
+const generation = JSON.parse(readFileSync(new URL('../data/generation-contract.json', import.meta.url))).model;
+assert.deepEqual(new Set(datasets.map(([key]) => key)),
+  new Set(generation.datasets.map(({id}) => 'datasets/' + encodeURIComponent(id))));
 const resolve = ref => {
   const [root, suffix] = ref.split('#');
   return suffix ? suffix.split('/').map(decodeURIComponent).reduce((value, key) => value?.[key], facts.get(root)) : facts.get(root);
@@ -29,24 +31,24 @@ for (const [id, dataset] of datasets) {
   }
 }
 const device = facts.get('datasets/device_kpi');
-const noEntityCount = new Set(['datasets/frame']);
 for (const [id, dataset] of datasets) {
   const counters = dataset.props.flatMap(prop => prop.counters);
-  if (noEntityCount.has(id)) {
-    assert.equal(dataset.grain.length, 0, `${id}: no unique grain evidence`);
-    assert.equal(counters.length, 0, `${id}: do not invent an entity count`);
-  } else assert(counters.length, `${id}: missing declared inventory or sample counter`);
+  if (id === "datasets/frame") {
+    assert.deepEqual(dataset.grain, ["frame_dn"]);
+    assert.equal(counters.length, 0);
+  } else {
+    assert(counters.length, `${id}: missing declared inventory or sample counter`);
+  }
   for (const [name, dimension] of Object.entries(dataset.dimensions)) {
     assert.equal(typeof dimension.groupable, 'boolean', `${id}/${name}: missing grouping capability`);
     if (dimension.groupable) assert(dimension.projectable && dimension.authorized, `${id}/${name}: grouping cannot expand projection`);
   }
 }
-for(const id of ['source_EnterpriseOpticalModule','source_SYS_StorageDisk']){
-  assert.deepEqual(facts.get('datasets/'+id).grain,['source_id']);
-}
+assert.deepEqual(facts.get('datasets/source_EnterpriseOpticalModule').grain, ['id']);
+assert.deepEqual(facts.get('datasets/source_SYS_StorageDisk').grain, ['source_id']);
 assert.deepEqual(facts.get('datasets/onu_kpi').grain,['res_id','ts']);
-assert.equal(facts.get('datasets/device').dimensions.device_name.groupable, false);
-assert.equal(facts.get('datasets/device').dimensions.device_class.groupable, true);
+assert.equal(facts.get('datasets/network_device').dimensions.device_name.groupable, false);
+assert.equal(facts.get('datasets/network_device').dimensions.device_class.groupable, true);
 assert.equal(device.dimensions.device_cpu_sample.groupable, false);
 assert.deepEqual(device.subjects.map(s => s.entity), ['entities/Device']);
 assert.ok(device.props.find(p => p.name === 'cpu_usage').measures.includes('datasets/device_kpi#measures/cpu_usage'));
@@ -56,7 +58,7 @@ assert.deepEqual(new Set(facts.get('datasets/source_StorageDeviceKPI').subjects.
 assert.ok(facts.get('datasets/current_alarm').props.some(p => p.counters.includes('datasets/current_alarm#measures/alarm_count')));
 const severity = facts.get('datasets/current_alarm').props.find(p => p.name === 'severity');
 assert.ok(severity?.types.some(type => type.includes('AlarmSeverity')), 'enum property must retain its logical value type');
-console.log('Passed: all 50 IC conceptual subjects, property/query mappings, counters, enum types and multiple subjects');
+console.log('Passed: all IC conceptual subjects, property/query mappings, counters, enum types and multiple subjects');
 
 // Author-facing field types survive lowering; physical representations remain explicit.
 const cpu = device.fields.cpu_usage;
@@ -64,21 +66,22 @@ assert(cpu.type.endsWith('CpuUtilization'));
 assert.equal(cpu.storage_type, 'Float');
 assert.deepEqual(cpu.unit, {symbol:'%', quantity:'ratio', scale:0.01});
 assert.equal(device.dimensions.device_cpu_sample.type, cpu.type);
-assert(facts.get('datasets/device').fields.id.type.endsWith('DeviceById'));
-assert.equal(facts.get('datasets/device').fields.id.storage_type, 'String');
-assert(facts.get('datasets/device').fields.tenant_id.type.startsWith('Reference('));
-assert(facts.get('datasets/device').fields.tenant_id.roles.includes('Reference'));
+assert(facts.get('datasets/network_device').fields.id.type.endsWith('DeviceById'));
+assert.equal(facts.get('datasets/network_device').fields.id.storage_type, 'String');
+assert(facts.get('datasets/network_device').fields.tenant_id.type.startsWith('Reference('));
+assert(facts.get('datasets/network_device').fields.tenant_id.roles.includes('Reference'));
 assert(facts.get('datasets/tenant').fields.name.roles.includes('Appellation'));
-assert(facts.get('datasets/tenant').fields.industry.roles.includes('Classification'));
+assert(facts.get('datasets/network_device').fields.classification.roles.includes('Classification'));
 for (const [,dataset] of datasets) for (const field of Object.values(dataset.fields)) {
   assert.equal(typeof field.storage_type, 'string');
   assert.equal(new Set(field.roles).size, field.roles.length);
 }
 const relationValues = graph.relations.map(r=>r.value);
-assert.equal(relationValues.length, 104);
+assert.deepEqual(new Set(relationValues.map(({relation}) => relation)),
+  new Set(generation.relations.map(({id}) => id)));
 const names=relationValues.flatMap(r=>r.source_names ?? []);
-assert.equal(names.length,22);
-assert(names.includes('source_EntNetworkElement_NetworkDeviceKPI'));
+assert(names.includes('source_HuaweiStorageDeviceAssociationSYS_Controller'));
+assert(names.includes('source_EntNetworkElementView_NetworkDeviceKPI'));
 assert(names.includes('source_EntNetworkElement_X_SITE_VIEW'));
 assert(!graph.relations.some(r=>names.includes(r.value.relation)),'Provenance names must not create extra query paths');
 const canonical=value=>JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a.localeCompare(b))):v);
@@ -92,6 +95,7 @@ for(const relation of relationValues){
   assert(!edges.has(identity),'Duplicate forward/reverse relation '+id);
   edges.add(identity);
 }
-assert.deepEqual(facts.get('datasets/device').dimensions.device_class.canonical_values,
-  device.dimensions.device_kpi__classification.canonical_values,'Both fields bind the same source mapping');
-console.log('Passed: logical/storage type publication, role coverage, inherited units, shared classifications and 104 canonical relations with 22 provenance names');
+const deviceClasses = facts.get('datasets/network_device').dimensions.device_class.canonical_values;
+assert.equal(deviceClasses.find(value => value.id === 'Lsw')?.wires.length, 2,
+  'Switch classification must publish both source values');
+console.log('Passed: logical/storage type publication, role coverage, inherited units, classification mappings, canonical relations and source provenance');

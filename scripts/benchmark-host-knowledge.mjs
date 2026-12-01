@@ -18,7 +18,7 @@ const baseline = values.baseline ? JSON.parse(readFileSync(values.baseline, 'utf
 const started = performance.now();
 const report = await withKnowledgeRunner(values.artifact, async (_info, request) => {
   const query = { intents: [{ op: 'Graph', root: 'x',
-    nodes: [{ id: 'x', entity: 'device' }], edges: [], select: [{ node: 'x', dimension: 'device_name' }],
+    nodes: [{ id: 'x', entity: 'network_device' }], edges: [], select: [{ node: 'x', dimension: 'device_name' }],
     filters: [{ node: 'x', dimension: 'device_name', op: 'Contains', value: 'test' }] }] };
   const firstTransform = await request(`${values.domain}/transform`, query);
   assert.equal(firstTransform.accepted, true);

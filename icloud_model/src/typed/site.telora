@@ -24,7 +24,7 @@ type SiteType = enum {
 @g::groupable(["site_type"])
 @domain::record_counts(["site_count"])
 @r::sources("site_belongs_to_tenant", ["source_X_TENANT_VIEW_X_SITE_VIEW"])
-@r::sources("device_located_at_site", ["source_EntNetworkElement_X_SITE_VIEW"])
+@r::sources("network_device_located_at_site", ["source_EntNetworkElement_X_SITE_VIEW"])
 @domain::dataset("site", "V_SITE", ["site_id"])
 @domain::relations(relations)
 @domain::alternatives(alternatives)
@@ -73,7 +73,7 @@ def relations: Array(r::Relation) = [
 ];
 def alternatives: Array(domain::Alternative) = [
     {
-        id: "device_located_at_site",
+        id: "network_device_located_at_site",
         cardinality,
         choices: [
             r::relation("device_project_site", project, subject, cardinality),

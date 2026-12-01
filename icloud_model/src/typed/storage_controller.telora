@@ -26,6 +26,7 @@ type CpuCount = struct(count_quantity::Count);
     ]
 )
 @domain::record_counts(["storage_controller_count"])
+@r::sources("controller_belongs_to_storage", ["source_HuaweiStorageDeviceAssociationSYS_Controller"])
 @domain::dataset("source_SYS_Controller", "SYS_Controller", ["source_id"])
 @domain::relations(relations)
 type SysController = struct {
@@ -146,14 +147,14 @@ type SourceSYSControllerRole = enum {
 };
 
 def cardinality: edsl::RelationCardinality = {
-    from: edsl::Cardinality::Optional,
-    to: edsl::Cardinality::Many0
+    from: edsl::Cardinality::Many0,
+    to: edsl::Cardinality::Optional
 };
 def relations: Array(r::Relation) = [
     r::relation(
-        "source_HuaweiStorageDeviceAssociationSYS_Controller",
-        storage::subject,
+        "controller_belongs_to_storage",
         parent,
+        storage::subject,
         cardinality
     ),
     r::relation(

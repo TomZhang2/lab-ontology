@@ -39,8 +39,8 @@ type DeviceStatus = enum {
 @edsl::reference("id", ["id"])
 @domain::subject("Device", "id")
 @g::groupable(["EntNetworkElementView_unifiedStatus", "device_class", "device_manufacturer"])
-@r::sources("device_belongs_to_tenant", ["source_EntNetworkElement_X_TENANT_VIEW"])
-@domain::dataset("device", "EntNetworkElementView", ["id"])
+@r::sources("network_device_belongs_to_tenant", ["source_EntNetworkElement_X_TENANT_VIEW"])
+@domain::dataset("network_device", "EntNetworkElementView", ["id"])
 @domain::record_counts(["device_count"])
 @v::computed_domain(device_class_domain, "device_class", "classification", DeviceClass::Unknown)
 type IEntNetworkElement = struct {
@@ -137,7 +137,7 @@ def device_tenant: r::Endpoint = domain::endpoint(IEntNetworkElement.type, "tena
 
 def relations: Array(r::Relation) = [
     r::relation(
-        "device_belongs_to_tenant",
+        "network_device_belongs_to_tenant",
         device_tenant,
         tenant_subject,
         {from: edsl::Cardinality::Many0, to: edsl::Cardinality::Optional}

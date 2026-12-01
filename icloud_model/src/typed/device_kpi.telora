@@ -30,7 +30,7 @@ def ping_statistics: samples::Group(PingResponseTime) = samples::group(
     [samples::Statistic::Min, samples::Statistic::Max], None
 );
 @domain::bind(i::DeviceById.type, "res_id")
-@r::sources("device_kpi_of_device", ["source_EntNetworkElementView_NetworkDeviceKPI"])
+@r::sources("network_device_kpi_belongs_to_network_device", ["source_EntNetworkElementView_NetworkDeviceKPI"])
 @domain::dataset("device_kpi", "NetworkDeviceKPI", ["res_id", "tenant_id", "ts"])
 @domain::record_counts(["device_kpi_sample_count"])
 @domain::metric("ts")
@@ -108,7 +108,7 @@ def oper_status_count_statistics: samples::Group(q::Count) = samples::group(
 );
 def relations: Array(r::Relation) = [
     r::relation(
-        "device_kpi_of_device",
+        "network_device_kpi_belongs_to_network_device",
         device,
         i::device_subject,
         {from: edsl::Cardinality::Many0, to: edsl::Cardinality::Optional}

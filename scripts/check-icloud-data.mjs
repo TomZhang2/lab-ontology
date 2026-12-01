@@ -44,7 +44,7 @@ try {
   const start = manifest.window.start;
   const end = manifest.window.endExclusive;
   const cpuCases = [
-    ['device', 'device_kpi', 'device_kpi_of_device', true, 'cpu_usage', 'cpuUsage', 'device_kpi_ts_raw'],
+    ['network_device', 'device_kpi', 'network_device_kpi_belongs_to_network_device', true, 'cpu_usage', 'cpuUsage', 'device_kpi_ts_raw'],
     ['server_device', 'server_kpi', 'server_kpi_of_server', true, 'server_cpu_usage', 'cpuUsage', 'server_kpi_ts_raw'],
     ['storage_device', 'source_StorageDeviceKPI', 'source_HuaweiStorageDeviceAssociationStorageDeviceKPI', false, 'storage_cpu_usage', 'cpuusage', 'source_StorageDeviceKPI__ts'],
     ['source_FCSwitchDevice', 'source_StorageDeviceKPI', 'source_FCSwitchDevice_StorageDeviceKPI', false, 'storage_cpu_usage', 'cpuusage', 'source_StorageDeviceKPI__ts'],
@@ -62,8 +62,8 @@ try {
   }
   const middle = new Date(Date.parse(start) + Math.floor((Date.parse(end) - Date.parse(start)) / 2000) * 1000).toISOString().replace('.000Z', 'Z');
   const graph = (node, start, end) => ({ op: 'Graph', root: 'd',
-    nodes: [{ id: 'd', entity: 'device' }, { id: node, entity: 'device_kpi' }],
-    edges: [{ relation: 'device_kpi_of_device', from: node, to: 'd' }],
+    nodes: [{ id: 'd', entity: 'network_device' }, { id: node, entity: 'device_kpi' }],
+    edges: [{ relation: 'network_device_kpi_belongs_to_network_device', from: node, to: 'd' }],
     select: [], group_by_identity: ['d'], measures: [{ node, measure: 'cpu_usage' }],
     time_windows: [{ node, dimension: 'device_kpi_ts_raw', start, end }] });
   const rows = await query({ op: 'GraphPair', left: graph('prev', start, middle), right: graph('curr', middle, end),

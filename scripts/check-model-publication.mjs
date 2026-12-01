@@ -32,8 +32,8 @@ try {
   const alarm=host.model.datasets['ic::current_alarm'];
   assert(alarm.members.alarm_severity);
   assert(!alarm.members.alarm_severity_raw, 'Closed enums expose the typed field directly');
-  assert(host.model.datasets['ic::device'].members.device_class_raw);
-  assert(host.model.datasets['ic::device'].members.device_class, 'Open source keeps parallel raw and classification members');
+  assert(host.model.datasets['ic::network_device'].members.device_class_raw);
+  assert(host.model.datasets['ic::network_device'].members.device_class, 'Open source keeps parallel raw and classification members');
   let plans = 0;
   function transform(dataset, member, predicate, orderMember) {
     const reference = { kind: 'member', node: 0, member };
@@ -79,7 +79,7 @@ try {
     assert.equal(result.element.fields.n.name, 'Int');
     plans++;
   }
-  const device = host.model.datasets['ic::device'];
+  const device = host.model.datasets['ic::network_device'];
   const id = device.members.device_id;
   assert.ok(id);
   const type = id.type.kind === 'option' ? id.type.inner : id.type;

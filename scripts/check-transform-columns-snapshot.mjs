@@ -10,11 +10,11 @@ const graph = (entity, dimensions, measures = []) => ({
 });
 await withKnowledgeRunner(artifact, async (_, request) => {
   const inputs = [
-    graph('device', ['device_name']),
+    graph('network_device', ['device_name']),
     graph('current_alarm', ['alarm_severity', 'current_alarm__CLEARUTC']),
     graph('device_kpi', ['device_kpi_ts_raw']),
     graph('device_kpi', [], ['cpu_usage']),
-    graph('device', ['device_create_ms']),
+    graph('network_device', ['device_create_ms']),
   ];
   const response = await request('ic/transform', { intents: inputs });
   assert.equal(response.accepted, true, JSON.stringify(response.diagnostics));
@@ -34,7 +34,7 @@ await withKnowledgeRunner(artifact, async (_, request) => {
   assert.equal(invalid.accepted, false);
   assert.equal(invalid.queries, null);
   assert.ok(invalid.diagnostics.every(item => item.index === 1));
-  const windowQuery = graph('device', ['device_create_ms']);
+  const windowQuery = graph('network_device', ['device_create_ms']);
   const endOnly = { ...windowQuery, time_windows: [{ node: 'x', dimension: 'device_create_ms', end: 1792540800000 }] };
   const fixed = await request('ic/transform', { intents: [endOnly] });
   assert.equal(fixed.accepted, true, JSON.stringify(fixed.diagnostics));

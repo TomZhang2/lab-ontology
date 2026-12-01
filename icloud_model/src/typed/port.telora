@@ -24,7 +24,7 @@ type PortByDeviceAndName = struct {
 @domain::role("device_and_name", PortByDeviceAndName.type, {device: "ref_parent_ne", name: "name"})
 @domain::subject("Port", "id")
 @g::groupable(["port__adminState", "port__ifType", "port_oper_status", "port__duplexMode"])
-@r::sources("port_belongs_to_device", ["source_EntNetworkElementView_EnterpriseNetworkLTP"])
+@r::sources("port_belongs_to_network_device", ["source_EntNetworkElementView_EnterpriseNetworkLTP"])
 @domain::dataset("port", "EnterpriseNetworkLTP", ["id"])
 @domain::record_counts(["interface_count"])
 @domain::relations(relations)
@@ -196,7 +196,7 @@ def cardinality: edsl::RelationCardinality = {
     to: edsl::Cardinality::Optional
 };
 def relations: Array(r::Relation) = [
-    r::relation("port_belongs_to_device", device, i::device_subject, cardinality),
+    r::relation("port_belongs_to_network_device", device, i::device_subject, cardinality),
     r::relation("source_EnterpriseNetworkLTP_X_TENANT_VIEW", tenant, i::tenant_subject, cardinality),
 ];
 pub use self::{relations, PortId, PortById, subject};

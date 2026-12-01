@@ -13,7 +13,7 @@ type FrameByDn = struct(FrameDn);
 
 @domain::subject("Frame", "frame_dn")
 @g::groupable(["EnterpriseFrame_unifiedRunningStatus", "frame__adminState"])
-@r::sources("frame_belongs_to_device", ["source_EntNetworkElementView_EnterpriseFrame"])
+@r::sources("frame_belongs_to_network_device", ["source_EntNetworkElementView_EnterpriseFrame"])
 @domain::dataset("frame", "EnterpriseFrame", ["frame_dn"])
 @domain::relations(relations)
 type IEnterpriseFrame = struct {
@@ -94,7 +94,7 @@ type FrameAdminState = enum {
 
 def relations: Array(r::Relation) = [
     r::relation(
-        "frame_belongs_to_device",
+        "frame_belongs_to_network_device",
         device,
         i::device_subject,
         {from: edsl::Cardinality::Many0, to: edsl::Cardinality::Optional}

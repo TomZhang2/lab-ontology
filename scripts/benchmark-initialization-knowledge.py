@@ -8,7 +8,7 @@ for name in ['runner', 'baseline', 'full', 'runtime', 'output']:
 args = parser.parse_args()
 runner = str(args.runner.resolve())
 artifacts = {'withoutKnowledge': args.baseline, 'full': args.full, 'runtime': args.runtime}
-query={'method':'ic/transform','input':{'intents':[{'op':'Graph','root':'r','nodes':[{'id':'r','entity':'device'}],'edges':[],'select':[{'node':'r','dimension':'device_id'}]}]}}
+query={'method':'ic/transform','input':{'intents':[{'op':'Graph','root':'r','nodes':[{'id':'r','entity':'network_device'}],'edges':[],'select':[{'node':'r','dimension':'device_id'}]}]}}
 expected=None; observations={name:[] for name in artifacts}
 for iteration in range(3):
     order=list(artifacts) if iteration%2==0 else list(reversed(artifacts))

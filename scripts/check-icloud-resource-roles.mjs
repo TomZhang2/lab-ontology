@@ -68,7 +68,7 @@ try {
     rows |> order_by(desc(rows.terminals)) |> take(20)`);
   assert(!ssids.some(row => row.device === 'Switch'), 'SSID relation must not identify a switch as its AP');
   assert.deepEqual(ssids.filter(row => row.device).map(row => row.device).sort(), ['AP 1', 'AP 2']);
-  const reverseSsids = query(`let joined = from(ic::device).as!(d)
+  const reverseSsids = query(`let joined = from(ic::network_device).as!(d)
     |> connect(ic::relations::source_EntNetworkElement_NetworkApRadioSsidKPI).as!(a);
     let grouped = joined |> group_by_identity(d);
     let rows = grouped |> project({device:d.device_name,terminals:a.ap_ssid_connected_terminals_sample_avg});

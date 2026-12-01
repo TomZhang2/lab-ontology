@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {withKnowledgeRunner as withRunner} from '../ontology/tools/knowledge-runner.mjs';
 import {isResultColumn} from '../../dsh-oks/packages/dsh-oks/src/results.ts';
-const cases=[['device','device_create_ms','EpochMillis'],['device_kpi','device_kpi_ts_raw','DateTimeUtc'],['source_SYS_BackupPower','source_SYS_BackupPower__manufacturedDate','String']];
+const cases=[['network_device','device_create_ms','EpochMillis'],['device_kpi','device_kpi_ts_raw','DateTimeUtc'],['source_SYS_BackupPower','source_SYS_BackupPower__manufacturedDate','String']];
 await withRunner(process.argv[2],async(_,request)=>{
  const intents=cases.map(([entity,dimension])=>({op:'Graph',root:'r',nodes:[{id:'r',entity}],edges:[],select:[{node:'r',dimension}]}));
  const result=await request('ic/transform',{intents});

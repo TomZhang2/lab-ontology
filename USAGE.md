@@ -265,3 +265,20 @@ IC 夹具不是完整生产领域模型，不得猜测补全缺失知识点或�
 ## 测评与配套数据
 
 考题、考官方法、数据生成与场景覆盖检查由 [dataseer-ic-exam](https://github.com/hh9527/dataseer-ic-exam) 维护，集成项目固定其 submodule 提交。本仓发布 `icloud_model/data/generation-contract.json` 与 `source_catalog.json` 作为显式输入；模型源码和建模契约验收仍在本仓。使用方式见 [测评数据契约](icloud_model/docs/SYNTHETIC_DATA.md)。
+
+### IC 网络设备查询迁移
+
+网络设备台账发布为 `ic::network_device`。已有查询将 `from(ic::device)` 改为
+`from(ic::network_device)`，投影继续使用 `device_id` 等成员。
+
+| 原关系 | 新关系 | 声明方向 |
+| --- | --- | --- |
+| `port_belongs_to_device` | `port_belongs_to_network_device` | 端口 → 网络设备 |
+| `frame_belongs_to_device` | `frame_belongs_to_network_device` | 机框 → 网络设备 |
+| `device_belongs_to_tenant` | `network_device_belongs_to_tenant` | 网络设备 → 租户 |
+| `device_located_at_site` | `network_device_located_at_site` | 网络设备 → 站点 |
+| `device_kpi_of_device` | `network_device_kpi_belongs_to_network_device` | KPI → 网络设备 |
+| `device_current_alarm` | `alarm_on_network_device` | 当前告警 → 网络设备 |
+| `source_HuaweiStorageDeviceAssociationSYS_Controller` | `controller_belongs_to_storage` | 控制器 → 存储设备 |
+
+从存储设备出发的控制器查询沿 `controller_belongs_to_storage` 反向导航。

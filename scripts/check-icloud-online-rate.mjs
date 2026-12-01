@@ -5,8 +5,8 @@ import { DatabaseSync } from 'node:sqlite';
 
 const artifact = process.argv[2] ?? 'bin/icloud_model.snapshot.wasm';
 const cases = [
-  ['device_kpi', 'device', 'device_kpi_of_device', true, 'device_name', 'device_kpi_ts_raw', 'device_online_rate_avg', 'NetworkDeviceKPI'],
-  ['source_NetworkDeviceOnlineKPI', 'device', 'source_EntNetworkElement_NetworkDeviceOnlineKPI', false, 'device_name', 'source_NetworkDeviceOnlineKPI__ts', 'network_online_rate_avg', 'NetworkDeviceOnlineKPI'],
+  ['device_kpi', 'network_device', 'network_device_kpi_belongs_to_network_device', true, 'device_name', 'device_kpi_ts_raw', 'device_online_rate_avg', 'NetworkDeviceKPI'],
+  ['source_NetworkDeviceOnlineKPI', 'network_device', 'source_EntNetworkElement_NetworkDeviceOnlineKPI', false, 'device_name', 'source_NetworkDeviceOnlineKPI__ts', 'network_online_rate_avg', 'NetworkDeviceOnlineKPI'],
   ['source_PonDeviceKPI', 'pon_device', 'source_EntPonElementAssociationPonDeviceKPI', false, 'pon_name', 'source_PonDeviceKPI__ts', 'pon_online_rate_avg', 'PonDeviceKPI'],
   ['source_PonDeviceOnlineKPI', 'pon_device', 'source_EntPonElement_PonDeviceOnlineKPI', false, 'pon_name', 'source_PonDeviceOnlineKPI__ts', 'pon_online_table_rate_avg', 'PonDeviceOnlineKPI'],
 ];

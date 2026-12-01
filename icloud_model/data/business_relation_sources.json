@@ -1,9 +1,9 @@
 {
-  "device_belongs_to_tenant": [
+  "network_device_belongs_to_tenant": [
     "EntNetworkElement_X_TENANT_VIEW",
     false
   ],
-  "device_located_at_site": [
+  "network_device_located_at_site": [
     "EntNetworkElement_X_SITE_VIEW",
     false
   ],
@@ -11,7 +11,7 @@
     "X_TENANT_VIEW_X_SITE_VIEW",
     true
   ],
-  "port_belongs_to_device": [
+  "port_belongs_to_network_device": [
     "EntNetworkElementView_EnterpriseNetworkLTP",
     true
   ],
@@ -55,7 +55,7 @@
     "HuaweiStorageDeviceAssociationX_SITE_VIEW",
     false
   ],
-  "frame_belongs_to_device": [
+  "frame_belongs_to_network_device": [
     "EntNetworkElementView_EnterpriseFrame",
     true
   ],
@@ -79,7 +79,7 @@
     "EntNetworkElementView_NetworkApRadioSsidKPI",
     true
   ],
-  "device_kpi_of_device": [
+  "network_device_kpi_belongs_to_network_device": [
     "EntNetworkElementView_NetworkDeviceKPI",
     true
   ],
@@ -95,7 +95,7 @@
     "PhysicalServer_T_CURRENT_ALARM",
     true
   ],
-  "device_current_alarm": [
+  "alarm_on_network_device": [
     "EntNetworkElementView_T_CURRENT_ALARM",
     true
   ],
@@ -109,6 +109,10 @@
   ],
   "physical_link_z_device": [
     "EntNetworkElementView_EnterprisePhysicalLink_z",
+    true
+  ],
+  "controller_belongs_to_storage": [
+    "HuaweiStorageDeviceAssociationSYS_Controller",
     true
   ]
 }

@@ -69,13 +69,13 @@ try {
     for (const [CSN, SEVERITY, CLEARED] of [[1, 1, 0], [2, 2, 0], [3, 3, 1], [4, 99, 0], [null, 1, 0]]) {
       insert('T_CURRENT_ALARM', { CSN, SEVERITY, CLEARED });
     }
-    const projection = { ...graph('device', ['device_id', 'device_name']), take: 2 };
-    const offline = { ...graph('device', ['device_id']), filters: [{ node: 'r', dimension: 'device_commu_state', op: 'Eq', value: 'Offline' }] };
-    const subnet = { ...graph('device', ['device_id']), filters: [{ node: 'r', dimension: 'device_ip_address_ipv4', op: 'InSubnet', value: '10.0.0.0/24' }] };
+    const projection = { ...graph('network_device', ['device_id', 'device_name']), take: 2 };
+    const offline = { ...graph('network_device', ['device_id']), filters: [{ node: 'r', dimension: 'device_commu_state', op: 'Eq', value: 'Offline' }] };
+    const subnet = { ...graph('network_device', ['device_id']), filters: [{ node: 'r', dimension: 'device_ip_address_ipv4', op: 'InSubnet', value: '10.0.0.0/24' }] };
     const alarm = graph('current_alarm', [], ['alarm_open_count', 'critical_alarm_count', 'major_alarm_count', 'critical_or_major_alarm_count', 'weighted_severe_alarm_score']);
     const sampleGraph = (start, end, latest = false) => ({ op: 'Graph', root: 'd',
-      nodes: [{ id: 'd', entity: 'device' }, { id: 'k', entity: 'device_kpi' }],
-      edges: [{ relation: 'device_kpi_of_device', from: 'k', to: 'd' }],
+      nodes: [{ id: 'd', entity: 'network_device' }, { id: 'k', entity: 'device_kpi' }],
+      edges: [{ relation: 'network_device_kpi_belongs_to_network_device', from: 'k', to: 'd' }],
       select: latest ? [{ node: 'd', dimension: 'device_id' }] : [], group_by_identity: ['d'],
       measures: (latest ? ['device_cpu_latest', 'device_memory_latest', 'cpu_usage'] : ['cpu_usage']).map(measure => ({ node: 'k', measure })),
       time_windows: [{ node: 'k', dimension: 'device_kpi_ts_raw', start, end }] });
@@ -84,7 +84,7 @@ try {
       right: sampleGraph('2026-10-02T00:00:00Z', '2026-10-03T00:00:00Z'),
       align_by: [{ left: { node: 'd' }, right: { node: 'd' } }], select: [{ side: 'Left', node: 'd', dimension: 'device_id' }],
       rank_by: { op: 'Subtract', minuend: 'Right', subtrahend: 'Left', direction: 'Desc', take: 10 } };
-    const union = { op: 'GraphUnion', order_by:[{column:'r_device_id',direction:'Asc'}],take:500, branches: [graph('device', ['device_id']), offline].map(({order_by,take,...graph}) => ({ result_node: 'r', graph })) };
+    const union = { op: 'GraphUnion', order_by:[{column:'r_device_id',direction:'Asc'}],take:500, branches: [graph('network_device', ['device_id']), offline].map(({order_by,take,...graph}) => ({ result_node: 'r', graph })) };
     const queries = await batch([projection, offline, subnet, alarm, latest, pair, union]);
     assert.equal(execute(queries[0]).length, 2);
     assert.equal(queries[0].max_rows, 2);

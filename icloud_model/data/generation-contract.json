@@ -210,7 +210,7 @@
         "grain": [
           "id"
         ],
-        "id": "device",
+        "id": "network_device",
         "identity": null,
         "identity_attributes": [],
         "sample_measures": [],
@@ -9739,7 +9739,7 @@
         "authorized": true,
         "column": "alias",
         "computed": false,
-        "dataset": "device",
+        "dataset": "network_device",
         "filterable": true,
         "groupable": false,
         "half_open": false,
@@ -9762,7 +9762,7 @@
         "authorized": true,
         "column": "classification",
         "computed": false,
-        "dataset": "device",
+        "dataset": "network_device",
         "filterable": true,
         "groupable": false,
         "half_open": false,
@@ -9780,7 +9780,7 @@
         "authorized": true,
         "column": "createTime",
         "computed": false,
-        "dataset": "device",
+        "dataset": "network_device",
         "filterable": true,
         "groupable": false,
         "half_open": false,
@@ -9803,7 +9803,7 @@
         "authorized": true,
         "column": "id",
         "computed": false,
-        "dataset": "device",
+        "dataset": "network_device",
         "filterable": true,
         "groupable": false,
         "half_open": false,
@@ -9821,7 +9821,7 @@
         "authorized": true,
         "column": "ipAddress",
         "computed": false,
-        "dataset": "device",
+        "dataset": "network_device",
         "filterable": true,
         "groupable": false,
         "half_open": false,
@@ -9844,7 +9844,7 @@
         "authorized": true,
         "column": "mac",
         "computed": false,
-        "dataset": "device",
+        "dataset": "network_device",
         "filterable": true,
         "groupable": false,
         "half_open": false,
@@ -9867,7 +9867,7 @@
         "authorized": true,
         "column": "manufacturer",
         "computed": false,
-        "dataset": "device",
+        "dataset": "network_device",
         "filterable": true,
         "groupable": true,
         "half_open": false,
@@ -9890,7 +9890,7 @@
         "authorized": true,
         "column": "name",
         "computed": false,
-        "dataset": "device",
+        "dataset": "network_device",
         "filterable": true,
         "groupable": false,
         "half_open": false,
@@ -9913,7 +9913,7 @@
         "authorized": true,
         "column": "projectId",
         "computed": false,
-        "dataset": "device",
+        "dataset": "network_device",
         "filterable": false,
         "groupable": false,
         "half_open": false,
@@ -9929,7 +9929,7 @@
         "authorized": true,
         "column": "refParentSubnet",
         "computed": false,
-        "dataset": "device",
+        "dataset": "network_device",
         "filterable": false,
         "groupable": false,
         "half_open": false,
@@ -9945,7 +9945,7 @@
         "authorized": true,
         "column": "sn",
         "computed": false,
-        "dataset": "device",
+        "dataset": "network_device",
         "filterable": false,
         "groupable": false,
         "half_open": false,
@@ -9961,7 +9961,7 @@
         "authorized": true,
         "column": "language",
         "computed": false,
-        "dataset": "device",
+        "dataset": "network_device",
         "filterable": true,
         "groupable": false,
         "half_open": false,
@@ -9979,7 +9979,7 @@
         "authorized": true,
         "column": "location",
         "computed": false,
-        "dataset": "device",
+        "dataset": "network_device",
         "filterable": true,
         "groupable": false,
         "half_open": false,
@@ -10002,7 +10002,7 @@
         "authorized": true,
         "column": "neOsVersion",
         "computed": false,
-        "dataset": "device",
+        "dataset": "network_device",
         "filterable": true,
         "groupable": false,
         "half_open": false,
@@ -10025,7 +10025,7 @@
         "authorized": true,
         "column": "nePatchVersion",
         "computed": false,
-        "dataset": "device",
+        "dataset": "network_device",
         "filterable": true,
         "groupable": false,
         "half_open": false,
@@ -10048,7 +10048,7 @@
         "authorized": true,
         "column": "productName",
         "computed": false,
-        "dataset": "device",
+        "dataset": "network_device",
         "filterable": true,
         "groupable": false,
         "half_open": false,
@@ -10071,7 +10071,7 @@
         "authorized": true,
         "column": "remark",
         "computed": false,
-        "dataset": "device",
+        "dataset": "network_device",
         "filterable": true,
         "groupable": false,
         "half_open": false,
@@ -10094,7 +10094,7 @@
         "authorized": true,
         "column": "sn",
         "computed": false,
-        "dataset": "device",
+        "dataset": "network_device",
         "filterable": true,
         "groupable": false,
         "half_open": false,
@@ -10117,7 +10117,7 @@
         "authorized": true,
         "column": "timeZone",
         "computed": false,
-        "dataset": "device",
+        "dataset": "network_device",
         "filterable": true,
         "groupable": false,
         "half_open": false,
@@ -10135,7 +10135,7 @@
         "authorized": true,
         "column": "typeId",
         "computed": false,
-        "dataset": "device",
+        "dataset": "network_device",
         "filterable": true,
         "groupable": false,
         "half_open": false,
@@ -10153,7 +10153,7 @@
         "authorized": true,
         "column": "version",
         "computed": false,
-        "dataset": "device",
+        "dataset": "network_device",
         "filterable": true,
         "groupable": false,
         "half_open": false,
@@ -10176,7 +10176,7 @@
         "authorized": true,
         "column": "tenantId",
         "computed": false,
-        "dataset": "device",
+        "dataset": "network_device",
         "filterable": true,
         "groupable": false,
         "half_open": false,
@@ -10194,7 +10194,7 @@
         "authorized": true,
         "column": "ipAddress",
         "computed": true,
-        "dataset": "device",
+        "dataset": "network_device",
         "filterable": true,
         "groupable": false,
         "half_open": false,
@@ -10215,7 +10215,7 @@
         "authorized": true,
         "column": "unifiedStatus",
         "computed": false,
-        "dataset": "device",
+        "dataset": "network_device",
         "filterable": true,
         "groupable": true,
         "half_open": false,
@@ -10273,7 +10273,7 @@
         "authorized": true,
         "column": "classification",
         "computed": true,
-        "dataset": "device",
+        "dataset": "network_device",
         "filterable": true,
         "groupable": true,
         "half_open": false,
@@ -31765,9 +31765,9 @@
           "from": "Many0",
           "to": "Optional"
         },
-        "from_dataset": "device",
+        "from_dataset": "network_device",
         "from_table": "EntNetworkElementView",
-        "id": "device_belongs_to_tenant",
+        "id": "network_device_belongs_to_tenant",
         "key": {
           "Eq": {
             "from_column": "tenantId",
@@ -31807,7 +31807,7 @@
         },
         "from_dataset": "port",
         "from_table": "EnterpriseNetworkLTP",
-        "id": "port_belongs_to_device",
+        "id": "port_belongs_to_network_device",
         "key": {
           "Eq": {
             "from_column": "refParentNE",
@@ -31817,7 +31817,7 @@
         "source_names": [
           "source_EntNetworkElementView_EnterpriseNetworkLTP"
         ],
-        "to_dataset": "device",
+        "to_dataset": "network_device",
         "to_table": "EntNetworkElementView"
       },
       {
@@ -32043,7 +32043,7 @@
         },
         "from_dataset": "frame",
         "from_table": "EnterpriseFrame",
-        "id": "frame_belongs_to_device",
+        "id": "frame_belongs_to_network_device",
         "key": {
           "Eq": {
             "from_column": "refParentNE",
@@ -32053,7 +32053,7 @@
         "source_names": [
           "source_EntNetworkElementView_EnterpriseFrame"
         ],
-        "to_dataset": "device",
+        "to_dataset": "network_device",
         "to_table": "EntNetworkElementView"
       },
       {
@@ -32079,7 +32079,7 @@
           "from": "Optional",
           "to": "Many0"
         },
-        "from_dataset": "device",
+        "from_dataset": "network_device",
         "from_table": "EntNetworkElementView",
         "id": "source_EntNetworkElementView_EnterpriseSlot",
         "key": {
@@ -32273,7 +32273,7 @@
           }
         },
         "source_names": [],
-        "to_dataset": "device",
+        "to_dataset": "network_device",
         "to_table": "EntNetworkElementView"
       },
       {
@@ -32281,7 +32281,7 @@
           "from": "Optional",
           "to": "Many0"
         },
-        "from_dataset": "device",
+        "from_dataset": "network_device",
         "from_table": "EntNetworkElementView",
         "id": "source_EntNetworkElementView_NetworkApRadioSsidKPI",
         "key": {
@@ -32301,7 +32301,7 @@
         },
         "from_dataset": "device_kpi",
         "from_table": "NetworkDeviceKPI",
-        "id": "device_kpi_of_device",
+        "id": "network_device_kpi_belongs_to_network_device",
         "key": {
           "Eq": {
             "from_column": "resId",
@@ -32311,7 +32311,7 @@
         "source_names": [
           "source_EntNetworkElementView_NetworkDeviceKPI"
         ],
-        "to_dataset": "device",
+        "to_dataset": "network_device",
         "to_table": "EntNetworkElementView"
       },
       {
@@ -32547,7 +32547,7 @@
           }
         },
         "source_names": [],
-        "to_dataset": "device",
+        "to_dataset": "network_device",
         "to_table": "EntNetworkElementView"
       },
       {
@@ -32565,7 +32565,7 @@
           }
         },
         "source_names": [],
-        "to_dataset": "device",
+        "to_dataset": "network_device",
         "to_table": "EntNetworkElementView"
       },
       {
@@ -32637,7 +32637,7 @@
           }
         },
         "source_names": [],
-        "to_dataset": "device",
+        "to_dataset": "network_device",
         "to_table": "EntNetworkElementView"
       },
       {
@@ -32699,7 +32699,7 @@
           "from": "Optional",
           "to": "Many0"
         },
-        "from_dataset": "device",
+        "from_dataset": "network_device",
         "from_table": "EntNetworkElementView",
         "id": "source_EntNetworkElementView_EnterpriseOpticalModule",
         "key": {
@@ -32817,7 +32817,7 @@
           "from": "Optional",
           "to": "Many0"
         },
-        "from_dataset": "device",
+        "from_dataset": "network_device",
         "from_table": "EntNetworkElementView",
         "id": "source_EntNetworkElementView_NetworkAPKPI",
         "key": {
@@ -32835,7 +32835,7 @@
           "from": "Optional",
           "to": "Many0"
         },
-        "from_dataset": "device",
+        "from_dataset": "network_device",
         "from_table": "EntNetworkElementView",
         "id": "source_EntNetworkElementView_NetworkApRadioKPI",
         "key": {
@@ -32871,7 +32871,7 @@
           "from": "Optional",
           "to": "Many0"
         },
-        "from_dataset": "device",
+        "from_dataset": "network_device",
         "from_table": "EntNetworkElementView",
         "id": "source_EntNetworkElementView_DeviceOnlineKPI",
         "key": {
@@ -33192,21 +33192,23 @@
       },
       {
         "cardinality": {
-          "from": "Optional",
-          "to": "Many0"
+          "from": "Many0",
+          "to": "Optional"
         },
-        "from_dataset": "storage_device",
-        "from_table": "HuaweiStorageDevice",
-        "id": "source_HuaweiStorageDeviceAssociationSYS_Controller",
+        "from_dataset": "source_SYS_Controller",
+        "from_table": "SYS_Controller",
+        "id": "controller_belongs_to_storage",
         "key": {
           "Eq": {
-            "from_column": "id",
-            "to_column": "parentResId"
+            "from_column": "parentResId",
+            "to_column": "id"
           }
         },
-        "source_names": [],
-        "to_dataset": "source_SYS_Controller",
-        "to_table": "SYS_Controller"
+        "source_names": [
+          "source_HuaweiStorageDeviceAssociationSYS_Controller"
+        ],
+        "to_dataset": "storage_device",
+        "to_table": "HuaweiStorageDevice"
       },
       {
         "cardinality": {
@@ -33447,9 +33449,9 @@
           "from": "Many0",
           "to": "Optional"
         },
-        "from_dataset": "device",
+        "from_dataset": "network_device",
         "from_table": "EntNetworkElementView",
-        "id": "device_located_at_site",
+        "id": "network_device_located_at_site",
         "key": {
           "Or": [
             {
@@ -33625,7 +33627,7 @@
         },
         "from_dataset": "current_alarm",
         "from_table": "T_CURRENT_ALARM",
-        "id": "device_current_alarm",
+        "id": "alarm_on_network_device",
         "key": {
           "Or": [
             {
@@ -33645,7 +33647,7 @@
         "source_names": [
           "source_EntNetworkElementView_T_CURRENT_ALARM"
         ],
-        "to_dataset": "device",
+        "to_dataset": "network_device",
         "to_table": "EntNetworkElementView"
       },
       {
@@ -33673,7 +33675,7 @@
           ]
         },
         "source_names": [],
-        "to_dataset": "device",
+        "to_dataset": "network_device",
         "to_table": "EntNetworkElementView"
       },
       {
