@@ -143,6 +143,9 @@ use ontology::query as qb;
     classes::AlarmResourceKind::Unknown
 )
 type TCurrentAlarm = struct {
+    @m::column("STREXT8")
+    @g::exact("current_alarm__STREXT8")
+    source_STREXT8: Option(String),
     @m::column("CSN")
     @g::view("alarm_csn", True, g::numeric_filters)
     @domain::count("alarm_count")

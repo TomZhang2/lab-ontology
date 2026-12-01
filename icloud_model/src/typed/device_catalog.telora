@@ -19,6 +19,15 @@ type DeviceCatalogById = struct(CatalogId);
 @domain::record_counts(["device_catalog_count"])
 @domain::dataset("source_T_DEVICE_ALL", "V_DEVICE_ALL", ["source_ID"])
 type TDeviceAll = struct {
+    @m::column("ESN")
+    @g::exact("source_T_DEVICE_ALL__ESN")
+    source_ESN: Option(String),
+    @m::column("PRODUCT_NAME")
+    @g::exact("source_T_DEVICE_ALL__PRODUCT_NAME")
+    source_PRODUCT_NAME: Option(String),
+    @m::column("TOP_LEVEL_FIELD")
+    @g::exact("source_T_DEVICE_ALL__TOP_LEVEL_FIELD")
+    source_TOP_LEVEL_FIELD: Option(String),
     @m::column("RES_ID")
     @g::exact("source_T_DEVICE_ALL__ID")
     source_ID: DeviceCatalogById,

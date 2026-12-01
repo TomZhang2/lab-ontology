@@ -30,6 +30,9 @@ use ontology::quantity::{IntegerMegabitsPerSecond};
 @domain::dataset("source_SYS_StoragePort", "SYS_StoragePort", ["source_id"])
 @domain::relations(relations)
 type SysStoragePort = struct {
+    @m::column("bandwidth")
+    @g::numeric("source_SYS_StoragePort__bandwidth")
+    source_bandwidth: Option(quantity::BitsPerSecond),
     @m::column("id")
     @g::exact("source_SYS_StoragePort__id")
     source_id: StoragePortById,

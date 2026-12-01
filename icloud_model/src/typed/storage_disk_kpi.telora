@@ -44,6 +44,15 @@ def io_size_statistics: samples::Group(StorageIoSize) = samples::group(
         {from: edsl::Cardinality::Optional, to: edsl::Cardinality::Many0})
 ])
 type StorageHardDriveKPI = struct {
+    @m::column("tenantId")
+    @g::exact("source_StorageHardDriveKPI__tenantId")
+    source_tenantId: Option(domain::Reference(i::TenantById)),
+    @m::column("parentId")
+    @g::exact("source_StorageHardDriveKPI__parentId")
+    source_parentId: Option(String),
+    @m::column("projectId")
+    @g::exact("source_StorageHardDriveKPI__projectId")
+    source_projectId: Option(String),
     @m::column("ts")
     @g::view("source_StorageHardDriveKPI__ts", True, g::numeric_filters)
     @g::utc_bucket_view("source_StorageHardDriveKPI_utc_hour", qb::UtcBucketUnit::Hour)

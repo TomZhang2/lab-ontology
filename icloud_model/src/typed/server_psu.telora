@@ -43,6 +43,9 @@ type ServerPsuById = struct(ComponentId);
     classes::PowerWorkMode::Unknown
 )
 type PhysicalServerPSU = struct {
+    @m::column("productModel")
+    @g::exact("server_psu__productModel")
+    source_productModel: Option(String),
     id: ServerPsuById,
     @m::column("parentResId")
     parent_res_id: domain::Reference(server::ServerByOriginId),

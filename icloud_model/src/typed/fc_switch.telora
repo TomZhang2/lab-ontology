@@ -28,6 +28,12 @@ type PortCount = struct(count_quantity::Count);
 @domain::relations(relations)
 @domain::alternatives(alternatives)
 type FCSwitchDevice = struct {
+    @m::column("mac")
+    @g::exact("source_FCSwitchDevice__mac")
+    source_mac: Option(String),
+    @m::column("neOsVersion")
+    @g::exact("source_FCSwitchDevice__neOsVersion")
+    source_neOsVersion: Option(String),
     @m::column("usedCapacityRate")
     @g::view("source_FCSwitchDevice__usedCapacityRate", True, g::numeric_filters)
     source_usedCapacityRate: Ratio,

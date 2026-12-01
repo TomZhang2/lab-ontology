@@ -32,6 +32,12 @@ use ontology::quantity::{Ratio, Megabytes};
 @domain::relations(relations)
 @domain::alternatives(alternatives)
 type HuaweiStorageDevice = struct {
+    @m::column("mac")
+    @g::exact("storage_device__mac")
+    source_mac: Option(String),
+    @m::column("neOsVersion")
+    @g::exact("storage_device__neOsVersion")
+    source_neOsVersion: Option(String),
     @g::exact("storage_device_id")
     id: StorageById,
     @edsl::field_role(edsl::FieldRole::Appellation)

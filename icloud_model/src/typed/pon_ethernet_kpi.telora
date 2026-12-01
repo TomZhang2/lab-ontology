@@ -1,3 +1,4 @@
+use ontology::quantity as quantity;
 use ontology::quantity as statistic_quantity;
 use ontology::quantity as q;
 use ontology::semantic as domain;
@@ -30,6 +31,12 @@ type TransmitUtilization = struct(q::Percent);
 @domain::metric("source_ts")
 @domain::relations(relations)
 type PonDeviceEthernetPortKPI = struct {
+    @m::column("ifHCInOctetsSpeed")
+    @g::numeric("source_PonDeviceEthernetPortKPI__ifHCInOctetsSpeed")
+    source_ifHCInOctetsSpeed: Option(quantity::BytesPerSecond),
+    @m::column("ifHCOutOctetsSpeed")
+    @g::numeric("source_PonDeviceEthernetPortKPI__ifHCOutOctetsSpeed")
+    source_ifHCOutOctetsSpeed: Option(quantity::BytesPerSecond),
     @m::column("ts")
     @g::view("source_PonDeviceEthernetPortKPI__ts", True, g::numeric_filters)
     @g::utc_bucket_view("source_PonDeviceEthernetPortKPI_utc_hour", qb::UtcBucketUnit::Hour)

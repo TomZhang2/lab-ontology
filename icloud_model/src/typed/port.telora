@@ -23,7 +23,7 @@ type PortByDeviceAndName = struct {
 };
 @domain::role("device_and_name", PortByDeviceAndName.type, {device: "ref_parent_ne", name: "name"})
 @domain::subject("Port", "id")
-@g::groupable(["port__adminState", "port__ifType", "port_oper_status", "port__duplexMode"])
+@g::groupable(["port__adminState", "port_interface_type", "port__ifType", "port_oper_status", "port_occupancy", "port__duplexMode"])
 @r::sources("port_belongs_to_network_device", ["source_EntNetworkElementView_EnterpriseNetworkLTP"])
 @domain::dataset("port", "EnterpriseNetworkLTP", ["id"])
 @domain::record_counts(["interface_count"])
@@ -36,6 +36,12 @@ type PortByDeviceAndName = struct {
     classes::DuplexMode::Unknown
 )
 type IEnterpriseNetworkLTP = struct {
+    @m::column("isPort")
+    @g::exact("port__isPort")
+    source_isPort: Option(Bool),
+    @m::column("projectId")
+    @g::exact("port__projectId")
+    source_projectId: Option(String),
     @g::exact("port_id")
     id: PortById,
     @m::column("tenantId")
@@ -48,6 +54,9 @@ type IEnterpriseNetworkLTP = struct {
     @m::column("operState")
     @g::exact("port_oper_status")
     oper_status: PortOperStatus,
+    @m::column("derivedOccupied")
+    @g::exact("port_occupancy")
+    occupancy: Option(PortOccupancy),
     @m::column("adminState")
     @g::exact("port__adminState")
     admin_state: PortAdminState,
@@ -83,9 +92,12 @@ type IEnterpriseNetworkLTP = struct {
     @m::column("ifPhysAddress")
     @g::search("port__ifPhysAddress")
     if_phys_address: String,
+    @m::column("interfaceType")
+    @g::exact("port_interface_type")
+    interface_type: Option(PortInterfaceType),
     @m::column("ifType")
     @g::exact("port__ifType")
-    if_type: PortIfType,
+    if_type: Option(PortIfType),
 };
 
 def subject: r::Endpoint = domain::endpoint(IEnterpriseNetworkLTP.type, "id");
@@ -102,6 +114,16 @@ type PortOperStatus = enum {
 };
 
 @knowledge_policy::reverse_references(True)
+type PortOccupancy = enum {
+    @ev::description("Occupied", "占用")
+    @ev::itag(0)
+    Occupied,
+    @ev::description("Idle", "空闲")
+    @ev::itag(1)
+    Idle,
+};
+
+@knowledge_policy::reverse_references(True)
 type PortAdminState = enum {
     @ev::rename("active")
     Up,
@@ -109,6 +131,86 @@ type PortAdminState = enum {
     Down,
     @ev::rename("test")
     Planning,
+};
+
+@knowledge_policy::reverse_references(True)
+type PortInterfaceType = enum {
+    @ev::rename("1")
+    Other,
+    @ev::rename("2")
+    Ethernet,
+    @ev::rename("3")
+    EthTrunk,
+    @ev::rename("4")
+    VirtualEthernet,
+    @ev::rename("5")
+    Atm,
+    @ev::rename("6")
+    Pos,
+    @ev::rename("7")
+    Serial,
+    @ev::rename("8")
+    Vlanif,
+    @ev::rename("9")
+    E1,
+    @ev::rename("10")
+    T1,
+    @ev::rename("11")
+    Cpos,
+    @ev::rename("12")
+    Tunnel,
+    @ev::rename("13")
+    Loopback,
+    @ev::rename("14")
+    IpTrunk,
+    @ev::rename("15")
+    VirtualTemplate,
+    @ev::rename("16")
+    RingIf,
+    @ev::rename("17")
+    Mfr,
+    @ev::rename("18")
+    MpGroup,
+    @ev::rename("19")
+    Aux,
+    @ev::rename("20")
+    E3,
+    @ev::rename("21")
+    T3,
+    @ev::rename("22")
+    Meth,
+    @ev::rename("23")
+    Null,
+    @ev::rename("24")
+    Rpr,
+    @ev::rename("25")
+    Epon,
+    @ev::rename("26")
+    WlanEss,
+    @ev::rename("27")
+    Gpon,
+    @ev::rename("28")
+    WlanDbss,
+    @ev::rename("29")
+    WlanMesh,
+    @ev::rename("30")
+    Vbdif,
+    @ev::rename("31")
+    Nve,
+    @ev::rename("32")
+    Cellular,
+    @ev::rename("33")
+    Ubr,
+    @ev::rename("34")
+    UbrE,
+    @ev::rename("35")
+    Hl,
+    @ev::rename("1025")
+    Flexe1025,
+    @ev::rename("65559")
+    Flexe65559,
+    @ev::rename("65635")
+    Flexe65635,
 };
 
 @knowledge_policy::reverse_references(True)

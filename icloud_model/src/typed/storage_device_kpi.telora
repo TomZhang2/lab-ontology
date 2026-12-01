@@ -22,6 +22,15 @@ use ontology::quantity::{EffectiveCount};
 @domain::metric("source_ts")
 @domain::relations(relations)
 type StorageDeviceKPI = struct {
+    @m::column("tenantId")
+    @g::exact("source_StorageDeviceKPI__tenantId")
+    source_tenantId: Option(domain::Reference(i::TenantById)),
+    @m::column("parentId")
+    @g::exact("source_StorageDeviceKPI__parentId")
+    source_parentId: Option(String),
+    @m::column("projectId")
+    @g::exact("source_StorageDeviceKPI__projectId")
+    source_projectId: Option(String),
     @m::column("ts")
     @g::view("source_StorageDeviceKPI__ts", True, g::numeric_filters)
     @g::utc_bucket_view("source_StorageDeviceKPI_utc_hour", qb::UtcBucketUnit::Hour)

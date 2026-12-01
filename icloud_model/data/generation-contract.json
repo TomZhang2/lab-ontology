@@ -254,6 +254,15 @@
             "scalar": "String",
             "time": null,
             "unit": null
+          },
+          {
+            "column": "MAIN_TENANT_ID",
+            "is_key": false,
+            "name": "source_MAIN_TENANT_ID",
+            "nullable": true,
+            "scalar": "String",
+            "time": null,
+            "unit": null
           }
         ],
         "grain": [
@@ -429,8 +438,17 @@
             "column": "ifType",
             "is_key": false,
             "name": "if_type",
-            "nullable": false,
+            "nullable": true,
             "scalar": "Int",
+            "time": null,
+            "unit": null
+          },
+          {
+            "column": "interfaceType",
+            "is_key": false,
+            "name": "interface_type",
+            "nullable": true,
+            "scalar": "String",
             "time": null,
             "unit": null
           },
@@ -458,6 +476,15 @@
             "name": "native_id",
             "nullable": false,
             "scalar": "String",
+            "time": null,
+            "unit": null
+          },
+          {
+            "column": "derivedOccupied",
+            "is_key": false,
+            "name": "occupancy",
+            "nullable": true,
+            "scalar": "Int",
             "time": null,
             "unit": null
           },
@@ -501,6 +528,24 @@
             "column": "remark",
             "is_key": false,
             "name": "remark",
+            "nullable": true,
+            "scalar": "String",
+            "time": null,
+            "unit": null
+          },
+          {
+            "column": "isPort",
+            "is_key": false,
+            "name": "source_isPort",
+            "nullable": true,
+            "scalar": "Bool",
+            "time": null,
+            "unit": null
+          },
+          {
+            "column": "projectId",
+            "is_key": false,
+            "name": "source_projectId",
             "nullable": true,
             "scalar": "String",
             "time": null,
@@ -1648,6 +1693,15 @@
             "unit": null
           },
           {
+            "column": "productModel",
+            "is_key": false,
+            "name": "source_productModel",
+            "nullable": true,
+            "scalar": "String",
+            "time": null,
+            "unit": null
+          },
+          {
             "column": "projectId",
             "is_key": false,
             "name": "source_projectId",
@@ -2004,6 +2058,15 @@
             "unit": null
           },
           {
+            "column": "mac",
+            "is_key": false,
+            "name": "source_mac",
+            "nullable": true,
+            "scalar": "String",
+            "time": null,
+            "unit": null
+          },
+          {
             "column": "manufacturer",
             "is_key": false,
             "name": "source_manufacturer",
@@ -2017,6 +2080,15 @@
             "is_key": false,
             "name": "source_nativeId",
             "nullable": false,
+            "scalar": "String",
+            "time": null,
+            "unit": null
+          },
+          {
+            "column": "neOsVersion",
+            "is_key": false,
+            "name": "source_neOsVersion",
+            "nullable": true,
             "scalar": "String",
             "time": null,
             "unit": null
@@ -2322,6 +2394,15 @@
             "unit": null
           },
           {
+            "column": "functionType",
+            "is_key": false,
+            "name": "source_functionType",
+            "nullable": true,
+            "scalar": "String",
+            "time": null,
+            "unit": null
+          },
+          {
             "column": "hardVersion",
             "is_key": false,
             "name": "source_hardVersion",
@@ -2335,6 +2416,15 @@
             "is_key": false,
             "name": "source_manufacturer",
             "nullable": false,
+            "scalar": "String",
+            "time": null,
+            "unit": null
+          },
+          {
+            "column": "productModel",
+            "is_key": false,
+            "name": "source_productModel",
+            "nullable": true,
             "scalar": "String",
             "time": null,
             "unit": null
@@ -4818,6 +4908,15 @@
             "unit": null
           },
           {
+            "column": "STREXT8",
+            "is_key": false,
+            "name": "source_STREXT8",
+            "nullable": true,
+            "scalar": "String",
+            "time": null,
+            "unit": null
+          },
+          {
             "column": "SUBCSN",
             "is_key": false,
             "name": "source_SUBCSN",
@@ -5759,6 +5858,15 @@
             "unit": null
           },
           {
+            "column": "mac",
+            "is_key": false,
+            "name": "source_mac",
+            "nullable": true,
+            "scalar": "String",
+            "time": null,
+            "unit": null
+          },
+          {
             "column": "manufacturer",
             "is_key": false,
             "name": "source_manufacturer",
@@ -5781,6 +5889,15 @@
             "is_key": false,
             "name": "source_nativeId",
             "nullable": false,
+            "scalar": "String",
+            "time": null,
+            "unit": null
+          },
+          {
+            "column": "neOsVersion",
+            "is_key": false,
+            "name": "source_neOsVersion",
+            "nullable": true,
             "scalar": "String",
             "time": null,
             "unit": null
@@ -7504,6 +7621,19 @@
             }
           },
           {
+            "column": "ifHCInOctetsSpeed",
+            "is_key": false,
+            "name": "source_ifHCInOctetsSpeed",
+            "nullable": true,
+            "scalar": "Float",
+            "time": null,
+            "unit": {
+              "quantity": "data_rate",
+              "scale": 1,
+              "symbol": "byte/s"
+            }
+          },
+          {
             "column": "ifHCOutOctets",
             "is_key": false,
             "name": "source_ifHCOutOctets",
@@ -7514,6 +7644,19 @@
               "quantity": "data_size",
               "scale": 1,
               "symbol": "byte"
+            }
+          },
+          {
+            "column": "ifHCOutOctetsSpeed",
+            "is_key": false,
+            "name": "source_ifHCOutOctetsSpeed",
+            "nullable": true,
+            "scalar": "Float",
+            "time": null,
+            "unit": {
+              "quantity": "data_rate",
+              "scale": 1,
+              "symbol": "byte/s"
             }
           },
           {
@@ -9130,6 +9273,19 @@
       {
         "fields": [
           {
+            "column": "bandwidth",
+            "is_key": false,
+            "name": "source_bandwidth",
+            "nullable": true,
+            "scalar": "Float",
+            "time": null,
+            "unit": {
+              "quantity": "bit_rate",
+              "scale": 1,
+              "symbol": "bit/s"
+            }
+          },
+          {
             "column": "bondName",
             "is_key": false,
             "name": "source_bondName",
@@ -9431,10 +9587,37 @@
             }
           },
           {
+            "column": "parentId",
+            "is_key": false,
+            "name": "source_parentId",
+            "nullable": true,
+            "scalar": "String",
+            "time": null,
+            "unit": null
+          },
+          {
+            "column": "projectId",
+            "is_key": false,
+            "name": "source_projectId",
+            "nullable": true,
+            "scalar": "String",
+            "time": null,
+            "unit": null
+          },
+          {
             "column": "resId",
             "is_key": false,
             "name": "source_resId",
             "nullable": false,
+            "scalar": "String",
+            "time": null,
+            "unit": null
+          },
+          {
+            "column": "tenantId",
+            "is_key": false,
+            "name": "source_tenantId",
+            "nullable": true,
             "scalar": "String",
             "time": null,
             "unit": null
@@ -9557,10 +9740,37 @@
             "unit": null
           },
           {
+            "column": "parentId",
+            "is_key": false,
+            "name": "source_parentId",
+            "nullable": true,
+            "scalar": "String",
+            "time": null,
+            "unit": null
+          },
+          {
+            "column": "projectId",
+            "is_key": false,
+            "name": "source_projectId",
+            "nullable": true,
+            "scalar": "String",
+            "time": null,
+            "unit": null
+          },
+          {
             "column": "resId",
             "is_key": false,
             "name": "source_resId",
             "nullable": false,
+            "scalar": "String",
+            "time": null,
+            "unit": null
+          },
+          {
+            "column": "tenantId",
+            "is_key": false,
+            "name": "source_tenantId",
+            "nullable": true,
             "scalar": "String",
             "time": null,
             "unit": null
@@ -9720,6 +9930,15 @@
             "unit": null
           },
           {
+            "column": "ESN",
+            "is_key": false,
+            "name": "source_ESN",
+            "nullable": true,
+            "scalar": "String",
+            "time": null,
+            "unit": null
+          },
+          {
             "column": "RES_ID",
             "is_key": true,
             "name": "source_ID",
@@ -9751,6 +9970,24 @@
             "is_key": false,
             "name": "source_NAME",
             "nullable": false,
+            "scalar": "String",
+            "time": null,
+            "unit": null
+          },
+          {
+            "column": "PRODUCT_NAME",
+            "is_key": false,
+            "name": "source_PRODUCT_NAME",
+            "nullable": true,
+            "scalar": "String",
+            "time": null,
+            "unit": null
+          },
+          {
+            "column": "TOP_LEVEL_FIELD",
+            "is_key": false,
+            "name": "source_TOP_LEVEL_FIELD",
+            "nullable": true,
             "scalar": "String",
             "time": null,
             "unit": null
@@ -10502,6 +10739,24 @@
       },
       {
         "authorized": true,
+        "column": "MAIN_TENANT_ID",
+        "computed": false,
+        "dataset": "tenant",
+        "filterable": true,
+        "groupable": false,
+        "half_open": false,
+        "id": "tenant__MAIN_TENANT_ID",
+        "input_kinds": [
+          "Text"
+        ],
+        "ops": [
+          "Eq"
+        ],
+        "projectable": true,
+        "values": []
+      },
+      {
+        "authorized": true,
         "column": "SITE_ID",
         "computed": false,
         "dataset": "site",
@@ -10921,6 +11176,42 @@
           "NotContains",
           "StartsWith",
           "EndsWith"
+        ],
+        "projectable": true,
+        "values": []
+      },
+      {
+        "authorized": true,
+        "column": "isPort",
+        "computed": false,
+        "dataset": "port",
+        "filterable": true,
+        "groupable": false,
+        "half_open": false,
+        "id": "port__isPort",
+        "input_kinds": [
+          "Bool"
+        ],
+        "ops": [
+          "Eq"
+        ],
+        "projectable": true,
+        "values": []
+      },
+      {
+        "authorized": true,
+        "column": "projectId",
+        "computed": false,
+        "dataset": "port",
+        "filterable": true,
+        "groupable": false,
+        "half_open": false,
+        "id": "port__projectId",
+        "input_kinds": [
+          "Text"
+        ],
+        "ops": [
+          "Eq"
         ],
         "projectable": true,
         "values": []
@@ -11364,6 +11655,404 @@
             "wires": [
               {
                 "Int": 29
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "authorized": true,
+        "column": "interfaceType",
+        "computed": false,
+        "dataset": "port",
+        "filterable": true,
+        "groupable": true,
+        "half_open": false,
+        "id": "port_interface_type",
+        "input_kinds": [
+          "Text"
+        ],
+        "ops": [
+          "Eq"
+        ],
+        "projectable": true,
+        "values": [
+          {
+            "id": "Atm",
+            "label": "Atm",
+            "wires": [
+              {
+                "Text": "5"
+              }
+            ]
+          },
+          {
+            "id": "Aux",
+            "label": "Aux",
+            "wires": [
+              {
+                "Text": "19"
+              }
+            ]
+          },
+          {
+            "id": "Cellular",
+            "label": "Cellular",
+            "wires": [
+              {
+                "Text": "32"
+              }
+            ]
+          },
+          {
+            "id": "Cpos",
+            "label": "Cpos",
+            "wires": [
+              {
+                "Text": "11"
+              }
+            ]
+          },
+          {
+            "id": "E1",
+            "label": "E1",
+            "wires": [
+              {
+                "Text": "9"
+              }
+            ]
+          },
+          {
+            "id": "E3",
+            "label": "E3",
+            "wires": [
+              {
+                "Text": "20"
+              }
+            ]
+          },
+          {
+            "id": "Epon",
+            "label": "Epon",
+            "wires": [
+              {
+                "Text": "25"
+              }
+            ]
+          },
+          {
+            "id": "EthTrunk",
+            "label": "EthTrunk",
+            "wires": [
+              {
+                "Text": "3"
+              }
+            ]
+          },
+          {
+            "id": "Ethernet",
+            "label": "Ethernet",
+            "wires": [
+              {
+                "Text": "2"
+              }
+            ]
+          },
+          {
+            "id": "Flexe1025",
+            "label": "Flexe1025",
+            "wires": [
+              {
+                "Text": "1025"
+              }
+            ]
+          },
+          {
+            "id": "Flexe65559",
+            "label": "Flexe65559",
+            "wires": [
+              {
+                "Text": "65559"
+              }
+            ]
+          },
+          {
+            "id": "Flexe65635",
+            "label": "Flexe65635",
+            "wires": [
+              {
+                "Text": "65635"
+              }
+            ]
+          },
+          {
+            "id": "Gpon",
+            "label": "Gpon",
+            "wires": [
+              {
+                "Text": "27"
+              }
+            ]
+          },
+          {
+            "id": "Hl",
+            "label": "Hl",
+            "wires": [
+              {
+                "Text": "35"
+              }
+            ]
+          },
+          {
+            "id": "IpTrunk",
+            "label": "IpTrunk",
+            "wires": [
+              {
+                "Text": "14"
+              }
+            ]
+          },
+          {
+            "id": "Loopback",
+            "label": "Loopback",
+            "wires": [
+              {
+                "Text": "13"
+              }
+            ]
+          },
+          {
+            "id": "Meth",
+            "label": "Meth",
+            "wires": [
+              {
+                "Text": "22"
+              }
+            ]
+          },
+          {
+            "id": "Mfr",
+            "label": "Mfr",
+            "wires": [
+              {
+                "Text": "17"
+              }
+            ]
+          },
+          {
+            "id": "MpGroup",
+            "label": "MpGroup",
+            "wires": [
+              {
+                "Text": "18"
+              }
+            ]
+          },
+          {
+            "id": "Null",
+            "label": "Null",
+            "wires": [
+              {
+                "Text": "23"
+              }
+            ]
+          },
+          {
+            "id": "Nve",
+            "label": "Nve",
+            "wires": [
+              {
+                "Text": "31"
+              }
+            ]
+          },
+          {
+            "id": "Other",
+            "label": "Other",
+            "wires": [
+              {
+                "Text": "1"
+              }
+            ]
+          },
+          {
+            "id": "Pos",
+            "label": "Pos",
+            "wires": [
+              {
+                "Text": "6"
+              }
+            ]
+          },
+          {
+            "id": "RingIf",
+            "label": "RingIf",
+            "wires": [
+              {
+                "Text": "16"
+              }
+            ]
+          },
+          {
+            "id": "Rpr",
+            "label": "Rpr",
+            "wires": [
+              {
+                "Text": "24"
+              }
+            ]
+          },
+          {
+            "id": "Serial",
+            "label": "Serial",
+            "wires": [
+              {
+                "Text": "7"
+              }
+            ]
+          },
+          {
+            "id": "T1",
+            "label": "T1",
+            "wires": [
+              {
+                "Text": "10"
+              }
+            ]
+          },
+          {
+            "id": "T3",
+            "label": "T3",
+            "wires": [
+              {
+                "Text": "21"
+              }
+            ]
+          },
+          {
+            "id": "Tunnel",
+            "label": "Tunnel",
+            "wires": [
+              {
+                "Text": "12"
+              }
+            ]
+          },
+          {
+            "id": "Ubr",
+            "label": "Ubr",
+            "wires": [
+              {
+                "Text": "33"
+              }
+            ]
+          },
+          {
+            "id": "UbrE",
+            "label": "UbrE",
+            "wires": [
+              {
+                "Text": "34"
+              }
+            ]
+          },
+          {
+            "id": "Vbdif",
+            "label": "Vbdif",
+            "wires": [
+              {
+                "Text": "30"
+              }
+            ]
+          },
+          {
+            "id": "VirtualEthernet",
+            "label": "VirtualEthernet",
+            "wires": [
+              {
+                "Text": "4"
+              }
+            ]
+          },
+          {
+            "id": "VirtualTemplate",
+            "label": "VirtualTemplate",
+            "wires": [
+              {
+                "Text": "15"
+              }
+            ]
+          },
+          {
+            "id": "Vlanif",
+            "label": "Vlanif",
+            "wires": [
+              {
+                "Text": "8"
+              }
+            ]
+          },
+          {
+            "id": "WlanDbss",
+            "label": "WlanDbss",
+            "wires": [
+              {
+                "Text": "28"
+              }
+            ]
+          },
+          {
+            "id": "WlanEss",
+            "label": "WlanEss",
+            "wires": [
+              {
+                "Text": "26"
+              }
+            ]
+          },
+          {
+            "id": "WlanMesh",
+            "label": "WlanMesh",
+            "wires": [
+              {
+                "Text": "29"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "authorized": true,
+        "column": "derivedOccupied",
+        "computed": false,
+        "dataset": "port",
+        "filterable": true,
+        "groupable": true,
+        "half_open": false,
+        "id": "port_occupancy",
+        "input_kinds": [
+          "Text"
+        ],
+        "ops": [
+          "Eq"
+        ],
+        "projectable": true,
+        "values": [
+          {
+            "id": "Idle",
+            "label": "Idle",
+            "wires": [
+              {
+                "Int": 1
+              }
+            ]
+          },
+          {
+            "id": "Occupied",
+            "label": "Occupied",
+            "wires": [
+              {
+                "Int": 0
               }
             ]
           }
@@ -13174,6 +13863,24 @@
       },
       {
         "authorized": true,
+        "column": "productModel",
+        "computed": false,
+        "dataset": "server_psu",
+        "filterable": true,
+        "groupable": false,
+        "half_open": false,
+        "id": "server_psu__productModel",
+        "input_kinds": [
+          "Text"
+        ],
+        "ops": [
+          "Eq"
+        ],
+        "projectable": true,
+        "values": []
+      },
+      {
+        "authorized": true,
         "column": "projectId",
         "computed": false,
         "dataset": "server_psu",
@@ -14144,6 +14851,24 @@
       },
       {
         "authorized": true,
+        "column": "mac",
+        "computed": false,
+        "dataset": "storage_device",
+        "filterable": true,
+        "groupable": false,
+        "half_open": false,
+        "id": "storage_device__mac",
+        "input_kinds": [
+          "Text"
+        ],
+        "ops": [
+          "Eq"
+        ],
+        "projectable": true,
+        "values": []
+      },
+      {
+        "authorized": true,
         "column": "manufacturer",
         "computed": false,
         "dataset": "storage_device",
@@ -14174,6 +14899,24 @@
         "groupable": false,
         "half_open": false,
         "id": "storage_device__nativeId",
+        "input_kinds": [
+          "Text"
+        ],
+        "ops": [
+          "Eq"
+        ],
+        "projectable": true,
+        "values": []
+      },
+      {
+        "authorized": true,
+        "column": "neOsVersion",
+        "computed": false,
+        "dataset": "storage_device",
+        "filterable": true,
+        "groupable": false,
+        "half_open": false,
+        "id": "storage_device__neOsVersion",
         "input_kinds": [
           "Text"
         ],
@@ -15022,6 +15765,24 @@
       },
       {
         "authorized": true,
+        "column": "functionType",
+        "computed": false,
+        "dataset": "network_slot",
+        "filterable": true,
+        "groupable": false,
+        "half_open": false,
+        "id": "network_slot__functionType",
+        "input_kinds": [
+          "Text"
+        ],
+        "ops": [
+          "Eq"
+        ],
+        "projectable": true,
+        "values": []
+      },
+      {
+        "authorized": true,
         "column": "hardVersion",
         "computed": false,
         "dataset": "network_slot",
@@ -15062,6 +15823,24 @@
           "NotContains",
           "StartsWith",
           "EndsWith"
+        ],
+        "projectable": true,
+        "values": []
+      },
+      {
+        "authorized": true,
+        "column": "productModel",
+        "computed": false,
+        "dataset": "network_slot",
+        "filterable": true,
+        "groupable": false,
+        "half_open": false,
+        "id": "network_slot__productModel",
+        "input_kinds": [
+          "Text"
+        ],
+        "ops": [
+          "Eq"
         ],
         "projectable": true,
         "values": []
@@ -19048,6 +19827,24 @@
       },
       {
         "authorized": true,
+        "column": "STREXT8",
+        "computed": false,
+        "dataset": "current_alarm",
+        "filterable": true,
+        "groupable": false,
+        "half_open": false,
+        "id": "current_alarm__STREXT8",
+        "input_kinds": [
+          "Text"
+        ],
+        "ops": [
+          "Eq"
+        ],
+        "projectable": true,
+        "values": []
+      },
+      {
+        "authorized": true,
         "column": "SUBCSN",
         "computed": false,
         "dataset": "current_alarm",
@@ -22551,6 +23348,24 @@
       },
       {
         "authorized": true,
+        "column": "mac",
+        "computed": false,
+        "dataset": "source_FCSwitchDevice",
+        "filterable": true,
+        "groupable": false,
+        "half_open": false,
+        "id": "source_FCSwitchDevice__mac",
+        "input_kinds": [
+          "Text"
+        ],
+        "ops": [
+          "Eq"
+        ],
+        "projectable": true,
+        "values": []
+      },
+      {
+        "authorized": true,
         "column": "manufacturer",
         "computed": false,
         "dataset": "source_FCSwitchDevice",
@@ -22604,6 +23419,24 @@
         "groupable": false,
         "half_open": false,
         "id": "source_FCSwitchDevice__nativeId",
+        "input_kinds": [
+          "Text"
+        ],
+        "ops": [
+          "Eq"
+        ],
+        "projectable": true,
+        "values": []
+      },
+      {
+        "authorized": true,
+        "column": "neOsVersion",
+        "computed": false,
+        "dataset": "source_FCSwitchDevice",
+        "filterable": true,
+        "groupable": false,
+        "half_open": false,
+        "id": "source_FCSwitchDevice__neOsVersion",
         "input_kinds": [
           "Text"
         ],
@@ -26039,6 +26872,29 @@
       },
       {
         "authorized": true,
+        "column": "ifHCInOctetsSpeed",
+        "computed": false,
+        "dataset": "source_PonDeviceEthernetPortKPI",
+        "filterable": true,
+        "groupable": false,
+        "half_open": false,
+        "id": "source_PonDeviceEthernetPortKPI__ifHCInOctetsSpeed",
+        "input_kinds": [
+          "Number"
+        ],
+        "ops": [
+          "Eq",
+          "Ne",
+          "Gt",
+          "Ge",
+          "Lt",
+          "Le"
+        ],
+        "projectable": true,
+        "values": []
+      },
+      {
+        "authorized": true,
         "column": "ifHCOutOctets",
         "computed": false,
         "dataset": "source_PonDeviceEthernetPortKPI",
@@ -26046,6 +26902,29 @@
         "groupable": false,
         "half_open": false,
         "id": "source_PonDeviceEthernetPortKPI__ifHCOutOctets",
+        "input_kinds": [
+          "Number"
+        ],
+        "ops": [
+          "Eq",
+          "Ne",
+          "Gt",
+          "Ge",
+          "Lt",
+          "Le"
+        ],
+        "projectable": true,
+        "values": []
+      },
+      {
+        "authorized": true,
+        "column": "ifHCOutOctetsSpeed",
+        "computed": false,
+        "dataset": "source_PonDeviceEthernetPortKPI",
+        "filterable": true,
+        "groupable": false,
+        "half_open": false,
+        "id": "source_PonDeviceEthernetPortKPI__ifHCOutOctetsSpeed",
         "input_kinds": [
           "Number"
         ],
@@ -30423,6 +31302,29 @@
       },
       {
         "authorized": true,
+        "column": "bandwidth",
+        "computed": false,
+        "dataset": "source_SYS_StoragePort",
+        "filterable": true,
+        "groupable": false,
+        "half_open": false,
+        "id": "source_SYS_StoragePort__bandwidth",
+        "input_kinds": [
+          "Number"
+        ],
+        "ops": [
+          "Eq",
+          "Ne",
+          "Gt",
+          "Ge",
+          "Lt",
+          "Le"
+        ],
+        "projectable": true,
+        "values": []
+      },
+      {
+        "authorized": true,
         "column": "bondName",
         "computed": false,
         "dataset": "source_SYS_StoragePort",
@@ -31421,6 +32323,42 @@
       },
       {
         "authorized": true,
+        "column": "parentId",
+        "computed": false,
+        "dataset": "source_StorageDeviceKPI",
+        "filterable": true,
+        "groupable": false,
+        "half_open": false,
+        "id": "source_StorageDeviceKPI__parentId",
+        "input_kinds": [
+          "Text"
+        ],
+        "ops": [
+          "Eq"
+        ],
+        "projectable": true,
+        "values": []
+      },
+      {
+        "authorized": true,
+        "column": "projectId",
+        "computed": false,
+        "dataset": "source_StorageDeviceKPI",
+        "filterable": true,
+        "groupable": false,
+        "half_open": false,
+        "id": "source_StorageDeviceKPI__projectId",
+        "input_kinds": [
+          "Text"
+        ],
+        "ops": [
+          "Eq"
+        ],
+        "projectable": true,
+        "values": []
+      },
+      {
+        "authorized": true,
         "column": "resId",
         "computed": false,
         "dataset": "source_StorageDeviceKPI",
@@ -31428,6 +32366,24 @@
         "groupable": false,
         "half_open": false,
         "id": "source_StorageDeviceKPI__resId",
+        "input_kinds": [
+          "Text"
+        ],
+        "ops": [
+          "Eq"
+        ],
+        "projectable": true,
+        "values": []
+      },
+      {
+        "authorized": true,
+        "column": "tenantId",
+        "computed": false,
+        "dataset": "source_StorageDeviceKPI",
+        "filterable": true,
+        "groupable": false,
+        "half_open": false,
+        "id": "source_StorageDeviceKPI__tenantId",
         "input_kinds": [
           "Text"
         ],
@@ -31577,6 +32533,42 @@
       },
       {
         "authorized": true,
+        "column": "parentId",
+        "computed": false,
+        "dataset": "source_StorageHardDriveKPI",
+        "filterable": true,
+        "groupable": false,
+        "half_open": false,
+        "id": "source_StorageHardDriveKPI__parentId",
+        "input_kinds": [
+          "Text"
+        ],
+        "ops": [
+          "Eq"
+        ],
+        "projectable": true,
+        "values": []
+      },
+      {
+        "authorized": true,
+        "column": "projectId",
+        "computed": false,
+        "dataset": "source_StorageHardDriveKPI",
+        "filterable": true,
+        "groupable": false,
+        "half_open": false,
+        "id": "source_StorageHardDriveKPI__projectId",
+        "input_kinds": [
+          "Text"
+        ],
+        "ops": [
+          "Eq"
+        ],
+        "projectable": true,
+        "values": []
+      },
+      {
+        "authorized": true,
         "column": "resId",
         "computed": false,
         "dataset": "source_StorageHardDriveKPI",
@@ -31584,6 +32576,24 @@
         "groupable": false,
         "half_open": false,
         "id": "source_StorageHardDriveKPI__resId",
+        "input_kinds": [
+          "Text"
+        ],
+        "ops": [
+          "Eq"
+        ],
+        "projectable": true,
+        "values": []
+      },
+      {
+        "authorized": true,
+        "column": "tenantId",
+        "computed": false,
+        "dataset": "source_StorageHardDriveKPI",
+        "filterable": true,
+        "groupable": false,
+        "half_open": false,
+        "id": "source_StorageHardDriveKPI__tenantId",
         "input_kinds": [
           "Text"
         ],
@@ -31728,6 +32738,24 @@
       },
       {
         "authorized": true,
+        "column": "ESN",
+        "computed": false,
+        "dataset": "source_T_DEVICE_ALL",
+        "filterable": true,
+        "groupable": false,
+        "half_open": false,
+        "id": "source_T_DEVICE_ALL__ESN",
+        "input_kinds": [
+          "Text"
+        ],
+        "ops": [
+          "Eq"
+        ],
+        "projectable": true,
+        "values": []
+      },
+      {
+        "authorized": true,
         "column": "RES_ID",
         "computed": false,
         "dataset": "source_T_DEVICE_ALL",
@@ -31809,6 +32837,42 @@
           "NotContains",
           "StartsWith",
           "EndsWith"
+        ],
+        "projectable": true,
+        "values": []
+      },
+      {
+        "authorized": true,
+        "column": "PRODUCT_NAME",
+        "computed": false,
+        "dataset": "source_T_DEVICE_ALL",
+        "filterable": true,
+        "groupable": false,
+        "half_open": false,
+        "id": "source_T_DEVICE_ALL__PRODUCT_NAME",
+        "input_kinds": [
+          "Text"
+        ],
+        "ops": [
+          "Eq"
+        ],
+        "projectable": true,
+        "values": []
+      },
+      {
+        "authorized": true,
+        "column": "TOP_LEVEL_FIELD",
+        "computed": false,
+        "dataset": "source_T_DEVICE_ALL",
+        "filterable": true,
+        "groupable": false,
+        "half_open": false,
+        "id": "source_T_DEVICE_ALL__TOP_LEVEL_FIELD",
+        "input_kinds": [
+          "Text"
+        ],
+        "ops": [
+          "Eq"
         ],
         "projectable": true,
         "values": []

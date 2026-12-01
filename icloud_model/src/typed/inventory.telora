@@ -124,6 +124,9 @@ type IEntNetworkElement = struct {
 @domain::record_counts(["tenant_count"])
 @domain::relations(relations)
 type XTenantView = struct {
+    @m::column("MAIN_TENANT_ID")
+    @g::exact("tenant__MAIN_TENANT_ID")
+    source_MAIN_TENANT_ID: Option(domain::Reference(TenantById)),
     @m::column("REL_TENANT_ID")
     @g::exact("tenant_id")
     id: TenantById,

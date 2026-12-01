@@ -22,6 +22,12 @@ type NetworkSlotByNativeId = struct(String);
 @domain::record_counts(["slot_count"])
 @domain::relations(relations)
 type IEnterpriseSlot = struct {
+    @m::column("productModel")
+    @g::exact("network_slot__productModel")
+    source_productModel: Option(String),
+    @m::column("functionType")
+    @g::exact("network_slot__functionType")
+    source_functionType: Option(String),
     @g::exact("slot_id")
     id: NetworkSlotById,
     @m::column("slotNativeId")
