@@ -1,3 +1,4 @@
+use super::site as site;
 use ontology::relations as r;
 use ontology::ontology as edsl;
 use super::port as port;
@@ -43,7 +44,7 @@ type IEnterpriseOpticalModule = struct {
     source_ifName: String,
     @m::column("projectId")
     @g::exact("source_EnterpriseOpticalModule__projectId")
-    source_projectId: String,
+    source_projectId: domain::Reference(site::SiteById),
 };
 
 pub use self::{IEnterpriseOpticalModule};

@@ -1,3 +1,4 @@
+use super::site as site;
 use ontology::quantity as slot_quantity;
 use super::classifications as classes;
 use ontology::semantic as domain;
@@ -79,7 +80,7 @@ type PhysicalServerProcessor = struct {
     source_name: String,
     @m::column("projectId")
     @g::exact("source_PhysicalServerProcessor__projectId")
-    source_projectId: String,
+    source_projectId: domain::Reference(site::SiteById),
     @m::column("serialNumber")
     @g::search("source_PhysicalServerProcessor__serialNumber")
     source_serialNumber: String,

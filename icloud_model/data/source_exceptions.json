@@ -62,22 +62,6 @@
   },
   "supplemental_fields": {},
   "sampling_grains": {
-    "source_NetworkCellLinkQualityKPI": {
-      "fields": [
-        "source_resId",
-        "source_ts"
-      ],
-      "source": "icloud-corpus/pack/config.py: NetworkCellLinkQualityKPI TableSpec primary_key=(ts,resId)",
-      "reason": "resId names the sampled resource; UTC collection time distinguishes its observations. Source isPK on resId is not a complete sample identity."
-    },
-    "source_NetworkCellLinkTrafficKPI": {
-      "fields": [
-        "source_resId",
-        "source_ts"
-      ],
-      "source": "icloud-corpus/pack/config.py: NetworkCellLinkTrafficKPI TableSpec primary_key=(ts,resId)",
-      "reason": "resId names the sampled resource; UTC collection time distinguishes its observations. Source isPK on resId is not a complete sample identity."
-    },
     "source_PonDeviceEthernetPortKPI": {
       "fields": [
         "source_resId",

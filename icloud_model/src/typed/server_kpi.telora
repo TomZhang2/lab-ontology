@@ -1,3 +1,4 @@
+use super::site as site;
 use ontology::quantity as statistic_quantity;
 use super::metric_values as metric;
 use ontology::quantity as presentation;
@@ -73,7 +74,7 @@ type ServerDeviceKPI = struct {
     source_parentId: String,
     @m::column("projectId")
     @g::exact("server_kpi__projectId")
-    source_projectId: String,
+    source_projectId: domain::Reference(site::SiteById),
     @m::column("systemPower")
     @g::view("server_kpi__systemPower", True, g::numeric_filters)
     @samples::field(

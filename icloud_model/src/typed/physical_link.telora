@@ -1,3 +1,4 @@
+use super::site as site;
 use ontology::quantity as quantity;
 use super::pon_device as pon;
 use super::port as port;
@@ -113,7 +114,7 @@ type EnterprisePhysicalLink = struct {
     source_speed: quantity::TextMegabitsPerSecond,
     @m::column("projectId")
     @g::exact("physical_link__projectId")
-    source_projectId: String,
+    source_projectId: domain::Reference(site::SiteById),
     @m::column("zPortIp")
     @g::search("physical_link__zPortIp")
     @g::ipv4_view("physical_link__zPortIp_ipv4")

@@ -1,3 +1,4 @@
+use super::site as site;
 use super::component_health as health;
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
@@ -43,7 +44,7 @@ type PhysicalServerFan = struct {
     unified_status: Option(health::FanHealthStatus),
     @m::column("projectId")
     @g::exact("server_fan__projectId")
-    source_projectId: String,
+    source_projectId: domain::Reference(site::SiteById),
 };
 
 def subject: r::Endpoint = domain::endpoint(PhysicalServerFan.type, "id");

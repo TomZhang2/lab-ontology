@@ -1,3 +1,4 @@
+use super::site as site;
 use ontology::quantity as statistic_quantity;
 use ontology::semantic as domain;
 # SSID 样本独立声明：显式保留连接终端原始样本之和，不解释为去重终端数。
@@ -53,7 +54,7 @@ type NetworkApRadioSsidKPI = struct {
     connected_terminals: q::Count,
     @m::column("projectId")
     @g::exact("ap_radio_ssid_kpi__projectId")
-    source_projectId: String,
+    source_projectId: domain::Reference(site::SiteById),
     @m::column("ssidName")
     @g::search("ap_radio_ssid_kpi__ssidName")
     @domain::attribute("source_ssidName")

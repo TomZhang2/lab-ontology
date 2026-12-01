@@ -5687,6 +5687,75 @@
       {
         "fields": [
           {
+            "column": "CATEGORY",
+            "is_key": false,
+            "name": "category",
+            "nullable": true,
+            "scalar": "String",
+            "time": null,
+            "unit": null
+          },
+          {
+            "column": "CLASS_NAME",
+            "is_key": false,
+            "name": "class_name",
+            "nullable": true,
+            "scalar": "String",
+            "time": null,
+            "unit": null
+          },
+          {
+            "column": "ID",
+            "is_key": true,
+            "name": "id",
+            "nullable": false,
+            "scalar": "String",
+            "time": null,
+            "unit": null
+          },
+          {
+            "column": "IP",
+            "is_key": false,
+            "name": "ip",
+            "nullable": true,
+            "scalar": "String",
+            "time": null,
+            "unit": null
+          },
+          {
+            "column": "MAC",
+            "is_key": false,
+            "name": "mac",
+            "nullable": true,
+            "scalar": "String",
+            "time": null,
+            "unit": null
+          },
+          {
+            "column": "NAME",
+            "is_key": false,
+            "name": "name",
+            "nullable": true,
+            "scalar": "String",
+            "time": null,
+            "unit": null
+          }
+        ],
+        "grain": [
+          "id"
+        ],
+        "id": "terminal_info",
+        "identity": null,
+        "identity_attributes": [],
+        "sample_measures": [],
+        "scope": [],
+        "statistics": [],
+        "table": "TBL_TERMINAL_INFO",
+        "time_roles": []
+      },
+      {
+        "fields": [
+          {
             "column": "id",
             "is_key": true,
             "name": "id",
@@ -22984,6 +23053,129 @@
             ]
           }
         ]
+      },
+      {
+        "authorized": true,
+        "column": "CATEGORY",
+        "computed": false,
+        "dataset": "terminal_info",
+        "filterable": true,
+        "groupable": false,
+        "half_open": false,
+        "id": "terminal_info_category",
+        "input_kinds": [
+          "Text"
+        ],
+        "ops": [
+          "Eq"
+        ],
+        "projectable": true,
+        "values": []
+      },
+      {
+        "authorized": true,
+        "column": "CLASS_NAME",
+        "computed": false,
+        "dataset": "terminal_info",
+        "filterable": true,
+        "groupable": false,
+        "half_open": false,
+        "id": "terminal_info_class_name",
+        "input_kinds": [
+          "Text"
+        ],
+        "ops": [
+          "Eq"
+        ],
+        "projectable": true,
+        "values": []
+      },
+      {
+        "authorized": true,
+        "column": "ID",
+        "computed": false,
+        "dataset": "terminal_info",
+        "filterable": true,
+        "groupable": false,
+        "half_open": false,
+        "id": "terminal_info_id",
+        "input_kinds": [
+          "Text"
+        ],
+        "ops": [
+          "Eq"
+        ],
+        "projectable": true,
+        "values": []
+      },
+      {
+        "authorized": true,
+        "column": "IP",
+        "computed": false,
+        "dataset": "terminal_info",
+        "filterable": true,
+        "groupable": false,
+        "half_open": false,
+        "id": "terminal_info_ip",
+        "input_kinds": [
+          "Text"
+        ],
+        "ops": [
+          "Eq",
+          "Ne",
+          "Contains",
+          "NotContains",
+          "StartsWith",
+          "EndsWith"
+        ],
+        "projectable": true,
+        "values": []
+      },
+      {
+        "authorized": true,
+        "column": "MAC",
+        "computed": false,
+        "dataset": "terminal_info",
+        "filterable": true,
+        "groupable": false,
+        "half_open": false,
+        "id": "terminal_info_mac",
+        "input_kinds": [
+          "Text"
+        ],
+        "ops": [
+          "Eq",
+          "Ne",
+          "Contains",
+          "NotContains",
+          "StartsWith",
+          "EndsWith"
+        ],
+        "projectable": true,
+        "values": []
+      },
+      {
+        "authorized": true,
+        "column": "NAME",
+        "computed": false,
+        "dataset": "terminal_info",
+        "filterable": true,
+        "groupable": false,
+        "half_open": false,
+        "id": "terminal_info_name",
+        "input_kinds": [
+          "Text"
+        ],
+        "ops": [
+          "Eq",
+          "Ne",
+          "Contains",
+          "NotContains",
+          "StartsWith",
+          "EndsWith"
+        ],
+        "projectable": true,
+        "values": []
       },
       {
         "authorized": true,

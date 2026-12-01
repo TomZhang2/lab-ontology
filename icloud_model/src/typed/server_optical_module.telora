@@ -1,3 +1,4 @@
+use super::site as site;
 use ontology::quantity as count_quantity;
 use super::classifications as classes;
 use ontology::semantic as domain;
@@ -77,7 +78,7 @@ type PhysicalServerOpticalModule = struct {
     source_neResId: domain::Reference(server::ServerByOriginId),
     @m::column("projectId")
     @g::exact("source_PhysicalServerOpticalModule__projectId")
-    source_projectId: String,
+    source_projectId: domain::Reference(site::SiteById),
     @m::column("ifName")
     @g::search("source_PhysicalServerOpticalModule__ifName")
     source_ifName: String,

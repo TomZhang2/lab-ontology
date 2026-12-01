@@ -102,7 +102,7 @@ type IEntPonElement = struct {
     source_esn: Option(String),
     @m::column("projectId")
     @g::exact("pon_olt_role__projectId")
-    source_projectId: i::SiteId,
+    source_projectId: String,
 };
 def subject: r::Endpoint = domain::endpoint(IEntPonElement.type, "id");
 def parent: r::Endpoint = domain::endpoint(IEntPonElement.type, "source_parentOltResId");

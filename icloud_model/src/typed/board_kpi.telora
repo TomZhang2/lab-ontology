@@ -1,3 +1,4 @@
+use super::site as site;
 use ontology::quantity as statistic_quantity;
 use ontology::relations as r;
 use ontology::ontology as edsl;
@@ -41,7 +42,7 @@ type NetworkDeviceBoardKPI = struct {
     source_parentId: String,
     @m::column("projectId")
     @g::exact("source_NetworkDeviceBoardKPI__projectId")
-    source_projectId: String,
+    source_projectId: domain::Reference(site::SiteById),
     @m::column("cpuUsage")
     @g::view("source_NetworkDeviceBoardKPI__cpuUsage", True, g::numeric_filters)
     @samples::field(

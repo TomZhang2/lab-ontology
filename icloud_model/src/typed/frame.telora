@@ -1,3 +1,4 @@
+use super::site as site;
 use super::component_health as health;
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
@@ -38,7 +39,7 @@ type IEnterpriseFrame = struct {
     source_remark: Option(String),
     @m::column("projectId")
     @g::exact("frame__projectId")
-    source_projectId: Option(String),
+    source_projectId: Option(domain::Reference(site::SiteById)),
     @m::column("frameDn")
     @g::exact("frame__frameDn")
     frame_dn: FrameByDn,

@@ -1,3 +1,4 @@
+use super::site as site;
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
 use ontology::knowledge_policy as knowledge_policy;
@@ -61,7 +62,7 @@ type PhysicalServerNetworkAdapter = struct {
     source_nativeId: String,
     @m::column("projectId")
     @g::exact("source_PhysicalServerNetworkAdapter__projectId")
-    source_projectId: String,
+    source_projectId: domain::Reference(site::SiteById),
     @m::column("model")
     @g::search("source_PhysicalServerNetworkAdapter__model")
     source_model: String,

@@ -1,3 +1,4 @@
+use super::site as site;
 use super::classifications as classes;
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
@@ -41,7 +42,7 @@ type IEnterpriseNetworkLTP = struct {
     source_isPort: Option(Bool),
     @m::column("projectId")
     @g::exact("port__projectId")
-    source_projectId: Option(String),
+    source_projectId: Option(domain::Reference(site::SiteById)),
     @g::exact("port_id")
     id: PortById,
     @m::column("tenantId")

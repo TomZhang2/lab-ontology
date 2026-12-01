@@ -1,3 +1,4 @@
+use super::site as site;
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
 use ontology::knowledge_policy as knowledge_policy;
@@ -43,7 +44,7 @@ type PhysicalServerPort = struct {
     source_macAddress: String,
     @m::column("projectId")
     @g::exact("source_PhysicalServerPort__projectId")
-    source_projectId: String,
+    source_projectId: domain::Reference(site::SiteById),
     @m::column("parentResId")
     @g::exact("source_PhysicalServerPort__parentResId")
     source_parentResId: domain::Reference(server::ServerByOriginId),

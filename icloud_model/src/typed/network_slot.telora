@@ -1,3 +1,4 @@
+use super::site as site;
 use super::component_health as health;
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
@@ -70,7 +71,7 @@ type IEnterpriseSlot = struct {
     source_adminstatus: NetworkSlotAdminstatus,
     @m::column("projectId")
     @g::exact("network_slot__projectId")
-    source_projectId: String,
+    source_projectId: domain::Reference(site::SiteById),
 };
 def subject: r::Endpoint = domain::endpoint(IEnterpriseSlot.type, "id");
 def tenant: r::Endpoint = domain::endpoint(IEnterpriseSlot.type, "source_tenantId");

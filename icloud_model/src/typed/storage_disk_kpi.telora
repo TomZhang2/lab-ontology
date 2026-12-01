@@ -15,6 +15,7 @@ use ontology::ontology as edsl;
 use ontology::query as qb;
 use ontology::quantity::{EffectiveCount};
 use super::storage_disk as disk;
+use super::storage as storage;
 type StorageDiskSampledById = disk::StorageDiskById;
 # TODO(#58)：KB 的字节倍率未确认；不提供隐式转换。
 @presentation::calculations(
@@ -49,7 +50,7 @@ type StorageHardDriveKPI = struct {
     source_tenantId: Option(domain::Reference(i::TenantById)),
     @m::column("parentId")
     @g::exact("source_StorageHardDriveKPI__parentId")
-    source_parentId: Option(String),
+    source_parentId: Option(domain::Reference(storage::StorageById)),
     @m::column("projectId")
     @g::exact("source_StorageHardDriveKPI__projectId")
     source_projectId: Option(String),

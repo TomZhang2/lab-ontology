@@ -27,7 +27,11 @@ type StorageDeviceKPI = struct {
     source_tenantId: Option(domain::Reference(i::TenantById)),
     @m::column("parentId")
     @g::exact("source_StorageDeviceKPI__parentId")
-    source_parentId: Option(String),
+    @domain::targets([
+        {name: "storage_parent", identity: storage::StorageById.type}.ty!(domain::ReferenceTarget),
+        {name: "fc_parent", identity: fc::FcSwitchById.type}.ty!(domain::ReferenceTarget)
+    ])
+    source_parentId: Option(domain::Reference(String)),
     @m::column("projectId")
     @g::exact("source_StorageDeviceKPI__projectId")
     source_projectId: Option(String),

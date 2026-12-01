@@ -1,3 +1,4 @@
+use super::site as site;
 use super::metric_values as metric;
 use ontology::quantity as statistic_quantity;
 use ontology::quantity as presentation;
@@ -67,7 +68,7 @@ type NetworkDeviceInterfaceKPI = struct {
     source_parentId: String,
     @m::column("projectId")
     @g::exact("interface_kpi__projectId")
-    source_projectId: String,
+    source_projectId: domain::Reference(site::SiteById),
     @m::column("interfaceName")
     @g::search("interface_kpi__interfaceName")
     @domain::attribute("source_interfaceName")

@@ -1,3 +1,4 @@
+use super::site as site;
 use super::metric_values as metric;
 use ontology::quantity as statistic_quantity;
 use ontology::relations as r;
@@ -47,7 +48,7 @@ type NetworkAPKPI = struct {
     source_parentId: String,
     @m::column("projectId")
     @g::exact("source_NetworkAPKPI__projectId")
-    source_projectId: String,
+    source_projectId: domain::Reference(site::SiteById),
     @m::column("hwCurrAssStationCount")
     @g::view("source_NetworkAPKPI__hwCurrAssStationCount", True, g::numeric_filters)
     @samples::field(

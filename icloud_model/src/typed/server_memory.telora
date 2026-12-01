@@ -1,3 +1,4 @@
+use super::site as site;
 use super::classifications as classes;
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
@@ -69,7 +70,7 @@ type PhysicalServerMemory = struct {
     source_dn: String,
     @m::column("projectId")
     @g::exact("server_memory__projectId")
-    source_projectId: String,
+    source_projectId: domain::Reference(site::SiteById),
 };
 
 def subject: r::Endpoint = domain::endpoint(PhysicalServerMemory.type, "id");

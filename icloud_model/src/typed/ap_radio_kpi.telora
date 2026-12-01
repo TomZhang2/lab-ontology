@@ -1,3 +1,4 @@
+use super::site as site;
 use super::metric_values as metric;
 use ontology::quantity as statistic_quantity;
 use ontology::relations as r;
@@ -47,7 +48,7 @@ type NetworkApRadioKPI = struct {
     source_parentId: domain::Reference(i::DeviceById),
     @m::column("projectId")
     @g::exact("source_NetworkApRadioKPI__projectId")
-    source_projectId: String,
+    source_projectId: domain::Reference(site::SiteById),
     @m::column("frequency")
     @g::exact("source_NetworkApRadioKPI__frequency")
     source_frequency: SourceNetworkApRadioKPIFrequency,
