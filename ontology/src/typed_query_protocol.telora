@@ -1459,7 +1459,7 @@ type UnionColumn = struct {
 };
 type UnionTemplate = struct {
     container: String, receipt: Receipt, columns: Array(UnionColumn), max_rows: Int,
-    union_branches: Array(UnionLeaf), sql: String, total_sql: String
+    union_branches: Array(UnionLeaf), sql: String, total_sql: Option(String)
 };
 type UnionLeaf = struct {
     container: String,
@@ -1523,13 +1523,19 @@ def check_type: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(typed::Re
             }
         },
         Some(branches) => {
-            let grouped = array::length(request.steps) == 4;
+            let size = array::length(request.steps);
+            let distinct = size > 0 && request.steps[size - 1].kind == "count_distinct";
+            let grouped = size == (if distinct { 3 } else { 4 });
             let order_index = if grouped { 2 } else { 0 };
             if array::length(branches) < 2 ||
-                (!grouped && array::length(request.steps) != 2) ||
                 (grouped && (request.steps[0].kind != "group_by" || request.steps[1].kind != "project")) ||
-                request.steps[order_index].kind != "order_by" || request.steps[order_index + 1].kind != "take" {
-                fail!("remote union_all requires global order_by and top or take, optionally after group_by and project", envelope.intent)
+                (if distinct {
+                    size != order_index + 1
+                } else {
+                    size != order_index + 2 || request.steps[order_index].kind != "order_by" ||
+                        request.steps[order_index + 1].kind != "take"
+                }) {
+                fail!("remote union_all requires terminal count_distinct or global order_by and top or take", envelope.intent)
             } else { () };
             let checked = array::map(branches, fn(branch) {
                 let plan = codec::decode@[Intent](branch).unwrap!();
@@ -1659,58 +1665,73 @@ def check_type: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(typed::Re
                     array::map(output, fn(item) { item.1 }))
             } else { (input_sql, columns) };
             let columns = population.1;
-            let order = codec::decode@[Ordering](request.steps[order_index].body).unwrap!();
-            if order.terms == [] { fail!("union_all requires a global ordering", request.steps[0].body) } else { () };
-            let published = typed::collect(payload, "").types;
-            let order_sql = string::join(array::map(order.terms, fn(term) {
-                let key = codec::decode@[Output](term.value).unwrap!();
-                let column = match array::find(columns, fn(c) { key.kind == "output" && c.name == key.name }) {
-                    Some(c) => c,
-                    None => fail!("union_all ordering requires a projected output", term.value)
-                };
-                let name = quote(key.name);
-                let order_key = if typed::primary(column.logical) && column.logical != "Bool" {
-                    name
-                } else {
-                    match array::find(published, fn(t) { t.logical == column.logical }) {
-                        None => fail!("union_all ordering requires a projected scalar with declared ordering", term.value),
-                        Some(t) => if scalars::time_role(t.ty) != None {
-                            name
-                        } else if types::describe(t.ty).variants != [] {
-                            let ranks = ev::itag_order(t.ty);
-                            if ranks == [] {
-                                fail!("union_all enum ordering requires declared business ordering", term.value)
-                            } else if t.storage == intent::ResultType::Int {
-                                name
-                            } else {
-                                let cases = string::join(array::map(array::enumerate(ranks), fn(rank) {
-                                    let label = string::replace(rank.1, "'", "''");
-                                    `WHEN '\{label}' THEN \{rank.0}`
-                                }), " ");
-                                `(CASE \{name} \{cases} END)`
-                            }
-                        } else {
-                            match quantity::calculation_policy(t.ty) {
-                                Some(ops) => if array::any(ops, fn(op) { op == quantity::Calculation::Compare }) {
-                                    name
-                                } else { fail!("union_all ordering requires Compare", term.value) },
-                                None => fail!("union_all ordering requires a projected scalar with declared ordering", term.value)
-                            }
-                        }
-                    }
-                };
-                let direction = match term.direction { qb::Ordering::Asc => "ASC", qb::Ordering::Desc => "DESC" };
-                let nulls = if postgres || uql {
-                    match term.direction { qb::Ordering::Asc => " NULLS FIRST", qb::Ordering::Desc => " NULLS LAST" }
-                } else { "" };
-                `\{order_key} \{direction}\{nulls}`
-            }), ", ");
-            let take = qb::public_take(codec::decode@[Take](request.steps[order_index + 1].body).unwrap!().count);
             let receipt = {contractId: contract_id, inputDigest: hash::sha256(json::stringify(envelope.intent)),
                 consumedStepIds: array::map(request.steps, fn(step) { step.id })}.ty!(Receipt);
-            codec::encode({container: "table", receipt, columns, max_rows: take, union_branches: checked,
-                sql: `SELECT * FROM (\{population.0}) AS __dari_union_result ORDER BY \{order_sql} LIMIT \{take}`,
-                total_sql: `SELECT COUNT(*) AS total FROM (\{population.0}) AS __dari_union_result`}.ty!(UnionTemplate))
+            if distinct {
+                let step = request.steps[size - 1];
+                let selected = codec::decode@[CountDistinct](step.body).unwrap!();
+                if !payload.profile.allow_distinct || !qb::is_sql_identifier(selected.column) ||
+                    !array::any(columns, fn(column) { column.name == selected.column }) {
+                    fail!("count_distinct requires a projected column and distinct capability", step.body)
+                } else { () };
+                let output: UnionColumn = {name: "count", type: intent::ResultType::Int, logical: "Int", nullable: False};
+                codec::encode({
+                    container: "table", receipt, columns: [output], max_rows: 1, union_branches: checked,
+                    sql: `SELECT COUNT(DISTINCT \{quote(selected.column)}) AS \{quote("count")} FROM (\{population.0}) AS __dari_population`,
+                    total_sql: None
+                }.ty!(UnionTemplate))
+            } else {
+                let order = codec::decode@[Ordering](request.steps[order_index].body).unwrap!();
+                if order.terms == [] { fail!("union_all requires a global ordering", request.steps[0].body) } else { () };
+                let published = typed::collect(payload, "").types;
+                let order_sql = string::join(array::map(order.terms, fn(term) {
+                    let key = codec::decode@[Output](term.value).unwrap!();
+                    let column = match array::find(columns, fn(c) { key.kind == "output" && c.name == key.name }) {
+                        Some(c) => c,
+                        None => fail!("union_all ordering requires a projected output", term.value)
+                    };
+                    let name = quote(key.name);
+                    let order_key = if typed::primary(column.logical) && column.logical != "Bool" {
+                        name
+                    } else {
+                        match array::find(published, fn(t) { t.logical == column.logical }) {
+                            None => fail!("union_all ordering requires a projected scalar with declared ordering", term.value),
+                            Some(t) => if scalars::time_role(t.ty) != None {
+                                name
+                            } else if types::describe(t.ty).variants != [] {
+                                let ranks = ev::itag_order(t.ty);
+                                if ranks == [] {
+                                    fail!("union_all enum ordering requires declared business ordering", term.value)
+                                } else if t.storage == intent::ResultType::Int {
+                                    name
+                                } else {
+                                    let cases = string::join(array::map(array::enumerate(ranks), fn(rank) {
+                                        let label = string::replace(rank.1, "'", "''");
+                                        `WHEN '\{label}' THEN \{rank.0}`
+                                    }), " ");
+                                    `(CASE \{name} \{cases} END)`
+                                }
+                            } else {
+                                match quantity::calculation_policy(t.ty) {
+                                    Some(ops) => if array::any(ops, fn(op) { op == quantity::Calculation::Compare }) {
+                                        name
+                                    } else { fail!("union_all ordering requires Compare", term.value) },
+                                    None => fail!("union_all ordering requires a projected scalar with declared ordering", term.value)
+                                }
+                            }
+                        }
+                    };
+                    let direction = match term.direction { qb::Ordering::Asc => "ASC", qb::Ordering::Desc => "DESC" };
+                    let nulls = if postgres || uql {
+                        match term.direction { qb::Ordering::Asc => " NULLS FIRST", qb::Ordering::Desc => " NULLS LAST" }
+                    } else { "" };
+                    `\{order_key} \{direction}\{nulls}`
+                }), ", ");
+                let take = qb::public_take(codec::decode@[Take](request.steps[order_index + 1].body).unwrap!().count);
+                codec::encode({container: "table", receipt, columns, max_rows: take, union_branches: checked,
+                    sql: `SELECT * FROM (\{population.0}) AS __dari_union_result ORDER BY \{order_sql} LIMIT \{take}`,
+                    total_sql: Some(`SELECT COUNT(*) AS total FROM (\{population.0}) AS __dari_union_result`)}.ty!(UnionTemplate))
+            }
         }
     }
 };

@@ -16,6 +16,10 @@ type ComponentId = struct(String);
 type ServerMemoryById = struct(ComponentId);
 # 保留源MB编码，不自动转换为Bytes或推断二进制倍率
 use ontology::quantity::{IntegerMegabytes};
+use ontology::samples as samples;
+def capacity_statistics: samples::Group(IntegerMegabytes) = samples::group(
+    "server_memory_capacity", IntegerMegabytes.type, samples::Statistic::Sum, [], None
+);
 @domain::subject("ServerMemory", "id")
 @g::groupable(["server_memory__healthStatus", "server_memory__type"])
 @domain::record_counts(["server_memory_count"])
@@ -58,6 +62,10 @@ type PhysicalServerMemory = struct {
     source_frequency: Int,
     @m::column("capacity")
     @g::view("server_memory__capacity", True, g::numeric_filters)
+    @samples::field(
+        capacity_statistics,
+        [{statistic: samples::Statistic::Sum, publish: "server_memory_total_capacity"}]
+    )
     source_capacity: IntegerMegabytes,
     @m::column("model")
     @g::search("server_memory__model")
