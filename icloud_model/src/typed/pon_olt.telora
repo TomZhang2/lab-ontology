@@ -14,6 +14,7 @@ use super::pon_device as p;
 @g::groupable(["EntPonElement_unifiedStatus", "pon_olt_role__adminState"])
 @domain::record_counts(["olt_count"])
 @domain::dataset("pon_olt_role", "EntPonElement", ["id"])
+@domain::relations([r::relation("pon_olt_belongs_to_tenant", tenant, i::tenant_subject, {from: edsl::Cardinality::Many0, to: edsl::Cardinality::Optional})])
 type IEntPonElement = struct {
     @g::exact("pon_olt_id")
     id: p::PonElementById,
@@ -71,7 +72,7 @@ type IEntPonElement = struct {
     source_refParentSubnet: i::SiteId,
     @m::column("tenantId")
     @g::exact("pon_olt_role__tenantId")
-    source_tenantId: i::TenantId,
+    source_tenantId: domain::Reference(i::TenantById),
     @m::column("createTime")
     @g::field_view(
         g::dimension_group(
@@ -104,6 +105,7 @@ type IEntPonElement = struct {
     @g::exact("pon_olt_role__projectId")
     source_projectId: String,
 };
+def tenant: r::Endpoint = domain::endpoint(IEntPonElement.type, "source_tenantId");
 def subject: r::Endpoint = domain::endpoint(IEntPonElement.type, "id");
 def parent: r::Endpoint = domain::endpoint(IEntPonElement.type, "source_parentOltResId");
 @knowledge_policy::reverse_references(True)

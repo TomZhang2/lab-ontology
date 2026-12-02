@@ -21,6 +21,7 @@ use std::pipeline as pipeline;
 use std::hash as hash;
 type InputType = typed_query::PublishedType;
 type Contract = struct {
+    cast_targets: Array(protocol::CastContract),
     contract_id: String,
     abi_version: String,
     datasets: Array(typed_query::Dataset),
@@ -33,20 +34,27 @@ type ContractBody = struct {
     datasets: Array(typed_query::Dataset),
     relations: Array(typed_query::Relation),
     types: Array(InputType),
-    codec_module: String
+    codec_module: String,
+    casts_digest: String
 };
 type Program = struct {
     contract: Value,
     transform: Fn(Value) -> Value
 };
 
-def prepare: Fn(edsl::PreparedPayload, String, Array((String, typed_query::TypeRef))) -> Program = fn(
+def prepare_with_casts: Fn(edsl::PreparedPayload, String, Array((String, typed_query::TypeRef)), Array(protocol::DeviceCast)) -> Program = fn(
     model,
     namespace,
-    input_declarations
+    input_declarations,
+    casts
 ) {
     let collected: typed_query::Collected = typed_query::collect(model, namespace);
-    let catalog: Array(typed_query::Dataset) = collected.datasets;
+    let catalog = array::map(collected.datasets, fn(dataset) {
+        match array::find(casts, fn(mapping) { mapping.dataset == dataset.symbol }) {
+            Some(mapping) => dataset <~ {symbol: mapping.symbol},
+            None => dataset,
+        }
+    });
     let relations: Array(typed_query::Relation) = typed_query::relation_symbols(model, namespace);
     let input_refs: Array(typed_query::TypeRef) = array::map(
         input_declarations,
@@ -109,7 +117,8 @@ def prepare: Fn(edsl::PreparedPayload, String, Array((String, typed_query::TypeR
                     datasets: catalog,
                     relations,
                     types: public_types,
-                    codec_module
+                    codec_module,
+                    casts_digest: hash::sha256(json::stringify(codec::encode(array::map(casts, protocol::cast_fingerprint))))
                 }.ty!(ContractBody)
             )
         )
@@ -119,6 +128,7 @@ def prepare: Fn(edsl::PreparedPayload, String, Array((String, typed_query::TypeR
         contract: codec::encode(
             {
                 contract_id,
+                cast_targets: array::map(casts, protocol::cast_contract),
                 abi_version: "dari-model/v3",
                 datasets: catalog,
                 relations,
@@ -127,24 +137,28 @@ def prepare: Fn(edsl::PreparedPayload, String, Array((String, typed_query::TypeR
             }.ty!(Contract)
         ),
         transform: fn(input) {
-            protocol::check_type(model, catalog, relations, contract_id, input)
+            protocol::check_with_casts(model, catalog, relations, contract_id, casts, input)
         }
     }.ty!(Program)
 };
 
+def prepare: Fn(edsl::PreparedPayload, String, Array((String, typed_query::TypeRef))) -> Program =
+    fn(model, namespace, aliases) { prepare_with_casts(model, namespace, aliases, []) };
+
 # 构建期计算目录和 codec，运行期只保留发布合同与查询闭包。
-def stage: Fn(
+pub def stage_with_casts: Fn(
     String,
     Array(Type),
     query::PlanProfile,
     String,
-    Array((String, typed_query::TypeRef))
-) -> Program = fn(revision, roots, profile, namespace, aliases) {
+    Array((String, typed_query::TypeRef)),
+    Array(protocol::DeviceCast)
+) -> Program = fn(revision, roots, profile, namespace, aliases, casts) {
     build::stage(
         fn() {
             let definition = semantic::define(revision, roots, profile);
             let prepared = world::prepare(definition);
-            let program = prepare(prepared.payload, namespace, aliases);
+            let program = prepare_with_casts(prepared.payload, namespace, aliases, casts);
             {
                 runtime: program,
                 information: dict::from_pairs(
@@ -157,6 +171,11 @@ def stage: Fn(
         }
     )
 };
+
+def stage: Fn(String, Array(Type), query::PlanProfile, String, Array((String, typed_query::TypeRef))) -> Program =
+    fn(revision, roots, profile, namespace, aliases) {
+        stage_with_casts(revision, roots, profile, namespace, aliases, [])
+    };
 
 type Request = struct {
     method: String,

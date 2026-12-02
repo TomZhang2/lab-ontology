@@ -3,9 +3,35 @@ pub mod typed;
 use ontology::publication;
 use ontology::typed_query;
 use ontology::intent;
+use ontology::typed_query_protocol as protocol;
 use std::transform_service as service;
 use std::value::{Value};
+type DeviceKind = enum { Network, Server, Storage, Pon, Collaboration };
+def device_kind_ref: typed_query::TypeRef = typed_query::type_ref(DeviceKind.type, intent::ResultType::String);
+type DeviceById = struct(String);
+type DeviceBase = struct {
+    device_id: DeviceById,
+    name: String,
+    ip: String,
+    _kind: DeviceKind
+};
+def identity_ref: typed_query::TypeRef = typed_query::type_ref(DeviceById.type, intent::ResultType::String);
+def device_cast: Fn(String, String, String, String, String, String) -> protocol::DeviceCast =
+    fn(dataset, symbol, identity, label, ip, variant) {
+        {dataset, symbol, target: "ic::DeviceBase", target_shape: DeviceBase.type, identity, label, ip, identity_type: identity_ref.logical, variant_type: device_kind_ref.logical, variant_enum: DeviceKind.type, variant}.ty!(protocol::DeviceCast)
+    };
+def casts: Array(protocol::DeviceCast) = [
+    device_cast("ic::network_device", "ic::NETWORK_DEVICE", "device_id", "device_name", "device_ip_address", "Network"),
+    device_cast("ic::server_device", "ic::SERVER_DEVICE", "server_device__id", "server_name", "server_ip_address", "Server"),
+    device_cast("ic::storage_device", "ic::STORAGE_DEVICE", "storage_device_id", "storage_device__name", "storage_device__ipAddress", "Storage"),
+    device_cast("ic::source_FCSwitchDevice", "ic::FC_SWITCH", "source_FCSwitchDevice__id", "source_FCSwitchDevice__name", "source_FCSwitchDevice__ipAddress", "Storage"),
+    device_cast("ic::pon_olt_role", "ic::PON_OLT", "pon_olt_id", "pon_olt_name", "pon_olt_role__ipAddress", "Pon"),
+    device_cast("ic::pon_onu_role", "ic::PON_ONU", "pon_onu_id", "pon_onu_name", "pon_onu_role__ipAddress", "Pon"),
+    device_cast("ic::source_EntCollaborationElement", "ic::COLLABORATION_DEVICE", "source_EntCollaborationElement__id", "source_EntCollaborationElement__name", "source_EntCollaborationElement__ipAddress", "Collaboration"),
+];
 def input_declarations: Array((String, typed_query::TypeRef)) = [
+    ("ic::DeviceKind", device_kind_ref),
+    ("ic::DeviceById", identity_ref),
     (
         "ic::AlarmSeverity",
         typed_query::type_ref(typed::current_alarm::AlarmSeverity.type, intent::ResultType::String)
@@ -16,12 +42,13 @@ def input_declarations: Array((String, typed_query::TypeRef)) = [
     )
 ];
 
-def program: publication::Program = publication::stage(
+def program: publication::Program = publication::stage_with_casts(
     typed::revision,
     typed::roots,
     typed::plan_profile,
     "ic",
-    input_declarations
+    input_declarations,
+    casts
 );
 type ModelService = struct {
     program: publication::Program

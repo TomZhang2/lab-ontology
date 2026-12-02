@@ -18,6 +18,7 @@ type DeviceCatalogById = struct(CatalogId);
 
 @domain::record_counts(["device_catalog_count"])
 @domain::dataset("source_T_DEVICE_ALL", "V_DEVICE_ALL", ["source_ID"])
+@edsl::dataset_description("设备摘要目录", "用于查询目录自身登记的摘要记录。跨设备域按 IP 查找全部设备时，按各设备域台账筛选，转换到 DeviceBase 后合并。")
 type TDeviceAll = struct {
     @m::column("ESN")
     @g::exact("source_T_DEVICE_ALL__ESN")
