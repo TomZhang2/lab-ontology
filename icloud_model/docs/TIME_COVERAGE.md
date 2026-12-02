@@ -6,12 +6,7 @@
 
 NetworkCellLinkQualityKPI、NetworkCellLinkTrafficKPI、PonDeviceEthernetPortKPI、PonDeviceOnuKPI 使用资源身份与 UTC 采集时间组成采样 grain。`resId` 指代采样资源，不能单独唯一定位跨时刻的采样记录。来源核对依据维护在 `source_exceptions.json` 的 sampling_grains，生成契约使用相同键。
 
-`source_audit` 从当前准备模型导出字段时间信息，覆盖 50 个数据集的 46 项字段时间声明。来源目录用于核对编码证据；元数据缺少单位时不把字段名称当成单位证明。
-
-```sh
-node scripts/export-icloud-audit.mjs "$TMPDIR/ic-source-audit.json"
-node scripts/check-icloud-source.mjs "$TMPDIR/ic-source-audit.json"
-```
+时间字段和窗口能力通过模型的知识发布核对。来源目录提供编码证据，字段名称本身无法证明单位。
 
 UTC 和地区分桶的通用证明在 ontology 的时间验收中；IC 的查询结果保留模型发布的业务时间类型。
 

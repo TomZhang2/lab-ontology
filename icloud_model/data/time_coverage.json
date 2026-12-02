@@ -1,6 +1,6 @@
 {
   "model_revision": "icloud-source-v7",
-  "dataset_count": 50,
+  "dataset_count": 49,
   "field_counts": {
     "PublishedWindow": 44,
     "RoleOnly": 2
@@ -2294,12 +2294,6 @@
           ]
         }
       ]
-    },
-    {
-      "dataset": "source_T_DEVICE_ALL",
-      "table": "T_DEVICE_ALL",
-      "disposition": "NoTimeColumns",
-      "fields": []
     }
   ],
   "errors": []

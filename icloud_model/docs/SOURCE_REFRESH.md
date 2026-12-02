@@ -12,8 +12,5 @@
 
 1. 更新 source_catalog 并核对源文件散列
 2. 在对应声明模块维护类型、字段映射、能力与外置关系
-3. 使用 export-icloud-audit.mjs 导出当前模型，并运行 check-icloud-source.mjs
-4. 执行 [模型验收](TYPED_MIGRATION.md#验收)
-5. 涉及合成数据合同的变更，同步 generation-contract.json 并核对生成数据
-
-来源审计不参与服务初始化，也不生成另一份 Telora 模型。所有有效来源关系必须有已发布的对应条件；缺失、错配或误发布被排除关系都会使审计失败。
+3. 执行 [模型验收](TYPED_MIGRATION.md#验收)
+4. 涉及合成数据合同的变更，同步 generation-contract.json 并核对生成数据

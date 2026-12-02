@@ -13,13 +13,6 @@
 - 时间类型与物理编码分离，时间窗口和分桶能力由模型显式发布
 - `groups::groupable` 独立声明可用于聚合分组的维度；称谓、原始数字和原始分类字段不因可投影而自动获得分组能力，时间桶按桶声明授权
 
-使用以下命令核对编译准备后的事实，避免从源码文本重新推导声明。
-
-```sh
-node scripts/export-icloud-audit.mjs "$TMPDIR/ic-source-audit.json"
-node scripts/check-icloud-source.mjs "$TMPDIR/ic-source-audit.json"
-```
-
 知识与 DARI 契约共享当前模型载荷，完整验收见 [类型模型](TYPED_MIGRATION.md#验收)。
 
 ## 资源角色与统计总体

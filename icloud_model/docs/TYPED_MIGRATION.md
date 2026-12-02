@@ -8,13 +8,12 @@
 
 字段视图使用 `g::view` 从字段类型推导类型与可空性；业务类型继承单位，主体由明确的身份绑定派生。查询授权、记录 grain 与业务身份保持独立。来源同义关系合并为一个可正反向遍历的符号，原始名称保留在 `relations::sources`。
 
-当前模型包含 50 个数据集，对应 48 张来源表；PON 角色数据集可共享物理表。没有来源唯一性证据的表允许没有 grain，主体字段本身不证明唯一性。
+当前模型包含 48 个数据集，对应 46 张来源表；PON 角色数据集可共享物理表。没有来源唯一性证据的表允许没有 grain，主体字段本身不证明唯一性。
 
 ## 服务边界
 
 - `src/lib.telora`：统一模型服务，通过 publication::stage 一次准备并发布知识、公开类型、codec 和转换契约
 - `src/hosted.telora`：主服务的部署入口
-- `src/source_audit.telora`：来源审计导出，供隔离审计工具使用
 
 服务槽为 `ontology/model`，请求为 `{method, input}`：`contract` 返回公开目录与 codec，`transform` 将类型化意图转换为参数化 SQL、结果类型、上界及证明凭据。全量知识随同一个 Wasm 的 `ontology.knowledge` 元数据发布。
 
@@ -25,8 +24,6 @@
 临时目录由调用环境指定，使用 release 编译器。
 
 ```sh
-node scripts/export-icloud-audit.mjs "$TMPDIR/ic-source-audit.json"
-node scripts/check-icloud-source.mjs "$TMPDIR/ic-source-audit.json"
 bin/telora -C icloud_model build @src/lib --staged \
   --initialization-fuel 400000 --request-fuel 100000 --with-memory-limit 2048 \
   -o "$TMPDIR/ic-service.wasm"
@@ -39,9 +36,9 @@ node scripts/check-icloud-grain-quantities.mjs "$TMPDIR/ic-service.wasm" \
 node icloud_model/tests/semantic-knowledge.mjs "$TMPDIR/ic-service.wasm"
 ```
 
-来源审计核对物理字段，以及全部 97 条来源关系条件；网络光模块租户和存储磁盘 KPI 的连接字段采用 corpus 已补齐的来源契约，依据记录在 source_exceptions。统一制品验收核对全量知识与查询目录一致，并为全部 50 个数据集转换查询计划；关闭模型通道后，在内存 SQLite 上复用同一计划绑定不同参数及常量。查询内核的样本统计、空总体、分类映射、IPv4、计数、Latest、GraphPair、GraphUnion 等能力由对应的内核测试独立验收。
+统一制品验收核对全量知识与查询目录一致，并为各数据集转换查询计划；关闭模型通道后，在内存 SQLite 上复用同一计划绑定不同参数及常量。查询内核的样本统计、空总体、分类映射、IPv4、计数、Latest、GraphPair、GraphUnion 等能力由对应的内核测试独立验收。
 
-必要的通用查询能力由 ontology/tests/semantic_model、semantic_lowering 和 publication 验收；IC 的具名映射由 tests/mapped_pon 及其运行脚本验收；tests/source-relations.json 列出需要独立 SQL 种子验收的关系，包括联合键、射频父设备及物理链路 A/Z 端点。
+必要的通用查询能力由 ontology/tests/semantic_model、semantic_lowering 和 publication 验收；IC 的具名映射由 tests/mapped_pon 及其运行脚本验收。
 
 ## 来源契约补齐
 

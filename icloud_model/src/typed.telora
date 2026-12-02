@@ -52,7 +52,6 @@ pub mod storage_disk;
 pub mod storage_port;
 pub mod storage_device_kpi;
 pub mod storage_disk_kpi;
-pub mod device_catalog;
 use std::array as array;
 use ontology::model as m;
 use self::inventory as inventory;
@@ -111,7 +110,6 @@ def roots: Array(Type) = [
     storage_port::SysStoragePort.type,
     storage_device_kpi::StorageDeviceKPI.type,
     storage_disk_kpi::StorageHardDriveKPI.type,
-    device_catalog::TDeviceAll.type,
 ];
 def plan_profile: ontology::query::PlanProfile = profile::profile;
 def payload: edsl::PreparedPayload = domain::payload(revision, roots, plan_profile);
