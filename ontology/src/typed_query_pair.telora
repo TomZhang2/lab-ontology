@@ -126,7 +126,7 @@ def check_type: Fn(edsl::PreparedPayload,Array(typed::Dataset),Value,typed::Dial
     let query = typed::build_query(dialect, ast, required);
     let total_query = if ast.selection != None {
         let population = typed::build_query(dialect, ast <~ {selection: None}, required);
-        Some(population <~ {sql: `SELECT COUNT(*) AS total FROM (\{population.sql}) AS __dari_population`})
+        Some(population <~ {sql: `SELECT COUNT(*) AS total FROM (\{population.sql}) AS \{typed::quote(dialect, "__dari_population")}`})
     } else {
         match ast.plan {
             qb::QueryPlan::JoinedGroups(joined) => {
@@ -134,13 +134,13 @@ def check_type: Fn(edsl::PreparedPayload,Array(typed::Dataset),Value,typed::Dial
                     plan: qb::QueryPlan::JoinedGroupCount(joined),
                     output_columns: None
                 }, []);
-                Some(population <~ {sql: `SELECT count AS total FROM (\{population.sql}) AS __dari_population`})
+                Some(population <~ {sql: `SELECT count AS total FROM (\{population.sql}) AS \{typed::quote(dialect, "__dari_population")}`})
             },
             _ => None,
         }
     };
-    let projection=string::join(array::map(request.projections,fn(p){`"\{column_name(p.node,p.id)}" AS "\{p.name}"`}),", ");
-    codec::encode({sql:`SELECT \{projection} FROM (\{query.sql}) AS __dari_pair`,total_sql: match total_query { Some(query) => Some(query.sql), None => None },
+    let projection=string::join(array::map(request.projections,fn(p){`\{typed::quote(dialect, column_name(p.node,p.id))} AS \{typed::quote(dialect, p.name)}`}),", ");
+    codec::encode({sql:`SELECT \{projection} FROM (\{query.sql}) AS \{typed::quote(dialect, "__dari_pair")}`,total_sql: match total_query { Some(query) => Some(query.sql), None => None },
             total_bindings: match total_query { Some(query) => Some(query.bindings), None => None },bindings:query.bindings,columns:public_columns,max_rows:qb::result_bound(ast)}.ty!(Template))
 };
 pub use self::{Rank,check_type};

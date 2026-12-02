@@ -228,6 +228,27 @@ pub def transform_accepts_uql_dialect: test::Test = test::should_ok(
         };
         if !string::contains(sql, "AS `__q_result`") {
             fail!("the UQL dialect must reach the UQL renderer", sql)
-        } else { () }
+        } else { () };
+        # 最终结果投影与 UQL 渲染器使用同一引用符，双引号只属于 Postgres 方言
+        if !string::contains(sql, " AS `id` FROM (") {
+            fail!("the UQL projection must quote identifiers with backticks", sql)
+        } else { () };
+        if string::contains(sql, "\"") {
+            fail!("the UQL projection must not use double quotes", sql)
+        } else { () };
+    }
+);
+# 最终结果层的标识符引用规则由普通投影与 pair 投影共用
+pub def final_projection_quote_follows_dialect: test::Test = test::should_ok(
+    fn() {
+        if typed_query::quote(typed_query::Dialect::Uql, "a") != "`a`" {
+            fail!("UQL must quote identifiers with backticks")
+        } else { () };
+        if typed_query::quote(typed_query::Dialect::Sqlite, "a") != "`a`" {
+            fail!("SQLite must quote identifiers with backticks")
+        } else { () };
+        if typed_query::quote(typed_query::Dialect::Postgres, "a") != "\"a\"" {
+            fail!("Postgres must quote identifiers with double quotes")
+        } else { () };
     }
 );

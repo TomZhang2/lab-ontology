@@ -787,6 +787,15 @@ def row_predicate: Fn(
 
 pub type Dialect = enum { Sqlite, Postgres, Uql };
 
+# 最终结果层的标识符引用符：Postgres 用双引号，SQLite 与 UQL 用反引号，与各方言渲染器的引用约定一致
+pub def quote: Fn(Dialect, String) -> String = fn(dialect, identifier) {
+    let mark = match dialect {
+        Dialect::Postgres => `"`,
+        _ => "`"
+    };
+    `\{mark}\{identifier}\{mark}`
+};
+
 pub def build_query: Fn(Dialect, qb::QueryAst, Array(String)) -> qb::Query = fn(dialect, ast, columns) {
     match dialect {
         Dialect::Sqlite => sqlite::build_query_not_none(ast, columns),
@@ -1053,7 +1062,7 @@ def check_type: Fn(edsl::PreparedPayload, Array(Dataset), Value, Dialect) -> Val
     let query = build_query(dialect, ast, nonnull_columns);
     let total_query = if ast.selection != None {
         let population = build_query(dialect, ast <~ {selection: None}, nonnull_columns);
-        Some(population <~ {sql: `SELECT COUNT(*) AS total FROM (\{population.sql}) AS __dari_population`})
+        Some(population <~ {sql: `SELECT COUNT(*) AS total FROM (\{population.sql}) AS \{quote(dialect, "__dari_population")}`})
     } else {
         None
     };
@@ -1131,14 +1140,14 @@ def check_type: Fn(edsl::PreparedPayload, Array(Dataset), Value, Dialect) -> Val
         array::map(
             request.projections,
             fn(p) {
-                `"\{p.node}_\{p.id}" AS "\{p.name}"`
+                `\{quote(dialect, `\{p.node}_\{p.id}`)} AS \{quote(dialect, p.name)}`
             }
         ),
         ", "
     );
     codec::encode(
         {
-            sql: `SELECT \{projection} FROM (\{query.sql}) AS __dari_result`,
+            sql: `SELECT \{projection} FROM (\{query.sql}) AS \{quote(dialect, "__dari_result")}`,
             total_sql: match total_query { Some(query) => Some(query.sql), None => None },
             total_bindings: match total_query { Some(query) => Some(query.bindings), None => None },
             bindings: query.bindings,
