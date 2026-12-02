@@ -1707,7 +1707,21 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
                         Some(mapping) => if alignment_target == Some(mapping.target) { () } else {
                             fail!("union_all device branches must cast_as the same published target", branches[entry.0])
                         },
-                        None => fail!("union_all device branch requires cast_as to align its business type", branches[entry.0]),
+                        None => {
+                            let source = entry.1.0;
+                            let peer = first.0;
+                            let common = array::find(casts, fn(candidate) {
+                                array::all(inputs, fn(branch) {
+                                    array::any(casts, fn(mapping) {
+                                        mapping.symbol == branch.0 && mapping.target == candidate.target
+                                    })
+                                })
+                            });
+                            match common {
+                                Some(mapping) => fail!(`union_all branch \{entry.0 + 1} (\{source}; first source \{peer}) requires cast_as(\{mapping.target})`, branches[entry.0]),
+                                None => fail!(`union_all branch \{entry.0 + 1} (\{source}; first source \{peer}) requires cast_as to align its business type`, branches[entry.0]),
+                            }
+                        },
                     }
                 });
                 ()
@@ -1782,13 +1796,23 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
                 })}
             });
             array::map(array::enumerate(checked), fn(entry) {
-                if array::length(entry.1.columns) != array::length(columns) ||
-                    !array::all(array::enumerate(entry.1.columns), fn(col) {
-                        let actual = col.1;
-                        let expected = columns[col.0];
-                        codec::encode(actual <~ {nullable: False}) == codec::encode(expected <~ {nullable: False})
-                    }) {
-                    fail!("union_all branches must project the same ordered business Schema", branches[entry.0])
+                let actual = entry.1.columns;
+                let differences = array::flat_map(array::enumerate(columns), fn(expected) {
+                    match array::get(actual, expected.0) {
+                        None => [`missing column \{expected.1.name} (position \{expected.0 + 1})`],
+                        Some(column) => if codec::encode(column <~ {nullable: False}) == codec::encode(expected.1 <~ {nullable: False}) {
+                            []
+                        } else {
+                            [`column \{expected.0 + 1}: \{column.name} (\{column.logical}) vs branch 1 \{expected.1.name} (\{expected.1.logical})`]
+                        },
+                    }
+                });
+                let extra = array::flat_map(array::enumerate(actual), fn(column) {
+                    if column.0 >= array::length(columns) { [`extra column \{column.1.name}`] } else { [] }
+                });
+                let all = array::concat([differences, extra]);
+                if all != [] {
+                    fail!(`union_all branch \{entry.0 + 1} Schema mismatch: \{string::join(all, " | ")}`, branches[entry.0])
                 } else { () }
             });
             let rows = quote("union_rows");
