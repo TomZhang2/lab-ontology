@@ -1,3 +1,4 @@
+use ontology::values as v;
 use super::site as site;
 use super::component_health as health;
 use ontology::semantic as domain;
@@ -28,6 +29,16 @@ type DiskCapacity = struct(Int);
 )
 @domain::dataset("source_PhysicalServerDisk", "PhysicalServerDisk", ["source_id"])
 @domain::relations(relations)
+@v::computed(
+    "server_disk_health",
+    "unified_status",
+    health::ServerComponentHealth.type,
+    [
+        v::member(health::ServerComponentHealth::Normal, [1]),
+        v::member(health::ServerComponentHealth::Fault, [2, 12])
+    ],
+    health::ServerComponentHealth::Other
+)
 type PhysicalServerDisk = struct {
     @m::column("name")
     @g::search("source_PhysicalServerDisk__name")
@@ -61,7 +72,7 @@ type PhysicalServerDisk = struct {
     @g::search("source_PhysicalServerDisk__manufacturer")
     source_manufacturer: String,
     @m::column("unifiedHealthStatus")
-    @g::exact("PhysicalServerDisk_unifiedHealthStatus")
+    @g::view("PhysicalServerDisk_unifiedHealthStatus", True, g::equality_filters)
     unified_status: Option(health::DiskHealthStatus),
     @m::column("projectId")
     @g::exact("source_PhysicalServerDisk__projectId")

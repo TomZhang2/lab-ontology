@@ -136,3 +136,13 @@ type ChassisRunningStatus = enum {
 };
 
 pub use self::{ChassisRunningStatus, PowerAndSlotHealthStatus, FanHealthStatus, DiskHealthStatus};
+
+type ServerComponentHealth = enum {
+    @ev::description("normal", "正常")
+    Normal,
+    @ev::description("fault or error", "故障或错误")
+    Fault,
+    @ev::description("other or unknown status", "其他或未知状态")
+    Other,
+};
+pub use self::{ServerComponentHealth};

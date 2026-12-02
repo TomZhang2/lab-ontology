@@ -34012,7 +34012,7 @@
       {
         "cardinality": {
           "from": "Many0",
-          "to": "Many0"
+          "to": "Optional"
         },
         "from_dataset": "source_EntTerminalElement",
         "from_table": "EntTerminalElement",
@@ -34030,7 +34030,7 @@
       {
         "cardinality": {
           "from": "Many0",
-          "to": "Many0"
+          "to": "Optional"
         },
         "from_dataset": "source_EntTerminalElement",
         "from_table": "EntTerminalElement",

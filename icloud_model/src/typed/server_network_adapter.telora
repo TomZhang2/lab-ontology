@@ -1,3 +1,5 @@
+use ontology::values as v;
+use super::component_health as health;
 use super::site as site;
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
@@ -22,6 +24,16 @@ type ServerNetworkAdapterById = struct(ComponentId);
     ["source_id"]
 )
 @domain::relations(relations)
+@v::computed(
+    "server_network_adapter_health",
+    "source_healthState",
+    health::ServerComponentHealth.type,
+    [
+        v::member(health::ServerComponentHealth::Normal, ["OK"]),
+        v::member(health::ServerComponentHealth::Fault, ["Critical"])
+    ],
+    health::ServerComponentHealth::Other
+)
 type PhysicalServerNetworkAdapter = struct {
     @m::column("name")
     @g::search("source_PhysicalServerNetworkAdapter__name")
@@ -46,7 +58,7 @@ type PhysicalServerNetworkAdapter = struct {
     @g::search("source_PhysicalServerNetworkAdapter__cardManufacturer")
     source_cardManufacturer: String,
     @m::column("healthState")
-    @g::exact("source_PhysicalServerNetworkAdapter__healthState")
+    @g::view("source_PhysicalServerNetworkAdapter__healthState", True, g::equality_filters)
     source_healthState: SourcePhysicalServerNetworkAdapterHealthState,
     @m::column("driverVersion")
     @g::search("source_PhysicalServerNetworkAdapter__driverVersion")

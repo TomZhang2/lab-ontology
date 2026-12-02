@@ -1,3 +1,4 @@
+use ontology::values as v;
 use super::site as site;
 use super::component_health as health;
 use ontology::semantic as domain;
@@ -21,6 +22,16 @@ type ServerFanById = struct(ComponentId);
 @domain::dataset("server_fan", "PhysicalServerFan", ["id"])
 @domain::record_counts(["server_fan_count"])
 @domain::relations(relations)
+@v::computed(
+    "server_fan_health",
+    "unified_status",
+    health::ServerComponentHealth.type,
+    [
+        v::member(health::ServerComponentHealth::Normal, [1]),
+        v::member(health::ServerComponentHealth::Fault, [2, 7])
+    ],
+    health::ServerComponentHealth::Other
+)
 type PhysicalServerFan = struct {
     @g::exact("server_fan_id")
     id: ServerFanById,
@@ -40,7 +51,7 @@ type PhysicalServerFan = struct {
     @g::view("server_fan__slotId", True, g::numeric_filters)
     source_slotId: Int,
     @m::column("unifiedHealthStatus")
-    @g::exact("PhysicalServerFan_unifiedHealthStatus")
+    @g::view("PhysicalServerFan_unifiedHealthStatus", True, g::equality_filters)
     unified_status: Option(health::FanHealthStatus),
     @m::column("projectId")
     @g::exact("server_fan__projectId")

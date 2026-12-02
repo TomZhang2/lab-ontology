@@ -1,3 +1,4 @@
+use super::component_health as health;
 use super::site as site;
 use super::classifications as classes;
 use ontology::semantic as domain;
@@ -32,6 +33,16 @@ def capacity_statistics: samples::Group(IntegerMegabytes) = samples::group(
     classes::MemoryKind.type,
     [v::member(classes::MemoryKind::Ddr4, ["DDR4"]), v::member(classes::MemoryKind::Ddr5, ["DDR5"])],
     classes::MemoryKind::Unknown
+)
+@v::computed(
+    "server_memory_health",
+    "source_healthStatus",
+    health::ServerComponentHealth.type,
+    [
+        v::member(health::ServerComponentHealth::Normal, [0]),
+        v::member(health::ServerComponentHealth::Fault, [-1])
+    ],
+    health::ServerComponentHealth::Other
 )
 type PhysicalServerMemory = struct {
     id: ServerMemoryById,
@@ -71,7 +82,7 @@ type PhysicalServerMemory = struct {
     @g::search("server_memory__model")
     source_model: String,
     @m::column("healthStatus")
-    @g::exact("server_memory__healthStatus")
+    @g::view("server_memory__healthStatus", True, g::equality_filters)
     source_healthStatus: ServerMemoryHealthStatus,
     @m::column("dn")
     @g::exact("server_memory__dn")

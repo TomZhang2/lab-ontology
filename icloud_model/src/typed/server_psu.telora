@@ -43,6 +43,16 @@ type ServerPsuById = struct(ComponentId);
     ],
     classes::PowerWorkMode::Unknown
 )
+@v::computed(
+    "server_psu_health",
+    "unified_status",
+    health::ServerComponentHealth.type,
+    [
+        v::member(health::ServerComponentHealth::Normal, [1]),
+        v::member(health::ServerComponentHealth::Fault, [2, 7])
+    ],
+    health::ServerComponentHealth::Other
+)
 type PhysicalServerPSU = struct {
     @m::column("productModel")
     @g::exact("server_psu__productModel")
@@ -55,7 +65,7 @@ type PhysicalServerPSU = struct {
     @g::search("server_psu_manufacturer")
     manufacturer: String,
     @m::column("unifiedHealthStatus")
-    @g::exact("PhysicalServerPSU_unifiedHealthStatus")
+    @g::view("PhysicalServerPSU_unifiedHealthStatus", True, g::equality_filters)
     unified_status: Option(health::PowerAndSlotHealthStatus),
     @m::column("name")
     @g::search("server_psu__name")

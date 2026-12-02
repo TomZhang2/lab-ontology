@@ -1,7 +1,7 @@
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
 use ontology::knowledge_policy as knowledge_policy;
-# 终端来源独立声明：不收紧 M:N 上界，时间单位仍待生产确认。
+# 终端来源独立声明：时间单位仍待生产确认。
 use super::inventory as i;
 use super::site as sites;
 use super::pon_device as pons;
@@ -365,13 +365,13 @@ def relations: Array(r::Relation) = [
         "source_EntTerminalElement_EntNetworkElement",
         device,
         i::device_subject,
-        {from: edsl::Cardinality::Many0, to: edsl::Cardinality::Many0}
+        {from: edsl::Cardinality::Many0, to: edsl::Cardinality::Optional}
     ),
     r::relation(
         "source_EntTerminalElement_EntPonElement",
         pon,
         pons::subject,
-        {from: edsl::Cardinality::Many0, to: edsl::Cardinality::Many0}
+        {from: edsl::Cardinality::Many0, to: edsl::Cardinality::Optional}
     ),
     r::relation("source_EntTerminalElement_X_TENANT_VIEW", tenant, i::tenant_subject, cardinality),
 ];
