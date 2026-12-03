@@ -725,7 +725,10 @@ def result_bound: Fn(QueryAst) -> Int = fn(ast) {
 };
 
 # Column identifiers are resolved against the checked result schema by Intent lowering.
-def select_result: Fn(Query, QueryAst, Fn(Expr) -> String) -> Query = fn(query, ast, render) {
+# A nonempty typed projection merges the final result renaming into the selection
+# layer, so the outermost SELECT carries the projection, the ordering and the
+# LIMIT together; the ordering keys keep referencing `__q_result` columns.
+def select_result: Fn(Query, QueryAst, Fn(Expr) -> String, Fn(String) -> String, Array((String, String))) -> Query = fn(query, ast, render, quote, typed_projection) {
     match ast.selection {
         None => query,
         Some(selection) => {
@@ -746,17 +749,37 @@ def select_result: Fn(Query, QueryAst, Fn(Expr) -> String) -> Query = fn(query, 
                     ),
                     ", "
                 );
-                let projection = match ast.output_columns {
-                    None => "*",
-                    Some(columns) => string::join(
+                let projection = if typed_projection != [] {
+                    if !array::all(
+                        typed_projection,
+                        fn(pair) { is_sql_identifier(pair.0) && is_sql_identifier(pair.1) }
+                    ) {
+                        fail!("invalid typed projection column")
+                    } else {
+                        ()
+                    };
+                    string::join(
                         array::map(
-                            columns,
-                            fn(column) {
-                                render(Expr::Column({source: "__q_result", column}))
+                            typed_projection,
+                            fn(pair) {
+                                `\{render(Expr::Column({source: "__q_result", column: pair.0}))} AS \{quote(pair.1)}`
                             }
                         ),
                         ", "
                     )
+                } else {
+                    match ast.output_columns {
+                        None => "*",
+                        Some(columns) => string::join(
+                            array::map(
+                                columns,
+                                fn(column) {
+                                    render(Expr::Column({source: "__q_result", column}))
+                                }
+                            ),
+                            ", "
+                        )
+                    }
                 };
                 {
                     ...query,

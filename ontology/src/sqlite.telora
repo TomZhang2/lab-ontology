@@ -1235,30 +1235,17 @@ def render_sqlite_plan: Fn(QueryPlan, BuildCtx) -> String = fn(query_plan, ctx) 
     }
 };
 
-def build_query: Fn(QueryAst) -> Query = fn(ast) {
-    let plan = validate_contextual_pagination(ast.plan, ast.ctx);
-    qb::select_result(
-        {sql: render_sqlite_plan(plan, ast.ctx), bindings: ast.ctx.bindings},
-        ast,
-        fn(expr) {
-            render_sqlite_expr_with_context(expr, ast.ctx).sql
-        }
-    )
-};
-
-pub use self::{build_query, render_sqlite_expr_with_context};
-
 # Projection-local non-null guarantees run after aggregation and before global selection.
-def build_query_not_none: Fn(QueryAst, Array(String)) -> Query = fn(ast, columns) {
-    if columns == [] {
-        build_query(ast)
+def build_query_projected: Fn(QueryAst, Array(String), Array((String, String))) -> Query = fn(ast, columns, typed_projection) {
+    let plan = validate_contextual_pagination(ast.plan, ast.ctx);
+    let base = if columns == [] {
+        {sql: render_sqlite_plan(plan, ast.ctx), bindings: ast.ctx.bindings}
     } else {
         if !array::all(columns, qb::is_sql_identifier) {
             fail!("invalid non-null projection column")
         } else {
             ()
         };
-        let plan = validate_contextual_pagination(ast.plan, ast.ctx);
         let condition = string::join(
             array::map(
                 columns,
@@ -1268,16 +1255,28 @@ def build_query_not_none: Fn(QueryAst, Array(String)) -> Query = fn(ast, columns
             ),
             " AND "
         );
-        qb::select_result(
-            {
-                sql: `SELECT * FROM (\{render_sqlite_plan(plan,ast.ctx)}) AS __dari_nonnull WHERE \{condition}`,
-                bindings: ast.ctx.bindings
-            },
-            ast,
-            fn(expr) {
-                render_sqlite_expr_with_context(expr, ast.ctx).sql
-            }
-        )
-    }
+        {
+            sql: `SELECT * FROM (\{render_sqlite_plan(plan, ast.ctx)}) AS __dari_nonnull WHERE \{condition}`,
+            bindings: ast.ctx.bindings
+        }
+    };
+    qb::select_result(
+        base,
+        ast,
+        fn(expr) {
+            render_sqlite_expr_with_context(expr, ast.ctx).sql
+        },
+        fn(name) { name },
+        typed_projection
+    )
+};
+def build_query: Fn(QueryAst) -> Query = fn(ast) {
+    build_query_projected(ast, [], [])
+};
+
+pub use self::{build_query, build_query_projected, render_sqlite_expr_with_context};
+
+def build_query_not_none: Fn(QueryAst, Array(String)) -> Query = fn(ast, columns) {
+    build_query_projected(ast, columns, [])
 };
 pub use self::build_query_not_none;
