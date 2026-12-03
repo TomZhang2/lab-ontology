@@ -1195,3 +1195,18 @@ pub def onequery_datetime_literal_rejects_non_canonical_text: test::Test = test:
     },
     "invalid RFC3339 UTC value"
 );
+
+pub def alternative_exists_renders_independent_equalities: test::Test = test::should_ok(fn() {
+    let alternatives = [
+        correlated.pairs,
+        [qb::column_eq(qb::source_column_ref(source.1, "id"), qb::source_column_ref(peer.1, "id"))]
+    ];
+    let exists = correlated <~ {alternatives: Some(alternatives), pairs: []};
+    let positive = render(qb::QueryPlan::Rows({...plan, exists: [exists]}));
+    let negative = render(qb::QueryPlan::Rows({...plan, exists: [qb::exists_not(exists)]}));
+    if !string::contains(positive.sql, " OR EXISTS (") ||
+        !string::contains(negative.sql, " AND NOT EXISTS (") ||
+        positive.bindings != [qb::Val::String("active"), qb::Val::String("active")] || negative.bindings != positive.bindings {
+        fail!("alternative correlations must repeat the peer filter and its bindings", positive, negative)
+    } else { () }
+});

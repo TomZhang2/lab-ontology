@@ -567,7 +567,7 @@ def render_link: Fn(qb::Exists, qb::ExistsLink, RenderCtx) -> Emitted = fn(ex, l
     }
 };
 
-def render_exists: Fn(qb::Exists, RenderCtx) -> Emitted = fn(ex, ctx) {
+def render_exists_branch: Fn(qb::Exists, RenderCtx) -> Emitted = fn(ex, ctx) {
     let prefix = if ex.negated {
         "NOT EXISTS"
     } else {
@@ -633,6 +633,26 @@ def render_exists: Fn(qb::Exists, RenderCtx) -> Emitted = fn(ex, ctx) {
                     ctx: having.ctx
                 }
             },
+        },
+    }
+};
+
+# OneQuery requires conjunctive equality correlations. Distribute a row
+# existence test over alternatives while retaining binding occurrence order.
+def render_exists: Fn(qb::Exists, RenderCtx) -> Emitted = fn(ex, ctx) {
+    match ex.alternatives {
+        None => render_exists_branch(ex, ctx),
+        Some(branches) => {
+            if ex.grouping != [] || ex.having != [] {
+                fail!("UQL does not support alternative correlations with grouped EXISTS")
+            } else { () };
+            let initial: Arguments = {sql: [], ctx};
+            let rendered = array::fold(branches, initial, fn(state, pairs) {
+                let branch = render_exists_branch(ex <~ {pairs, alternatives: None}, state.ctx);
+                {sql: array::push(state.sql, branch.sql), ctx: branch.ctx}
+            });
+            let separator = if ex.negated { " AND " } else { " OR " };
+            {sql: `(\{string::join(rendered.sql, separator)})`, ctx: rendered.ctx}
         },
     }
 };
