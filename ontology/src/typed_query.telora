@@ -35,7 +35,8 @@ type Member = struct {
 type Dataset = struct {
     id: String,
     symbol: String,
-    members: Array(Member)
+    members: Array(Member),
+    row_type: Option(String)
 };
 type Relation = struct {
     id: String,
@@ -357,6 +358,7 @@ def collect: Fn(edsl::PreparedPayload, String) -> Collected = fn(payload, namesp
             fn(entity) {
                 {
                     id: entity.id,
+                    row_type: None,
                     symbol: string::join([namespace, string::replace(entity.id, "-", "_")], "::"),
                     members: match dict::get(grouped, entity.id) {
                         Some(members) => members,

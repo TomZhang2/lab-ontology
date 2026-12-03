@@ -79,13 +79,13 @@ type SysController = struct {
     source_location: String,
     @m::column("healthStatus")
     @g::exact("source_SYS_Controller__healthStatus")
-    source_healthStatus: SourceSYSControllerHealthStatus,
+    source_healthStatus: StorageControllerHealthStatus,
     @m::column("runningStatus")
     @g::exact("source_SYS_Controller__runningStatus")
-    source_runningStatus: SourceSYSControllerRunningStatus,
+    source_runningStatus: StorageControllerRunningStatus,
     @m::column("role")
     @g::exact("source_SYS_Controller__role")
-    source_role: SourceSYSControllerRole,
+    source_role: StorageControllerRole,
 };
 
 def subject: r::Endpoint = domain::endpoint(SysController.type, "source_id");
@@ -93,7 +93,7 @@ def tenant: r::Endpoint = domain::endpoint(SysController.type, "source_tenantId"
 def parent: r::Endpoint = domain::endpoint(SysController.type, "source_parentResId");
 
 @knowledge_policy::reverse_references(True)
-type SourceSYSControllerHealthStatus = enum {
+type StorageControllerHealthStatus = enum {
     @ev::description("Unknown", "未知")
     @ev::rename("0")
     Unknown,
@@ -112,7 +112,7 @@ type SourceSYSControllerHealthStatus = enum {
 };
 
 @knowledge_policy::reverse_references(True)
-type SourceSYSControllerRunningStatus = enum {
+type StorageControllerRunningStatus = enum {
     @ev::description("unknown", "未知")
     @ev::rename("0")
     Unknown,
@@ -132,7 +132,7 @@ type SourceSYSControllerRunningStatus = enum {
 };
 
 @knowledge_policy::reverse_references(True)
-type SourceSYSControllerRole = enum {
+type StorageControllerRole = enum {
     @ev::description("Regular Member", "普通成员")
     @ev::rename("0")
     RegularMember,
@@ -169,7 +169,7 @@ pub use self::{relations};
 pub use self::{SysController, StorageControllerById};
 
 pub use self::{
-    SourceSYSControllerHealthStatus,
-    SourceSYSControllerRunningStatus,
-    SourceSYSControllerRole
+    StorageControllerHealthStatus,
+    StorageControllerRunningStatus,
+    StorageControllerRole
 };

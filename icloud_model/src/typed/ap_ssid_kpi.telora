@@ -33,7 +33,7 @@ type NetworkApRadioSsidKPI = struct {
     tenant_id: i::TenantId,
     @m::column("parentId")
     @domain::attribute("parent_id")
-    parent_id: domain::Reference(i::DeviceById),
+    parent_id: domain::Reference(i::NetworkDeviceById),
     @g::view("ap_ssid_sample_time", True, [g::Filter::Eq, g::Filter::Ge, g::Filter::Lt])
     @g::utc_bucket_view("ap_radio_ssid_kpi_utc_hour", qb::UtcBucketUnit::Hour)
     @g::utc_bucket_view("ap_radio_ssid_kpi_utc_day", qb::UtcBucketUnit::Day)

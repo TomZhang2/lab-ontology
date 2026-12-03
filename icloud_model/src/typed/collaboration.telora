@@ -61,7 +61,7 @@ type IEntCollaborationElement = struct {
     source_productName: String,
     @m::column("classification")
     @g::exact("source_EntCollaborationElement__classification")
-    source_classification: SourceEntCollaborationElementClassification,
+    source_classification: CollaborationDeviceClassification,
     @m::column("ipAddress")
     @g::search("source_EntCollaborationElement__ipAddress")
     @g::ipv4_view("source_EntCollaborationElement__ipAddress_ipv4")
@@ -95,7 +95,7 @@ type SourceEntCollaborationElementOperState = enum {
 };
 
 @knowledge_policy::reverse_references(True)
-type SourceEntCollaborationElementClassification = enum {
+type CollaborationDeviceClassification = enum {
     @ev::description("Collaboration", "协作终端")
     @ev::rename("Collaboration")
     Collaboration,
@@ -119,4 +119,4 @@ pub use self::{alarm_reference, relations};
 
 pub use self::{IEntCollaborationElement, CollaborationById};
 
-pub use self::{SourceEntCollaborationElementOperState, SourceEntCollaborationElementClassification};
+pub use self::{SourceEntCollaborationElementOperState, CollaborationDeviceClassification};

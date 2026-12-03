@@ -19,7 +19,7 @@ type PortById = struct(PortId);
 # 设备内端口名是定位方式，不把它声明为数据集唯一粒度。
 @domain::entity_by("Port")
 type PortByDeviceAndName = struct {
-    device: domain::Reference(i::DeviceById),
+    device: domain::Reference(i::NetworkDeviceById),
     name: String
 };
 @domain::role("device_and_name", PortByDeviceAndName.type, {device: "ref_parent_ne", name: "name"})
@@ -48,7 +48,7 @@ type IEnterpriseNetworkLTP = struct {
     @m::column("tenantId")
     tenant_id: domain::Reference(i::TenantById),
     @m::column("refParentNE")
-    ref_parent_ne: domain::Reference(i::DeviceById),
+    ref_parent_ne: domain::Reference(i::NetworkDeviceById),
     @g::search("port_name")
     @edsl::field_role(edsl::FieldRole::Appellation)
     name: String,

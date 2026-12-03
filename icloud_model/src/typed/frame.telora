@@ -22,7 +22,7 @@ type IEnterpriseFrame = struct {
     @g::search("frame_name")
     name: String,
     @m::column("refParentNE")
-    ref_parent_ne: Option(domain::Reference(i::DeviceById)),
+    ref_parent_ne: Option(domain::Reference(i::NetworkDeviceById)),
     @m::column("tenantId")
     tenant_id: Option(domain::Reference(i::TenantById)),
     @m::column("unifiedRunningStatus")

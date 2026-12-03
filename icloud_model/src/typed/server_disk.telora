@@ -58,10 +58,10 @@ type PhysicalServerDisk = struct {
     source_serialNumber: String,
     @m::column("interfaceType")
     @g::exact("source_PhysicalServerDisk__interfaceType")
-    source_interfaceType: SourcePhysicalServerDiskInterfaceType,
+    source_interfaceType: ServerDiskInterfaceType,
     @m::column("mediaType")
     @g::exact("source_PhysicalServerDisk__mediaType")
-    source_mediaType: SourcePhysicalServerDiskMediaType,
+    source_mediaType: ServerDiskMediaType,
     @m::column("capacity")
     @g::view("source_PhysicalServerDisk__capacity", True, g::numeric_filters)
     source_capacity: DiskCapacity,
@@ -87,7 +87,7 @@ def tenant: r::Endpoint = domain::endpoint(PhysicalServerDisk.type, "source_tena
 def parent: r::Endpoint = domain::endpoint(PhysicalServerDisk.type, "source_parentResId");
 
 @knowledge_policy::reverse_references(True)
-type SourcePhysicalServerDiskInterfaceType = enum {
+type ServerDiskInterfaceType = enum {
     @ev::description("SPI type", "SPI类型")
     @ev::rename("SPI")
     SpiType,
@@ -166,7 +166,7 @@ type SourcePhysicalServerDiskInterfaceType = enum {
 };
 
 @knowledge_policy::reverse_references(True)
-type SourcePhysicalServerDiskMediaType = enum {
+type ServerDiskMediaType = enum {
     @ev::description("Hard Disk Drive", "机械硬盘")
     @ev::rename("HDD")
     HardDiskDrive,
@@ -223,7 +223,7 @@ pub use self::{relations};
 pub use self::{PhysicalServerDisk, ServerDiskById};
 
 pub use self::{
-    SourcePhysicalServerDiskInterfaceType,
-    SourcePhysicalServerDiskMediaType,
+    ServerDiskInterfaceType,
+    ServerDiskMediaType,
     SourcePhysicalServerDiskHealthStatus
 };

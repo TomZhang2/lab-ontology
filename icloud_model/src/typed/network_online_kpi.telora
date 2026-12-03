@@ -24,7 +24,7 @@ def online_statistics: samples::Group(Percent) = samples::group(
     [samples::Statistic::Min, samples::Statistic::Max],
     None
 );
-@domain::bind(i::DeviceById.type, "source_resId")
+@domain::bind(i::NetworkDeviceById.type, "source_resId")
 @domain::dataset(
     "source_NetworkDeviceOnlineKPI",
     "DeviceOnlineKPI",
@@ -49,7 +49,7 @@ type NetworkDeviceOnlineKPI = struct {
     source_ts: s::DateTimeUtc,
     @m::column("resId")
     @g::exact("source_NetworkDeviceOnlineKPI__resId")
-    source_resId: domain::Reference(i::DeviceById),
+    source_resId: domain::Reference(i::NetworkDeviceById),
     @m::column("tenantId")
     @g::exact("source_NetworkDeviceOnlineKPI__tenantId")
     source_tenantId: i::TenantId,

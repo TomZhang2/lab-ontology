@@ -45,13 +45,13 @@ type NetworkApRadioKPI = struct {
     @m::column("parentId")
     @g::exact("source_NetworkApRadioKPI__parentId")
     @domain::attribute("source_parentId")
-    source_parentId: domain::Reference(i::DeviceById),
+    source_parentId: domain::Reference(i::NetworkDeviceById),
     @m::column("projectId")
     @g::exact("source_NetworkApRadioKPI__projectId")
     source_projectId: domain::Reference(site::SiteById),
     @m::column("frequency")
     @g::exact("source_NetworkApRadioKPI__frequency")
-    source_frequency: SourceNetworkApRadioKPIFrequency,
+    source_frequency: NetworkApRadioFrequency,
     @m::column("channel")
     @g::exact("source_NetworkApRadioKPI__channel")
     source_channel: String,
@@ -98,7 +98,7 @@ type NetworkApRadioKPI = struct {
 };
 
 @knowledge_policy::reverse_references(True)
-type SourceNetworkApRadioKPIFrequency = enum {
+type NetworkApRadioFrequency = enum {
     @ev::description("2.4G", "")
     @ev::rename("1")
     Ghz2Point4,
@@ -114,7 +114,7 @@ type SourceNetworkApRadioKPIFrequency = enum {
 
 pub use self::{NetworkApRadioKPI};
 
-pub use self::{SourceNetworkApRadioKPIFrequency};
+pub use self::{NetworkApRadioFrequency};
 
 def source_relations: Array(r::Relation) = [
     r::relation(

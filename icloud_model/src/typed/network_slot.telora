@@ -62,7 +62,7 @@ type IEnterpriseSlot = struct {
     source_tenantId: domain::Reference(i::TenantById),
     @m::column("refParentNE")
     @g::exact("network_slot__refParentNE")
-    source_refParentNE: domain::Reference(i::DeviceById),
+    source_refParentNE: domain::Reference(i::NetworkDeviceById),
     @m::column("unifiedHealthStatus")
     @g::exact("EnterpriseSlot_unifiedHealthStatus")
     unified_status: Option(health::PowerAndSlotHealthStatus),

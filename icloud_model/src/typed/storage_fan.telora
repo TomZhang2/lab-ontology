@@ -84,13 +84,13 @@ type SysFan = struct {
     source_barCode: String,
     @m::column("runningStatus")
     @g::exact("source_SYS_Fan__runningStatus")
-    source_runningStatus: SourceSYSFanRunningStatus,
+    source_runningStatus: StorageFanRunningStatus,
     @m::column("unifiedHealthStatus")
     @g::exact("SYS_Fan_unifiedHealthStatus")
     unified_status: Option(health::FanHealthStatus),
     @m::column("runLevel")
     @g::exact("source_SYS_Fan__runLevel")
-    source_runLevel: SourceSYSFanRunLevel,
+    source_runLevel: StorageFanRunLevel,
 };
 
 def subject: r::Endpoint = domain::endpoint(SysFan.type, "source_id");
@@ -98,7 +98,7 @@ def tenant: r::Endpoint = domain::endpoint(SysFan.type, "source_tenantId");
 def parent: r::Endpoint = domain::endpoint(SysFan.type, "source_parentResId");
 
 @knowledge_policy::reverse_references(True)
-type SourceSYSFanRunningStatus = enum {
+type StorageFanRunningStatus = enum {
     @ev::description("Unknown", "未知")
     @ev::rename("0")
     Unknown,
@@ -144,7 +144,7 @@ type SourceSYSFanHealthStatus = enum {
 };
 
 @knowledge_policy::reverse_references(True)
-type SourceSYSFanRunLevel = enum {
+type StorageFanRunLevel = enum {
     @ev::description("Low", "低")
     @ev::rename("0")
     Low,
@@ -180,4 +180,4 @@ pub use self::{relations};
 
 pub use self::{SysFan, StorageFanById};
 
-pub use self::{SourceSYSFanRunningStatus, SourceSYSFanHealthStatus, SourceSYSFanRunLevel};
+pub use self::{StorageFanRunningStatus, SourceSYSFanHealthStatus, StorageFanRunLevel};

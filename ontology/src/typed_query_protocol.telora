@@ -1480,13 +1480,15 @@ pub type DeviceCast = struct {
 pub def cast_fingerprint: Fn(DeviceCast) -> (String, String, String, String, String, String, String, String, String) = fn(c) { (c.dataset, c.symbol, c.target, c.identity, c.label, c.ip, c.identity_type, c.variant_type, c.variant) };
 pub type CastMember = struct { name: String, type_name: String };
 pub type CastContract = struct { target: String, source: String, dimensions: Array(CastMember), measures: Array(CastMember) };
-pub def cast_contract: Fn(DeviceCast) -> CastContract = fn(cast) {
+pub def cast_contract: Fn(DeviceCast, Array(typed::PublishedType)) -> CastContract = fn(cast, public_types) {
     let dimensions = array::map(types::describe(cast.target_shape).fields, fn(field) {
-        let type_name = if field.ty == String.type { "String" }
-            else { match types::describe(field.ty).name {
-                Some(name) => name,
-                None => fail!("cast dimension requires a named type", field.name),
-            } };
+        let type_name = if field.ty == String.type { "String" } else {
+            let logical = typed::type_ref(field.ty, intent::ResultType::String).logical;
+            match array::find(public_types, fn(item) { item.logical == logical && item.preferred }) {
+                Some(item) => item.name,
+                None => fail!("cast dimension requires a published type", field.name),
+            }
+        };
         {name: field.name, type_name}.ty!(CastMember)
     });
     {target: cast.target, source: cast.symbol, dimensions,

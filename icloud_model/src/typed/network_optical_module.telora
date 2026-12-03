@@ -27,7 +27,7 @@ type IEnterpriseOpticalModule = struct {
     source_tenantId: Option(domain::Reference(i::TenantById)),
     @m::column("neResId")
     @g::exact("source_EnterpriseOpticalModule__neResId")
-    source_neResId: domain::Reference(i::DeviceById),
+    source_neResId: domain::Reference(i::NetworkDeviceById),
     @m::column("version")
     @g::search("source_EnterpriseOpticalModule__version")
     source_version: String,

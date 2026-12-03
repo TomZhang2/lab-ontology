@@ -51,7 +51,7 @@ type SysBackupPower = struct {
     source_sn: String,
     @m::column("backupPowerType")
     @g::exact("source_SYS_BackupPower__backupPowerType")
-    source_backupPowerType: SourceSYSBackupPowerBackupPowerType,
+    source_backupPowerType: StorageBackupPowerType,
     @m::column("parentResId")
     @g::exact("source_SYS_BackupPower__parentResId")
     source_parentResId: domain::Reference(storage::StorageById),
@@ -75,10 +75,10 @@ type SysBackupPower = struct {
     source_firmwareVer: String,
     @m::column("runningStatus")
     @g::exact("source_SYS_BackupPower__runningStatus")
-    source_runningStatus: SourceSYSBackupPowerRunningStatus,
+    source_runningStatus: StorageBackupPowerRunningStatus,
     @m::column("healthStatus")
     @g::exact("source_SYS_BackupPower__healthStatus")
-    source_healthStatus: SourceSYSBackupPowerHealthStatus,
+    source_healthStatus: StorageBackupPowerHealthStatus,
     @m::column("manufacturedDate")
     @g::view("source_SYS_BackupPower__manufacturedDate", True, g::numeric_filters)
     source_manufacturedDate: s::Date,
@@ -95,14 +95,14 @@ def tenant: r::Endpoint = domain::endpoint(SysBackupPower.type, "source_tenantId
 def parent: r::Endpoint = domain::endpoint(SysBackupPower.type, "source_parentResId");
 
 @knowledge_policy::reverse_references(True)
-type SourceSYSBackupPowerBackupPowerType = enum {
+type StorageBackupPowerType = enum {
     @ev::description("Battery backup unit (BBU)", "电池备用电源模块（BBU）")
     @ev::rename("0")
     Bbu,
 };
 
 @knowledge_policy::reverse_references(True)
-type SourceSYSBackupPowerRunningStatus = enum {
+type StorageBackupPowerRunningStatus = enum {
     @ev::description("unknown", "未知")
     @ev::rename("0")
     Unknown,
@@ -137,7 +137,7 @@ type SourceSYSBackupPowerRunningStatus = enum {
 };
 
 @knowledge_policy::reverse_references(True)
-type SourceSYSBackupPowerHealthStatus = enum {
+type StorageBackupPowerHealthStatus = enum {
     @ev::description("unknown", "未知")
     @ev::rename("0")
     Unknown,
@@ -187,8 +187,8 @@ pub use self::{relations};
 pub use self::{SysBackupPower, StorageBackupPowerById};
 
 pub use self::{
-    SourceSYSBackupPowerBackupPowerType,
-    SourceSYSBackupPowerRunningStatus,
-    SourceSYSBackupPowerHealthStatus,
+    StorageBackupPowerType,
+    StorageBackupPowerRunningStatus,
+    StorageBackupPowerHealthStatus,
     BackupPowerLifeAvailability
 };

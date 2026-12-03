@@ -32,10 +32,10 @@ type PhysicalServerPort = struct {
     source_id: ServerPortById,
     @m::column("portType")
     @g::exact("source_PhysicalServerPort__portType")
-    source_portType: SourcePhysicalServerPortPortType,
+    source_portType: ServerPortType,
     @m::column("linkStatus")
     @g::exact("source_PhysicalServerPort__linkStatus")
-    source_linkStatus: SourcePhysicalServerPortLinkStatus,
+    source_linkStatus: ServerPortLinkStatus,
     @m::column("cardResId")
     @g::exact("source_PhysicalServerPort__cardResId")
     source_cardResId: Option(domain::Reference(adapter::ServerNetworkAdapterById)),
@@ -55,7 +55,7 @@ def tenant: r::Endpoint = domain::endpoint(PhysicalServerPort.type, "source_tena
 def parent: r::Endpoint = domain::endpoint(PhysicalServerPort.type, "source_parentResId");
 
 @knowledge_policy::reverse_references(True)
-type SourcePhysicalServerPortPortType = enum {
+type ServerPortType = enum {
     @ev::description("OpticalPort", "光口")
     @ev::rename("OpticalPort")
     OpticalPort,
@@ -66,7 +66,7 @@ type SourcePhysicalServerPortPortType = enum {
 };
 
 @knowledge_policy::reverse_references(True)
-type SourcePhysicalServerPortLinkStatus = enum {
+type ServerPortLinkStatus = enum {
     @ev::rename("Up")
     LinkUp,
     @ev::rename("Down")
@@ -96,4 +96,4 @@ pub use self::{relations};
 
 pub use self::{PhysicalServerPort, ServerPortById};
 
-pub use self::{SourcePhysicalServerPortPortType, SourcePhysicalServerPortLinkStatus};
+pub use self::{ServerPortType, ServerPortLinkStatus};

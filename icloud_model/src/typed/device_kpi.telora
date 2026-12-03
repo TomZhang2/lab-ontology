@@ -30,7 +30,7 @@ def ping_statistics: samples::Group(PingResponseTime) = samples::group(
     "device_ping_response", PingResponseTime.type, samples::Statistic::Mean,
     [samples::Statistic::Min, samples::Statistic::Max], None
 );
-@domain::bind(i::DeviceById.type, "res_id")
+@domain::bind(i::NetworkDeviceById.type, "res_id")
 @r::sources("network_device_kpi_belongs_to_network_device", ["source_EntNetworkElementView_NetworkDeviceKPI"])
 @domain::dataset("device_kpi", "NetworkDeviceKPI", ["res_id", "tenant_id", "ts"])
 @domain::record_counts(["device_kpi_sample_count"])
@@ -39,7 +39,7 @@ def ping_statistics: samples::Group(PingResponseTime) = samples::group(
 type NetworkDeviceKPI = struct {
     @m::column("resId")
     @g::exact("device_kpi_res_id")
-    res_id: domain::Reference(i::DeviceById),
+    res_id: domain::Reference(i::NetworkDeviceById),
     @m::column("tenantId")
     @g::exact("device_kpi_tenant_id")
     tenant_id: i::TenantId,

@@ -59,7 +59,7 @@ type PhysicalServerNetworkAdapter = struct {
     source_cardManufacturer: String,
     @m::column("healthState")
     @g::view("source_PhysicalServerNetworkAdapter__healthState", True, g::equality_filters)
-    source_healthState: SourcePhysicalServerNetworkAdapterHealthState,
+    source_healthState: ServerNetworkAdapterHealthState,
     @m::column("driverVersion")
     @g::search("source_PhysicalServerNetworkAdapter__driverVersion")
     source_driverVersion: String,
@@ -85,7 +85,7 @@ def tenant: r::Endpoint = domain::endpoint(PhysicalServerNetworkAdapter.type, "s
 def parent: r::Endpoint = domain::endpoint(PhysicalServerNetworkAdapter.type, "source_parentResId");
 
 @knowledge_policy::reverse_references(True)
-type SourcePhysicalServerNetworkAdapterHealthState = enum {
+type ServerNetworkAdapterHealthState = enum {
     @ev::description("normal", "正常")
     @ev::rename("OK")
     Normal,
@@ -125,4 +125,4 @@ pub use self::{relations};
 
 pub use self::{PhysicalServerNetworkAdapter, ServerNetworkAdapterById};
 
-pub use self::{SourcePhysicalServerNetworkAdapterHealthState};
+pub use self::{ServerNetworkAdapterHealthState};

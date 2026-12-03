@@ -42,20 +42,102 @@ type Program = struct {
     transform: Fn(Value) -> Value
 };
 
-def prepare_with_casts: Fn(edsl::PreparedPayload, String, Array((String, typed_query::TypeRef)), Array(protocol::DeviceCast)) -> Program = fn(
+pub type PublicSymbols = struct {
+    datasets: Array((String, String, String)),
+    members: Array((String, String, String)),
+    relations: Array((String, String))
+};
+
+def default_symbols: PublicSymbols = {datasets: [], members: [], relations: []};
+
+def prepare_with_casts: Fn(edsl::PreparedPayload, String, Array((String, typed_query::TypeRef)), PublicSymbols, Array(protocol::DeviceCast)) -> Program = fn(
     model,
     namespace,
     input_declarations,
-    casts
+    declarations,
+    cast_declarations
 ) {
     let collected: typed_query::Collected = typed_query::collect(model, namespace);
+    let dataset_symbols = declarations.datasets;
+    let symbols = dict::from_pairs(array::map(dataset_symbols, fn(entry) { (entry.0, (entry.1, entry.2)) }));
+    if array::length(dict::keys(symbols)) != array::length(dataset_symbols) {
+        fail!("duplicate dataset symbol declaration")
+    } else { () };
     let catalog = array::map(collected.datasets, fn(dataset) {
-        match array::find(casts, fn(mapping) { mapping.dataset == dataset.symbol }) {
-            Some(mapping) => dataset <~ {symbol: mapping.symbol},
+        let entries = array::filter(declarations.members, fn(entry) { entry.0 == dataset.id });
+        let names = dict::from_pairs(array::map(entries, fn(entry) { (entry.1, entry.2) }));
+        if array::length(dict::keys(names)) != array::length(entries) || !array::all(entries, fn(entry) {
+            array::any(dataset.members, fn(member) { member.id == entry.1 })
+        }) {
+            fail!("invalid member symbol declaration", dataset.id)
+        } else { () };
+        let members = array::map(dataset.members, fn(member) {
+            match dict::get(names, member.id) {
+                Some(symbol) => member <~ {symbol},
+                None => member,
+            }
+        });
+        let published = dict::from_pairs(array::map(members, fn(member) { (member.symbol, member.id) }));
+        if array::length(dict::keys(published)) != array::length(members) {
+            fail!("duplicate public member symbol", dataset.id)
+        } else { () };
+        let dataset = dataset <~ {members};
+        match dict::get(symbols, dataset.id) {
+            Some(names) => dataset <~ {symbol: names.0, row_type: Some(names.1)},
             None => dataset,
         }
     });
-    let relations: Array(typed_query::Relation) = typed_query::relation_symbols(model, namespace);
+    if !array::all(dataset_symbols, fn(entry) {
+        array::any(catalog, fn(dataset) { dataset.id == entry.0 })
+    }) {
+        fail!("dataset symbol declaration references an unknown dataset")
+    } else { () };
+    let published_symbols = dict::from_pairs(array::map(catalog, fn(dataset) { (dataset.symbol, dataset.id) }));
+    if array::length(dict::keys(published_symbols)) != array::length(catalog) {
+        fail!("duplicate public dataset symbol")
+    } else { () };
+    if !array::all(declarations.members, fn(entry) {
+        array::any(catalog, fn(dataset) { dataset.id == entry.0 })
+    }) {
+        fail!("member symbol declaration references an unknown dataset")
+    } else { () };
+    let row_types = array::flat_map(catalog, fn(dataset) {
+        match dataset.row_type { Some(name) => [(name, dataset.id)], None => [] }
+    });
+    if array::length(dict::keys(dict::from_pairs(row_types))) != array::length(row_types) {
+        fail!("duplicate public row type")
+    } else { () };
+    let casts = array::map(cast_declarations, fn(mapping) {
+        match array::find(catalog, fn(dataset) { dataset.id == mapping.dataset }) {
+            Some(dataset) => {
+                let symbol = fn(id: String) {
+                    match array::find(dataset.members, fn(member) { member.id == id && member.kind == "dimension" }) {
+                        Some(member) => member.symbol,
+                        None => fail!("cast source must identify a published dimension", dataset.id, id),
+                    }
+                };
+                mapping <~ {symbol: dataset.symbol, identity: symbol(mapping.identity), label: symbol(mapping.label), ip: symbol(mapping.ip)}
+            },
+            None => fail!("cast source must identify a published dataset", mapping.dataset),
+        }
+    });
+    let relations = typed_query::relation_symbols(model, namespace);
+    let relation_names = dict::from_pairs(declarations.relations);
+    if array::length(dict::keys(relation_names)) != array::length(declarations.relations) || !array::all(declarations.relations, fn(entry) {
+        array::any(relations, fn(relation) { relation.id == entry.0 })
+    }) {
+        fail!("invalid relation symbol declaration")
+    } else { () };
+    let relations = array::map(relations, fn(relation) {
+        match dict::get(relation_names, relation.id) {
+            Some(symbol) => relation <~ {symbol},
+            None => relation,
+        }
+    });
+    let symbols = dict::from_pairs(array::map(relations, fn(relation) { (relation.symbol, relation.id) }));
+    if array::length(dict::keys(symbols)) != array::length(relations) {
+        fail!("duplicate public relation symbol")
+    } else { () };
     let input_refs: Array(typed_query::TypeRef) = array::map(
         input_declarations,
         fn(declared) {
@@ -98,7 +180,7 @@ def prepare_with_casts: Fn(edsl::PreparedPayload, String, Array((String, typed_q
             array::filter(
                 typed_query::type_symbols(namespace, type_refs),
                 fn(item) {
-                    !array::any(
+                    item.preferred && !array::any(
                         input_types,
                         fn(declared) {
                             declared.name == item.name
@@ -128,7 +210,7 @@ def prepare_with_casts: Fn(edsl::PreparedPayload, String, Array((String, typed_q
         contract: codec::encode(
             {
                 contract_id,
-                cast_targets: array::map(casts, protocol::cast_contract),
+                cast_targets: array::map(casts, fn(cast) { protocol::cast_contract(cast, public_types) }),
                 abi_version: "dari-model/v3",
                 datasets: catalog,
                 relations,
@@ -143,7 +225,7 @@ def prepare_with_casts: Fn(edsl::PreparedPayload, String, Array((String, typed_q
 };
 
 def prepare: Fn(edsl::PreparedPayload, String, Array((String, typed_query::TypeRef))) -> Program =
-    fn(model, namespace, aliases) { prepare_with_casts(model, namespace, aliases, []) };
+    fn(model, namespace, aliases) { prepare_with_casts(model, namespace, aliases, default_symbols, []) };
 
 # 构建期计算目录和 codec，运行期只保留发布合同与查询闭包。
 pub def stage_with_casts: Fn(
@@ -152,13 +234,14 @@ pub def stage_with_casts: Fn(
     query::PlanProfile,
     String,
     Array((String, typed_query::TypeRef)),
+    PublicSymbols,
     Array(protocol::DeviceCast)
-) -> Program = fn(revision, roots, profile, namespace, aliases, casts) {
+) -> Program = fn(revision, roots, profile, namespace, aliases, dataset_symbols, casts) {
     build::stage(
         fn() {
             let definition = semantic::define(revision, roots, profile);
             let prepared = world::prepare(definition);
-            let program = prepare_with_casts(prepared.payload, namespace, aliases, casts);
+            let program = prepare_with_casts(prepared.payload, namespace, aliases, dataset_symbols, casts);
             {
                 runtime: program,
                 information: dict::from_pairs(
@@ -174,7 +257,7 @@ pub def stage_with_casts: Fn(
 
 def stage: Fn(String, Array(Type), query::PlanProfile, String, Array((String, typed_query::TypeRef))) -> Program =
     fn(revision, roots, profile, namespace, aliases) {
-        stage_with_casts(revision, roots, profile, namespace, aliases, [])
+        stage_with_casts(revision, roots, profile, namespace, aliases, default_symbols, [])
     };
 
 type Request = struct {

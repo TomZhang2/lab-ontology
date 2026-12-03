@@ -54,7 +54,7 @@ type SysStorageDisk = struct {
     source_parentResId: domain::Reference(storage::StorageById),
     @m::column("devRole")
     @g::exact("source_SYS_StorageDisk__devRole")
-    source_devRole: SourceSYSStorageDiskDevRole,
+    source_devRole: StorageStorageDiskDevRole,
     @m::column("bomId")
     @g::search("source_SYS_StorageDisk__bomId")
     source_bomId: String,
@@ -63,7 +63,7 @@ type SysStorageDisk = struct {
     source_barCode: String,
     @m::column("role")
     @g::exact("source_SYS_StorageDisk__role")
-    source_role: SourceSYSStorageDiskRole,
+    source_role: StorageStorageDiskRole,
     @m::column("totalCapacity")
     @g::exact("source_SYS_StorageDisk__totalCapacity")
     source_totalCapacity: quantity::TextMegabytes,
@@ -90,10 +90,10 @@ type SysStorageDisk = struct {
     source_projectId: String,
     @m::column("logicalType")
     @g::exact("source_SYS_StorageDisk__logicalType")
-    source_logicalType: SourceSYSStorageDiskLogicalType,
+    source_logicalType: StorageStorageDiskLogicalType,
     @m::column("diskType")
     @g::exact("source_SYS_StorageDisk__diskType")
-    source_diskType: SourceSYSStorageDiskDiskType,
+    source_diskType: StorageStorageDiskType,
 };
 def tenant: r::Endpoint = domain::endpoint(SysStorageDisk.type, "source_tenantId");
 def parent: r::Endpoint = domain::endpoint(SysStorageDisk.type, "source_parentResId");
@@ -134,7 +134,7 @@ type SourceSYSStorageDiskDisplayHealthStatus = enum {
 };
 
 @knowledge_policy::reverse_references(True)
-type SourceSYSStorageDiskDevRole = enum {
+type StorageStorageDiskDevRole = enum {
     @ev::description("metadata disk", "元数据盘")
     @ev::rename("zk_disk")
     MetadataDisk,
@@ -157,7 +157,7 @@ type SourceSYSStorageDiskDevRole = enum {
 };
 
 @knowledge_policy::reverse_references(True)
-type SourceSYSStorageDiskRole = enum {
+type StorageStorageDiskRole = enum {
     @ev::description("metadata disk", "元数据盘")
     @ev::rename("zk_disk")
     MetadataDisk,
@@ -172,7 +172,7 @@ type SourceSYSStorageDiskRole = enum {
 };
 
 @knowledge_policy::reverse_references(True)
-type SourceSYSStorageDiskLogicalType = enum {
+type StorageStorageDiskLogicalType = enum {
     @ev::description("Free Disk", "空闲盘")
     @ev::rename("1")
     FreeDisk,
@@ -191,7 +191,7 @@ type SourceSYSStorageDiskLogicalType = enum {
 };
 
 @knowledge_policy::reverse_references(True)
-type SourceSYSStorageDiskDiskType = enum {
+type StorageStorageDiskType = enum {
     @ev::rename("sas_disk")
     @ev::alias("SAS")
     Sas,
@@ -234,10 +234,10 @@ pub use self::{SysStorageDisk};
 
 pub use self::{
     SourceSYSStorageDiskDisplayHealthStatus,
-    SourceSYSStorageDiskDevRole,
-    SourceSYSStorageDiskRole,
-    SourceSYSStorageDiskLogicalType,
-    SourceSYSStorageDiskDiskType
+    StorageStorageDiskDevRole,
+    StorageStorageDiskRole,
+    StorageStorageDiskLogicalType,
+    StorageStorageDiskType
 };
 
 pub use self::StorageDiskById;

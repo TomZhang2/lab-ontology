@@ -84,7 +84,7 @@ type SysStoragePort = struct {
     source_ipv4Gateway: String,
     @m::column("logicType")
     @g::exact("source_SYS_StoragePort__logicType")
-    source_logicType: SourceSYSStoragePortLogicType,
+    source_logicType: StorageStoragePortLogicType,
     @m::column("maxSpeed")
     @g::exact("source_SYS_StoragePort__maxSpeed")
     source_maxSpeed: quantity::TextGigabitsPerSecond,
@@ -115,16 +115,16 @@ type SysStoragePort = struct {
     source_wwn: Option(String),
     @m::column("portType")
     @g::exact("source_SYS_StoragePort__portType")
-    source_portType: SourceSYSStoragePortPortType,
+    source_portType: StorageStoragePortType,
     @m::column("healthStatus")
     @g::exact("source_SYS_StoragePort__healthStatus")
-    source_healthStatus: SourceSYSStoragePortHealthStatus,
+    source_healthStatus: StorageStoragePortHealthStatus,
     @m::column("runningStatus")
     @g::exact("source_SYS_StoragePort__runningStatus")
-    source_runningStatus: SourceSYSStoragePortRunningStatus,
+    source_runningStatus: StorageStoragePortRunningStatus,
     @m::column("connectStatus")
     @g::exact("source_SYS_StoragePort__connectStatus")
-    source_connectStatus: SourceSYSStoragePortConnectStatus,
+    source_connectStatus: StorageStoragePortConnectStatus,
     @m::column("portId")
     @g::exact("source_SYS_StoragePort__portId")
     source_portId: String,
@@ -136,7 +136,7 @@ def parent: r::Endpoint = domain::endpoint(SysStoragePort.type, "storage_owner")
 def fc_parent: r::Endpoint = domain::endpoint(SysStoragePort.type, "fc_owner");
 
 @knowledge_policy::reverse_references(True)
-type SourceSYSStoragePortLogicType = enum {
+type StorageStoragePortLogicType = enum {
     @ev::description("Host port (or service port)", "主机端口(或业务端口）")
     @ev::rename("0")
     HostPortOrServicePort,
@@ -175,7 +175,7 @@ type SourceSYSStoragePortLogicType = enum {
 };
 
 @knowledge_policy::reverse_references(True)
-type SourceSYSStoragePortPortType = enum {
+type StorageStoragePortType = enum {
     @ev::description("FCoE port", "FCoE端口")
     @ev::rename("FCoE")
     FCoEPort,
@@ -198,7 +198,7 @@ type SourceSYSStoragePortPortType = enum {
 };
 
 @knowledge_policy::reverse_references(True)
-type SourceSYSStoragePortHealthStatus = enum {
+type StorageStoragePortHealthStatus = enum {
     @ev::description("unknown", "未知")
     @ev::rename("0")
     Unknown,
@@ -238,7 +238,7 @@ type SourceSYSStoragePortHealthStatus = enum {
 };
 
 @knowledge_policy::reverse_references(True)
-type SourceSYSStoragePortRunningStatus = enum {
+type StorageStoragePortRunningStatus = enum {
     @ev::description("unknown", "未知")
     @ev::rename("0")
     Unknown,
@@ -282,7 +282,7 @@ type SourceSYSStoragePortRunningStatus = enum {
 };
 
 @knowledge_policy::reverse_references(True)
-type SourceSYSStoragePortConnectStatus = enum {
+type StorageStoragePortConnectStatus = enum {
     @ev::description("connected", "已连接")
     @ev::rename("up")
     Connected,
@@ -317,9 +317,9 @@ pub use self::{relations};
 pub use self::{SysStoragePort, StoragePortById};
 
 pub use self::{
-    SourceSYSStoragePortLogicType,
-    SourceSYSStoragePortPortType,
-    SourceSYSStoragePortHealthStatus,
-    SourceSYSStoragePortRunningStatus,
-    SourceSYSStoragePortConnectStatus
+    StorageStoragePortLogicType,
+    StorageStoragePortType,
+    StorageStoragePortHealthStatus,
+    StorageStoragePortRunningStatus,
+    StorageStoragePortConnectStatus
 };

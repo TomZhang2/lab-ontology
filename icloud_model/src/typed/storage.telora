@@ -17,14 +17,14 @@ type StorageBySerial = struct(String);
 
 pub use self::{StorageBySerial};
 
-@domain::entity_by("Storage")
+@domain::entity_by("StorageDevice")
 type StorageById = struct(StorageId);
 use ontology::quantity::{Ratio, Megabytes};
 def capacity_statistics: samples::Group(Megabytes) = samples::group(
     "storage_capacity", Megabytes.type, samples::Statistic::Sum, [], None
 );
 @edsl::reference("id", ["id"])
-@domain::subject("Storage", "id")
+@domain::subject("StorageDevice", "id")
 @g::groupable(["HuaweiStorageDevice_unifiedStatus", "storage_device__deviceType", "storage_device_subclass", "storage_device__manufacturer"])
 @r::sources(
     "storage_device_belongs_to_tenant",

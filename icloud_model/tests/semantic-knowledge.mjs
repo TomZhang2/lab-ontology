@@ -54,7 +54,7 @@ assert.deepEqual(device.subjects.map(s => s.entity), ['entities/Device']);
 assert.ok(device.props.find(p => p.name === 'cpu_usage').measures.includes('datasets/device_kpi#measures/cpu_usage'));
 // An SSID sample has a Device reference; that does not make its measures Device properties.
 assert.deepEqual(facts.get('datasets/ap_radio_ssid_kpi').subjects.map(s => s.entity), ['entities/Ssid']);
-assert.deepEqual(new Set(facts.get('datasets/source_StorageDeviceKPI').subjects.map(s => s.entity)), new Set(['entities/Storage', 'entities/FcSwitch']));
+assert.deepEqual(new Set(facts.get('datasets/source_StorageDeviceKPI').subjects.map(s => s.entity)), new Set(['entities/StorageDevice', 'entities/FcSwitch']));
 assert.ok(facts.get('datasets/current_alarm').props.some(p => p.counters.includes('datasets/current_alarm#measures/alarm_count')));
 const severity = facts.get('datasets/current_alarm').props.find(p => p.name === 'severity');
 assert.ok(severity?.types.some(type => type.includes('AlarmSeverity')), 'enum property must retain its logical value type');
@@ -66,7 +66,7 @@ assert(cpu.type.endsWith('CpuUtilization'));
 assert.equal(cpu.storage_type, 'Float');
 assert.deepEqual(cpu.unit, {symbol:'%', quantity:'ratio', scale:0.01});
 assert.equal(device.dimensions.device_cpu_sample.type, cpu.type);
-assert(facts.get('datasets/network_device').fields.id.type.endsWith('DeviceById'));
+assert(facts.get('datasets/network_device').fields.id.type.endsWith('NetworkDeviceById'));
 assert.equal(facts.get('datasets/network_device').fields.id.storage_type, 'String');
 assert(facts.get('datasets/network_device').fields.tenant_id.type.startsWith('Reference('));
 assert(facts.get('datasets/network_device').fields.tenant_id.roles.includes('Reference'));

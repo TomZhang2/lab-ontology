@@ -16,7 +16,7 @@ use ontology::query as qb;
 use super::storage as storage;
 use super::fc_switch as fc;
 use ontology::quantity::{EffectiveCount};
-@domain::subject("Storage", "source_resId")
+@domain::subject("StorageDevice", "source_resId")
 @domain::subject("FcSwitch", "source_resId")
 @domain::dataset("source_StorageDeviceKPI", "StorageDeviceKPI", ["source_resId", "source_ts"])
 @domain::metric("source_ts")

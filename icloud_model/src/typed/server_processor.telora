@@ -70,10 +70,10 @@ type PhysicalServerProcessor = struct {
     source_parentResId: domain::Reference(server::ServerByOriginId),
     @m::column("operStatus")
     @g::exact("source_PhysicalServerProcessor__operStatus")
-    source_operStatus: SourcePhysicalServerProcessorOperStatus,
+    source_operStatus: ServerProcessorOperStatus,
     @m::column("adminStatus")
     @g::exact("source_PhysicalServerProcessor__adminStatus")
-    source_adminStatus: SourcePhysicalServerProcessorAdminStatus,
+    source_adminStatus: ServerProcessorAdminStatus,
     @m::column("name")
     @g::search("source_PhysicalServerProcessor__name")
     @edsl::field_role(edsl::FieldRole::Appellation)
@@ -92,7 +92,7 @@ def parent: r::Endpoint = domain::endpoint(PhysicalServerProcessor.type, "source
 
 
 @knowledge_policy::reverse_references(True)
-type SourcePhysicalServerProcessorOperStatus = enum {
+type ServerProcessorOperStatus = enum {
     @ev::description("normal", "正常")
     @ev::rename("0")
     Normal,
@@ -123,7 +123,7 @@ type SourcePhysicalServerProcessorOperStatus = enum {
 };
 
 @knowledge_policy::reverse_references(True)
-type SourcePhysicalServerProcessorAdminStatus = enum {
+type ServerProcessorAdminStatus = enum {
     @ev::description("unknown", "未知")
     @ev::rename("0")
     @ev::alias("-1")
@@ -161,6 +161,6 @@ pub use self::{relations};
 pub use self::{PhysicalServerProcessor, ServerProcessorById};
 
 pub use self::{
-    SourcePhysicalServerProcessorOperStatus,
-    SourcePhysicalServerProcessorAdminStatus
+    ServerProcessorOperStatus,
+    ServerProcessorAdminStatus
 };

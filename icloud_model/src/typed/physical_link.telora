@@ -35,7 +35,7 @@ type EnterprisePhysicalLink = struct {
             {name: "fc_a_reference", identity: fc_switch::FcSwitchById.type}.ty!(
                 domain::ReferenceTarget
             ),
-            {name: "a_device", identity: i::DeviceById.type}.ty!(domain::ReferenceTarget),
+            {name: "a_device", identity: i::NetworkDeviceById.type}.ty!(domain::ReferenceTarget),
             {name: "a_pon", identity: pon::PonElementById.type}.ty!(domain::ReferenceTarget),
             {name: "a_storage", identity: storage::StorageById.type}.ty!(domain::ReferenceTarget),
             {name: "a_server", identity: server::ServerById.type}.ty!(domain::ReferenceTarget)
@@ -72,7 +72,7 @@ type EnterprisePhysicalLink = struct {
             {name: "fc_z_reference", identity: fc_switch::FcSwitchById.type}.ty!(
                 domain::ReferenceTarget
             ),
-            {name: "z_device", identity: i::DeviceById.type}.ty!(domain::ReferenceTarget),
+            {name: "z_device", identity: i::NetworkDeviceById.type}.ty!(domain::ReferenceTarget),
             {name: "z_pon", identity: pon::PonElementById.type}.ty!(domain::ReferenceTarget),
             {name: "z_storage", identity: storage::StorageById.type}.ty!(domain::ReferenceTarget),
             {name: "z_server", identity: server::ServerById.type}.ty!(domain::ReferenceTarget)

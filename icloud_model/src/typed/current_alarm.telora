@@ -190,7 +190,7 @@ type TCurrentAlarm = struct {
             {name: "server_serial", identity: server::ServerBySerial.type}.ty!(domain::ReferenceTarget),
             {name: "storage_serial", identity: storage::StorageBySerial.type}.ty!(domain::ReferenceTarget),
             {name: "device_serial", identity: i::DeviceBySerial.type}.ty!(domain::ReferenceTarget),
-            {name: "device", identity: i::DeviceById.type}.ty!(domain::ReferenceTarget),
+            {name: "device", identity: i::NetworkDeviceById.type}.ty!(domain::ReferenceTarget),
             {name: "server", identity: server::ServerById.type}.ty!(domain::ReferenceTarget),
             {name: "storage", identity: storage::StorageById.type}.ty!(domain::ReferenceTarget),
             {name: "pon", identity: pon::PonElementById.type}.ty!(domain::ReferenceTarget),

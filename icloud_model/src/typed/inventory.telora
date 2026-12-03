@@ -22,7 +22,7 @@ pub use self::{DeviceBySerial};
 @domain::entity_by("Tenant")
 type TenantById = struct(TenantId);
 @domain::entity_by("Device")
-type DeviceById = struct(DeviceId);
+type NetworkDeviceById = struct(DeviceId);
 @knowledge_policy::reverse_references(True)
 type DeviceStatus = enum {
     @ev::rename("0")
@@ -54,7 +54,7 @@ type IEntNetworkElement = struct {
     @g::exact("EntNetworkElementView_unifiedStatus")
     unified_status: Option(DeviceStatus),
     @g::exact("device_id")
-    id: DeviceById,
+    id: NetworkDeviceById,
     @m::column("tenantId")
     @g::exact("device_tenant_id")
     tenant_id: domain::Reference(TenantById),
@@ -109,7 +109,7 @@ type IEntNetworkElement = struct {
     source_remark: Option(String),
     @m::column("refParentNE")
     @g::exact("network_device_parent_id")
-    source_refParentNE: Option(domain::Reference(DeviceById)),
+    source_refParentNE: Option(domain::Reference(NetworkDeviceById)),
     @m::column("neOsVersion")
     @g::search("device__neOsVersion")
     source_neOsVersion: String,
@@ -154,7 +154,7 @@ pub use self::{
     XTenantView,
     TenantId,
     DeviceId,
-    DeviceById,
+    NetworkDeviceById,
     TenantById,
     device_subject,
     ap_subject,

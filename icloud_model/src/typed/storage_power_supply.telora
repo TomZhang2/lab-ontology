@@ -57,7 +57,7 @@ type SysPowerSupply = struct {
     source_bomCode: String,
     @m::column("powerMode")
     @g::exact("source_SYS_PowerSupply__powerMode")
-    source_powerMode: SourceSYSPowerSupplyPowerMode,
+    source_powerMode: StoragePowerSupplyPowerMode,
     @m::column("sn")
     @g::search("source_SYS_PowerSupply__sn")
     source_sn: String,
@@ -87,10 +87,10 @@ type SysPowerSupply = struct {
     source_produceDate: s::Date,
     @m::column("powerType")
     @g::exact("source_SYS_PowerSupply__powerType")
-    source_powerType: SourceSYSPowerSupplyPowerType,
+    source_powerType: StoragePowerSupplyPowerType,
     @m::column("runningStatus")
     @g::exact("source_SYS_PowerSupply__runningStatus")
-    source_runningStatus: SourceSYSPowerSupplyRunningStatus,
+    source_runningStatus: StoragePowerSupplyRunningStatus,
     @m::column("unifiedHealthStatus")
     @g::exact("SYS_PowerSupply_unifiedHealthStatus")
     unified_status: Option(health::PowerAndSlotHealthStatus),
@@ -107,7 +107,7 @@ def tenant: r::Endpoint = domain::endpoint(SysPowerSupply.type, "source_tenantId
 def parent: r::Endpoint = domain::endpoint(SysPowerSupply.type, "source_parentResId");
 
 @knowledge_policy::reverse_references(True)
-type SourceSYSPowerSupplyPowerMode = enum {
+type StoragePowerSupplyPowerMode = enum {
     @ev::description("Balanced mode", "均衡模式")
     @ev::itag(0)
     BalancedMode,
@@ -120,7 +120,7 @@ type SourceSYSPowerSupplyPowerMode = enum {
 };
 
 @knowledge_policy::reverse_references(True)
-type SourceSYSPowerSupplyPowerType = enum {
+type StoragePowerSupplyPowerType = enum {
     @ev::description("DC power supply", "直流电源")
     @ev::rename("0")
     DcPowerSupply,
@@ -137,7 +137,7 @@ type SourceSYSPowerSupplyPowerType = enum {
 };
 
 @knowledge_policy::reverse_references(True)
-type SourceSYSPowerSupplyRunningStatus = enum {
+type StoragePowerSupplyRunningStatus = enum {
     @ev::description("unknown", "未知")
     @ev::rename("0")
     Unknown,
@@ -209,8 +209,8 @@ pub use self::{relations};
 pub use self::{SysPowerSupply, StoragePowerSupplyById};
 
 pub use self::{
-    SourceSYSPowerSupplyPowerMode,
-    SourceSYSPowerSupplyPowerType,
-    SourceSYSPowerSupplyRunningStatus,
+    StoragePowerSupplyPowerMode,
+    StoragePowerSupplyPowerType,
+    StoragePowerSupplyRunningStatus,
     SourceSYSPowerSupplyHealthStatus
 };

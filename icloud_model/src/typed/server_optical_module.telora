@@ -60,7 +60,7 @@ type PhysicalServerOpticalModule = struct {
     source_serialNumber: String,
     @m::column("operStatus")
     @g::exact("source_PhysicalServerOpticalModule__operStatus")
-    source_operStatus: SourcePhysicalServerOpticalModuleOperStatus,
+    source_operStatus: ServerOpticalModuleOperStatus,
     @m::column("adminStatus")
     @g::exact("source_PhysicalServerOpticalModule__adminStatus")
     source_adminStatus: String,
@@ -89,7 +89,7 @@ def tenant: r::Endpoint = domain::endpoint(PhysicalServerOpticalModule.type, "so
 def parent: r::Endpoint = domain::endpoint(PhysicalServerOpticalModule.type, "source_neResId");
 
 @knowledge_policy::reverse_references(True)
-type SourcePhysicalServerOpticalModuleOperStatus = enum {
+type ServerOpticalModuleOperStatus = enum {
     @ev::description("normal", "正常")
     @ev::rename("OK")
     Normal,
@@ -129,4 +129,4 @@ pub use self::{relations};
 
 pub use self::{PhysicalServerOpticalModule, ServerOpticalModuleById};
 
-pub use self::{SourcePhysicalServerOpticalModuleOperStatus};
+pub use self::{ServerOpticalModuleOperStatus};

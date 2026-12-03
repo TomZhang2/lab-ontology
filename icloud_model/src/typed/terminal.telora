@@ -53,10 +53,10 @@ type EntTerminalElement = struct {
     source_ipv6: String,
     @m::column("status")
     @g::exact("source_EntTerminalElement__status")
-    source_status: SourceEntTerminalElementStatus,
+    source_status: TerminalDeviceStatus,
     @m::column("type")
     @g::exact("source_EntTerminalElement__type")
-    source_type: SourceEntTerminalElementType,
+    source_type: TerminalDeviceType,
     @m::column("vendor")
     @g::search("source_EntTerminalElement__vendor")
     source_vendor: String,
@@ -71,10 +71,10 @@ type EntTerminalElement = struct {
     source_osName: String,
     @m::column("priority")
     @g::exact("source_EntTerminalElement__priority")
-    source_priority: SourceEntTerminalElementPriority,
+    source_priority: TerminalDevicePriority,
     @m::column("source")
     @g::exact("source_EntTerminalElement__source")
-    source_source: SourceEntTerminalElementSource,
+    source_source: TerminalDeviceSource,
     @m::column("remark")
     @g::search("source_EntTerminalElement__remark")
     source_remark: String,
@@ -82,7 +82,7 @@ type EntTerminalElement = struct {
     @g::exact("source_EntTerminalElement__accessDeviceId")
     @domain::targets(
         [
-            {name: "device", identity: i::DeviceById.type}.ty!(domain::ReferenceTarget),
+            {name: "device", identity: i::NetworkDeviceById.type}.ty!(domain::ReferenceTarget),
             {name: "pon", identity: pons::PonElementById.type}.ty!(domain::ReferenceTarget)
         ]
     )
@@ -119,7 +119,7 @@ type EntTerminalElement = struct {
     source_isBlocked: Int,
     @m::column("blockStatus")
     @g::exact("source_EntTerminalElement__blockStatus")
-    source_blockStatus: SourceEntTerminalElementBlockStatus,
+    source_blockStatus: TerminalDeviceBlockStatus,
     # 沿用旧 UTC 毫秒假定；来源整数时钟单位尚待确认。
     @m::column("blockTime")
     @g::field_view(
@@ -139,7 +139,7 @@ def device: r::Endpoint = domain::endpoint(EntTerminalElement.type, "device");
 def pon: r::Endpoint = domain::endpoint(EntTerminalElement.type, "pon");
 
 @knowledge_policy::reverse_references(True)
-type SourceEntTerminalElementStatus = enum {
+type TerminalDeviceStatus = enum {
     @ev::description("Unknown", "未知")
     @ev::itag(-1)
     @ev::alias(99)
@@ -153,7 +153,7 @@ type SourceEntTerminalElementStatus = enum {
 };
 
 @knowledge_policy::reverse_references(True)
-type SourceEntTerminalElementType = enum {
+type TerminalDeviceType = enum {
     @ev::description("AccessPoint", "接入点")
     @ev::rename("AccessPoint")
     AccessPoint,
@@ -296,7 +296,7 @@ type SourceEntTerminalElementType = enum {
 };
 
 @knowledge_policy::reverse_references(True)
-type SourceEntTerminalElementPriority = enum {
+type TerminalDevicePriority = enum {
     @ev::itag(10)
     Vip,
     @ev::description("Important", "重要")
@@ -308,7 +308,7 @@ type SourceEntTerminalElementPriority = enum {
 };
 
 @knowledge_policy::reverse_references(True)
-type SourceEntTerminalElementSource = enum {
+type TerminalDeviceSource = enum {
     @ev::description("Automatic identification", "自动识别")
     @ev::itag(0)
     AutomaticIdentification,
@@ -344,7 +344,7 @@ type SourceEntTerminalElementSource = enum {
 };
 
 @knowledge_policy::reverse_references(True)
-type SourceEntTerminalElementBlockStatus = enum {
+type TerminalDeviceBlockStatus = enum {
     @ev::description("Not blocked", "未阻断")
     @ev::itag(0)
     NotBlocked,
@@ -390,9 +390,9 @@ pub use self::{relations, alternatives};
 pub use self::{EntTerminalElement, TerminalById};
 
 pub use self::{
-    SourceEntTerminalElementStatus,
-    SourceEntTerminalElementType,
-    SourceEntTerminalElementPriority,
-    SourceEntTerminalElementSource,
-    SourceEntTerminalElementBlockStatus
+    TerminalDeviceStatus,
+    TerminalDeviceType,
+    TerminalDevicePriority,
+    TerminalDeviceSource,
+    TerminalDeviceBlockStatus
 };

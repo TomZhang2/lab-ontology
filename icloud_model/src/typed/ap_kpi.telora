@@ -21,7 +21,7 @@ def ap_memory_statistics: samples::Group(ApMemoryUtilization) = samples::group(
     "ap_memory_utilization", ApMemoryUtilization.type, samples::Statistic::Mean,
     [samples::Statistic::Min, samples::Statistic::Max], None
 );
-@domain::bind(i::DeviceById.type, "source_resId")
+@domain::bind(i::NetworkDeviceById.type, "source_resId")
 @domain::dataset(
     "source_NetworkAPKPI",
     "NetworkAPKPI",
@@ -39,7 +39,7 @@ type NetworkAPKPI = struct {
     source_ts: s::DateTimeUtc,
     @m::column("resId")
     @g::exact("source_NetworkAPKPI__resId")
-    source_resId: domain::Reference(i::DeviceById),
+    source_resId: domain::Reference(i::NetworkDeviceById),
     @m::column("tenantId")
     @g::exact("source_NetworkAPKPI__tenantId")
     source_tenantId: i::TenantId,

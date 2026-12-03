@@ -83,7 +83,7 @@ type SysChassis = struct {
     source_macAddress: String,
     @m::column("logicType")
     @g::exact("source_SYS_Chassis__logicType")
-    source_logicType: SourceSYSChassisLogicType,
+    source_logicType: StorageChassisLogicType,
     @m::column("height")
     @g::exact("source_SYS_Chassis__height")
     source_height: String,
@@ -110,7 +110,7 @@ type SysChassis = struct {
     source_sn: String,
     @m::column("healthStatus")
     @g::exact("source_SYS_Chassis__healthStatus")
-    source_healthStatus: SourceSYSChassisHealthStatus,
+    source_healthStatus: StorageChassisHealthStatus,
     @m::column("unifiedRunningStatus")
     @g::exact("SYS_Chassis_unifiedRunningStatus")
     unified_status: Option(health::ChassisRunningStatus),
@@ -121,7 +121,7 @@ def tenant: r::Endpoint = domain::endpoint(SysChassis.type, "source_tenantId");
 def parent: r::Endpoint = domain::endpoint(SysChassis.type, "source_parentResId");
 
 @knowledge_policy::reverse_references(True)
-type SourceSYSChassisLogicType = enum {
+type StorageChassisLogicType = enum {
     @ev::description("Cascading Enclosure (Disk Enclosure)", "级联框（硬盘框）")
     @ev::rename("0")
     CascadingEnclosureDiskEnclosure,
@@ -144,7 +144,7 @@ type SourceSYSChassisLogicType = enum {
 };
 
 @knowledge_policy::reverse_references(True)
-type SourceSYSChassisHealthStatus = enum {
+type StorageChassisHealthStatus = enum {
     @ev::description("Unknown", "未知")
     @ev::rename("0")
     Unknown,
@@ -208,7 +208,7 @@ pub use self::{relations};
 pub use self::{SysChassis, StorageChassisById};
 
 pub use self::{
-    SourceSYSChassisLogicType,
-    SourceSYSChassisHealthStatus,
+    StorageChassisLogicType,
+    StorageChassisHealthStatus,
     SourceSYSChassisRunningStatus
 };
