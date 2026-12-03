@@ -202,3 +202,27 @@ pub def unsupported_uql_collation_is_an_indexed_batch_failure: test::Test = test
         }
     }
 );
+
+# 按未输出键排序（隐藏排序键）的完整意图：typed 投影下推后，
+# 最外层 SELECT 同时携带投影与 ORDER BY，隐藏键仍可经 __q_result 引用
+def hidden_order_input: Value = parse(
+    r#"{"op":"Graph","root":"d","nodes":[{"id":"d","entity":"server"}],"edges":[],"select":[{"node":"d","dimension":"address"}],"order_by":[{"node":"d","dimension":"id","direction":"Desc"}],"take":7}"#
+);
+def hidden_order_ast: qb::QueryAst = intent::query_intent_ast_factory(payload)(hidden_order_input);
+pub def typed_projection_keeps_hidden_order_key_at_outermost: test::Test = test::should_ok(
+    fn() {
+        let query = uql::build_query_projected(hidden_order_ast, [], [("d_address", "ip")]);
+        if !string::contains(query.sql, "SELECT `d_address` AS `ip` FROM (") {
+            fail!("the typed projection must rename in the outermost SELECT", query.sql)
+        } else { () };
+        if !string::contains(query.sql, "AS `__q_result` ORDER BY `__q_result`.`d_id` DESC NULLS LAST LIMIT 7") {
+            fail!("the outermost ordering must keep the hidden key reachable", query.sql)
+        } else { () };
+        if string::contains(query.sql, "__dari_result") {
+            fail!("the separate result wrapper must be gone", query.sql)
+        } else { () };
+        if array::length(string::split(query.sql, "?")) - 1 != array::length(query.bindings) {
+            fail!("the placeholder count must equal the bindings length", query.sql)
+        } else { () }
+    }
+);

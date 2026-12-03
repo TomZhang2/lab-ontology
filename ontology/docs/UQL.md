@@ -18,7 +18,7 @@ def lower: Fn(Value) -> Value =
 
 ## 类型化模型协议
 
-`ontology::publication` 发布的 `ontology/model` 服务按请求信封选择方言：`input.dialect` 取 `Sqlite`、`Postgres` 或 `Uql`，缺省为 `Sqlite`。`Uql` 由 `typed_query::build_query` 路由到 `uql::build_query_not_none`，后者在 `columns` 非空时于最终结果选择之前包装非空投影过滤，不新增绑定。
+`ontology::publication` 发布的 `ontology/model` 服务按请求信封选择方言：`input.dialect` 取 `Sqlite`、`Postgres` 或 `Uql`，缺省为 `Sqlite`。`Uql` 由 `typed_query::build_query` 路由到 `uql::build_query_projected`，后者在 `columns` 非空时于最终结果选择之前包装非空投影过滤，不新增绑定；`typed_projection` 非空时把类型化投影并入结果选择层，最终 SQL 不再出现 `__dari_result` 包装。
 
 - `union_all` 包装在 UQL 下使用反引号引用标识符，并输出 `ASC NULLS FIRST`／`DESC NULLS LAST`
 - `pivot` 步骤在 UQL 下于检查期显式拒绝
@@ -38,7 +38,8 @@ def lower: Fn(Value) -> Value =
 - 联结组对齐使用固定语义别名 `__q_left`／`__q_right` 与 NULL 安全等值算子 `<=>`；计数包装、分区 Top-N、结果选择分别使用 `__q_count`、`__q_partitioned`（含 `__q_pk_<i>`／`__q_ok_<j>`／`__q_rn`）、`__q_result`
 - 排名键比较渲染为直接标量子查询，键在 SELECT 与 GROUP BY 中各自重述
 - 无 GROUP BY 的 HAVING 原生渲染；OFFSET 要求同层显式 LIMIT，外层结果选择独立应用
-- 结果选择（`ResultSelection`）在查询外包装 `SELECT <列> FROM (…) AS __q_result ORDER BY … LIMIT <take 字面量>`，take 经 `public_take` 限定在 1..500
+- 结果选择（`ResultSelection`）在查询外包装 `SELECT <列> FROM (…) AS __q_result ORDER BY … LIMIT <take 字面量>`，take 经 `public_take` 限定在 1..500；带类型化投影时该层即最终结果层，ORDER BY 与 LIMIT 位于最外层，投影列以 `` `from` AS `to` `` 重命名输出
+- 时间值渲染永远使用 `?` 位置占位符；`uql::datetime_literal` 作为方言能力声明暴露，供内联场景把 RFC3339 文本转换为引擎接受的 `YYYY-MM-DD HH:MM:SS.mmm` 形态，拒绝非规范输入
 
 ## 拒绝场景
 

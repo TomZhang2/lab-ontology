@@ -3,6 +3,7 @@
 use std::array as array;
 use std::string as string;
 use crate::query as qb;
+use crate::ontology as edsl;
 
 # The render context carries the immutable builder bindings plus the
 # occurrence-order expansion that becomes the positional bindings array: every
@@ -223,6 +224,16 @@ def quoted: Fn(String) -> String = fn(identifier) {
     } else {
         fail!("invalid UQL identifier", identifier)
     }
+};
+
+# OneQuery rejects RFC3339 `YYYY-MM-DDTHH:MM:SS.sssZ` text as a datetime
+# literal.  Rendering itself never inlines time values (they always travel as
+# positional `?` bindings); hosts that must inline a literal on the submission
+# side convert the canonical model value with this helper instead.  The output
+# keeps fixed millisecond precision and drops the `T`/`Z` marks.
+pub def datetime_literal: Fn(String) -> String = fn(value) {
+    let normalized = edsl::rfc3339_key(value);
+    string::replace(string::replace(normalized, "Z", ""), "T", " ")
 };
 
 def render_exprs: Fn(Array(qb::Expr), RenderCtx) -> Emitted = fn(exprs, ctx) {
@@ -1375,15 +1386,38 @@ def emit_joined_groups: Fn(qb::JoinedGroups, Bool, RenderCtx) -> Emitted = fn(jo
 # The final selection wraps the rendered query: the take bound at intent time
 # is a literal (it never occupies a placeholder), and the ordering keys render
 # through the same occurrence expansion so a bound key pushes its own `?`.
-def render_selection: Fn(Emitted, qb::ResultSelection, Option(Array(String))) -> Emitted = fn(
+# A nonempty typed projection merges the final result renaming into this layer,
+# so the outermost SELECT carries the projection, ordering and LIMIT together.
+def render_selection: Fn(Emitted, qb::ResultSelection, Option(Array(String)), Array((String, String))) -> Emitted = fn(
     query,
     selection,
-    columns
+    columns,
+    typed_projection
 ) {
     let take = qb::public_take(selection.take);
-    let projected = match columns {
-        Some(names) => string::join(array::map(names, quoted), ", "),
-        None => "*",
+    let projected = if typed_projection != [] {
+        if !array::all(
+            typed_projection,
+            fn(pair) { qb::is_sql_identifier(pair.0) && qb::is_sql_identifier(pair.1) }
+        ) {
+            fail!("invalid typed projection column")
+        } else {
+            ()
+        };
+        string::join(
+            array::map(
+                typed_projection,
+                fn(pair) {
+                    `\{quoted(pair.0)} AS \{quoted(pair.1)}`
+                }
+            ),
+            ", "
+        )
+    } else {
+        match columns {
+            Some(names) => string::join(array::map(names, quoted), ", "),
+            None => "*",
+        }
     };
     let order_initial: Arguments = {sql: [], ctx: query.ctx};
     let ordering = array::fold(
@@ -1434,23 +1468,25 @@ def render_plan: Fn(qb::QueryAst) -> Emitted = fn(ast) {
     }
 };
 
-def finish_query: Fn(Emitted, qb::QueryAst) -> qb::Query = fn(rendered, ast) {
+def finish_query: Fn(Emitted, qb::QueryAst, Array((String, String))) -> qb::Query = fn(rendered, ast, typed_projection) {
     let selected = match ast.selection {
-        Some(selection) => render_selection(rendered, selection, ast.output_columns),
+        Some(selection) => render_selection(rendered, selection, ast.output_columns, typed_projection),
         None => rendered,
     };
     {sql: selected.sql, bindings: selected.ctx.occurrences}
 };
 
 pub def build_query: Fn(qb::QueryAst) -> qb::Query = fn(ast) {
-    finish_query(render_plan(ast), ast)
+    finish_query(render_plan(ast), ast, [])
 };
 
 # Projection-local non-null guarantees run after aggregation and before global selection.
 # The wrapper keeps every inner column so hidden ordering keys stay reachable.
-pub def build_query_not_none: Fn(qb::QueryAst, Array(String)) -> qb::Query = fn(ast, columns) {
+# A nonempty typed projection is pushed down into the selection layer so the
+# outermost SELECT carries the projection, ordering and LIMIT together.
+pub def build_query_projected: Fn(qb::QueryAst, Array(String), Array((String, String))) -> qb::Query = fn(ast, columns, typed_projection) {
     if columns == [] {
-        build_query(ast)
+        finish_query(render_plan(ast), ast, typed_projection)
     } else {
         if !array::all(columns, qb::is_sql_identifier) {
             fail!("invalid non-null projection column")
@@ -1471,6 +1507,10 @@ pub def build_query_not_none: Fn(qb::QueryAst, Array(String)) -> qb::Query = fn(
             sql: `SELECT * FROM (\{rendered.sql}) AS \`__dari_nonnull\` WHERE \{condition}`,
             ctx: rendered.ctx
         };
-        finish_query(wrapped, ast)
+        finish_query(wrapped, ast, typed_projection)
     }
+};
+
+pub def build_query_not_none: Fn(qb::QueryAst, Array(String)) -> qb::Query = fn(ast, columns) {
+    build_query_projected(ast, columns, [])
 };

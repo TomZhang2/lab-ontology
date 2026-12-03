@@ -1139,3 +1139,59 @@ pub def typed_dialect_routes_to_uql_renderer: test::Test = test::should_ok(
         } else { () }
     }
 );
+def typed_selection_ast: qb::QueryAst = {
+    ...qb::finish(needle.0, qb::QueryPlan::Rows({...plan, filter: Some(predicate)})),
+    selection: Some({
+        order_by: [{key: qb::Expr::Column({source: "__q_result", column: "id"}), direction: qb::Ordering::Desc}],
+        take: 2
+    })
+};
+pub def typed_projection_merges_into_outer_selection: test::Test = test::should_ok(
+    fn() {
+        let query = uql::build_query_projected(typed_selection_ast, [], [("id", "ident")]);
+        if !string::contains(query.sql, "SELECT `id` AS `ident` FROM (") {
+            fail!("the typed projection must rename in the outermost SELECT", query.sql)
+        } else { () };
+        if !string::contains(query.sql, "AS `__q_result` ORDER BY `__q_result`.`id` DESC NULLS LAST LIMIT 2") {
+            fail!("the outermost SELECT must carry the ordering and the limit", query.sql)
+        } else { () };
+        let routed = typed_query::build_query_projected(typed_query::Dialect::Uql, typed_selection_ast, [], [("id", "ident")]);
+        if routed.sql != query.sql || routed.bindings != query.bindings {
+            fail!("the typed Uql dialect must route to the projected UQL renderer", routed.sql)
+        } else { () };
+        if query.bindings != [qb::Val::String("active")] {
+            fail!("merging the projection must not change the bindings", query.bindings)
+        } else { () };
+        if placeholder_count(query.sql) != array::length(query.bindings) {
+            fail!("placeholder count must equal the bindings length", query.sql, query.bindings)
+        } else { () }
+    }
+);
+pub def invalid_typed_projection_column_is_rejected: test::Test = test::should_fail_with(
+    fn() {
+        uql::build_query_projected(typed_selection_ast, [], [("bad-id", "x")])
+    },
+    "invalid typed projection column"
+);
+pub def onequery_datetime_literal_drops_rfc3339_marks: test::Test = test::should_ok(
+    fn() {
+        if uql::datetime_literal("2026-11-24T19:19:28.425Z") != "2026-11-24 19:19:28.425" {
+            fail!(
+                "fractional input must convert to the space-separated literal",
+                uql::datetime_literal("2026-11-24T19:19:28.425Z")
+            )
+        } else { () };
+        if uql::datetime_literal("2026-11-24T19:19:28Z") != "2026-11-24 19:19:28.000" {
+            fail!(
+                "whole-second input keeps fixed millisecond precision",
+                uql::datetime_literal("2026-11-24T19:19:28Z")
+            )
+        } else { () }
+    }
+);
+pub def onequery_datetime_literal_rejects_non_canonical_text: test::Test = test::should_fail_with(
+    fn() {
+        uql::datetime_literal("2026-11-24 19:19:28Z")
+    },
+    "invalid RFC3339 UTC value"
+);

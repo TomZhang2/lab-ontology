@@ -1319,7 +1319,9 @@ def emit_joined_groups: Fn(qb::JoinedGroups, Bool, RenderCtx) -> Emitted = fn(jo
 
 # The single PG AST boundary remains a candidate until the dialect contract
 # (notably set projection types) is proven by cross-dialect execution.
-pub def build_query_not_none: Fn(qb::QueryAst, Array(String)) -> qb::Query = fn(ast, columns) {
+# A nonempty typed projection merges the final result renaming into the
+# selection layer so the outermost SELECT carries ordering and LIMIT.
+pub def build_query_projected: Fn(qb::QueryAst, Array(String), Array((String, String))) -> qb::Query = fn(ast, columns, typed_projection) {
     let raw = ast.plan;
     let builder = ast.ctx;
     let plan = qb::validate_query_plan(qb::validate_contextual_pagination(raw, builder));
@@ -1374,8 +1376,14 @@ pub def build_query_not_none: Fn(qb::QueryAst, Array(String)) -> qb::Query = fn(
         ast,
         fn(expr) {
             render_expr_with_context(expr, ast.ctx).sql
-        }
+        },
+        quoted,
+        typed_projection
     )
+};
+
+pub def build_query_not_none: Fn(qb::QueryAst, Array(String)) -> qb::Query = fn(ast, columns) {
+    build_query_projected(ast, columns, [])
 };
 
 pub def build_query: Fn(qb::QueryAst) -> qb::Query = fn(ast) {

@@ -797,10 +797,16 @@ pub def quote: Fn(Dialect, String) -> String = fn(dialect, identifier) {
 };
 
 pub def build_query: Fn(Dialect, qb::QueryAst, Array(String)) -> qb::Query = fn(dialect, ast, columns) {
+    build_query_projected(dialect, ast, columns, [])
+};
+
+# typed 投影下推：把最终结果投影（源列 → 公开别名）合并进选择层，
+# 使最外层 SELECT 同时携带投影、ORDER BY 与 LIMIT；空投影保持旧行为
+pub def build_query_projected: Fn(Dialect, qb::QueryAst, Array(String), Array((String, String))) -> qb::Query = fn(dialect, ast, columns, typed_projection) {
     match dialect {
-        Dialect::Sqlite => sqlite::build_query_not_none(ast, columns),
-        Dialect::Postgres => postgres::build_query_not_none(ast, columns),
-        Dialect::Uql => uql::build_query_not_none(ast, columns),
+        Dialect::Sqlite => sqlite::build_query_projected(ast, columns, typed_projection),
+        Dialect::Postgres => postgres::build_query_projected(ast, columns, typed_projection),
+        Dialect::Uql => uql::build_query_projected(ast, columns, typed_projection),
     }
 };
 
@@ -1059,7 +1065,13 @@ def check_type: Fn(edsl::PreparedPayload, Array(Dataset), Value, Dialect) -> Val
         array::filter(request.projections, fn(p) { p.not_none }),
         fn(p) { `\{p.node}_\{p.id}` }
     );
-    let query = build_query(dialect, ast, nonnull_columns);
+    # 最终投影下推进选择层：投影重命名非空且存在最终选择时，
+    # 最外层 SELECT 直接携带投影、ORDER BY 与 LIMIT，不再有独立的 __dari_result 包装层
+    let renames: Array((String, String)) = array::map(
+        request.projections,
+        fn(p) { (`\{p.node}_\{p.id}`, p.name) }
+    );
+    let query = build_query_projected(dialect, ast, nonnull_columns, renames);
     let total_query = if ast.selection != None {
         let population = build_query(dialect, ast <~ {selection: None}, nonnull_columns);
         Some(population <~ {sql: `SELECT COUNT(*) AS total FROM (\{population.sql}) AS \{quote(dialect, "__dari_population")}`})
@@ -1145,9 +1157,15 @@ def check_type: Fn(edsl::PreparedPayload, Array(Dataset), Value, Dialect) -> Val
         ),
         ", "
     );
+    # 投影已下推进选择层时直接使用其 SQL；否则保留独立的最终包装层
+    let final_sql = if ast.selection != None && renames != [] {
+        query.sql
+    } else {
+        `SELECT \{projection} FROM (\{query.sql}) AS \{quote(dialect, "__dari_result")}`
+    };
     codec::encode(
         {
-            sql: `SELECT \{projection} FROM (\{query.sql}) AS \{quote(dialect, "__dari_result")}`,
+            sql: final_sql,
             total_sql: match total_query { Some(query) => Some(query.sql), None => None },
             total_bindings: match total_query { Some(query) => Some(query.bindings), None => None },
             bindings: query.bindings,
