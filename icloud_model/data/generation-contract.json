@@ -10880,9 +10880,6 @@
             "label": "Offline site",
             "wires": [
               {
-                "Text": "offlineSite"
-              },
-              {
                 "Text": "2048"
               },
               {
@@ -10897,9 +10894,6 @@
             "id": "Online",
             "label": "Online site",
             "wires": [
-              {
-                "Text": "onlineSite"
-              },
               {
                 "Text": "1"
               },
