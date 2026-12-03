@@ -697,7 +697,7 @@ def lower_prepared: Fn(Array(Declaration), Array(edsl::EntityEntry)) -> Prepared
                             d.entity == entity.index && d.id == id
                         }
                     ) {
-                        None => fail!("groupable dimension does not exist", entity.id, id),
+                        None => fail!(`groupable dimension does not exist: \{entity.id} \{id}`),
                         Some(d) => if !d.authorized || !d.projectable {
                             fail!(
                                 "groupable dimension requires projection capability",
@@ -901,38 +901,15 @@ def lower_prepared: Fn(Array(Declaration), Array(edsl::EntityEntry)) -> Prepared
         }
     );
     {
-        let names = pipeline::run(
-            pipeline::from_array(dimensions) |> pipeline::unique_by(
-                fn(item) {
-                    item.id
-                }
-            ) |> pipeline::collect_dict(
-                fn(item) {
-                    item.id
-                },
-                fn(item) {
-                    item.entity
-                }
-            )
+        let member_keys = array::concat([
+            array::map(dimensions, fn(item) { `\{item.entity}/\{item.id}` }),
+            array::map(measures, fn(item) { `\{item.entity}/\{item.id}` })
+        ]);
+        pipeline::run(
+            pipeline::from_array(member_keys) |> pipeline::unique_by(fn(key) { key }) |> pipeline::collect()
         );
         pipeline::run(
-            pipeline::from_array(measures) |> pipeline::unique_by(
-                fn(item) {
-                    item.id
-                }
-            ) |> pipeline::map(
-                fn(measure) {
-                    match dict::get(names, measure.id) {
-                        Some(entity) => if entity == measure.entity {
-                            fail!("typed transform measure ids must be unique", measure.id)
-                        } else {
-                            ()
-                        },
-                        None => ()
-                    };
-                    measure
-                }
-            ) |> pipeline::collect()
+            pipeline::from_array(measures) |> pipeline::unique_by(fn(item) { item.id }) |> pipeline::collect()
         );
         ()
     };

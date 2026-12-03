@@ -17,70 +17,70 @@ pub use self::{CollaborationBySerial};
 
 @domain::entity_by("Collaboration")
 type CollaborationById = struct(CollaborationId);
-@domain::subject("Collaboration", "source_id")
-@g::groupable(["EntCollaborationElement_unifiedStatus", "source_EntCollaborationElement__classification"])
+@domain::subject("Collaboration", "raw_id")
+@g::groupable(["unified_status", "classification"])
 @domain::record_counts(["collaboration_count"])
-@domain::dataset("source_EntCollaborationElement", "EntCollaborationElement", ["source_id"])
+@domain::dataset("source_EntCollaborationElement", "EntCollaborationElement", ["raw_id"])
 @domain::relations(relations)
 type IEntCollaborationElement = struct {
     @m::column("tenantId")
-    @g::exact("source_EntCollaborationElement__tenantId")
-    source_tenantId: domain::Reference(i::TenantById),
+    @g::exact("tenant_id")
+    raw_tenant_id: domain::Reference(i::TenantById),
     @m::column("name")
-    @g::search("source_EntCollaborationElement__name")
+    @g::search("name")
     @edsl::field_role(edsl::FieldRole::Appellation)
-    source_name: String,
+    raw_name: String,
     @m::column("createTime")
     @g::field_view(
         g::dimension_group("utc_epoch", s::EpochMillis.type, True, g::time_filters),
-        "source_EntCollaborationElement__createTime",
+        "create_time",
         True,
         g::time_filters
     )
-    source_createTime: s::EpochMillis,
+    created_at: s::EpochMillis,
     @m::column("remark")
-    @g::search("source_EntCollaborationElement__remark")
-    source_remark: String,
+    @g::search("remark")
+    raw_remark: String,
     @m::column("id")
-    @g::exact("source_EntCollaborationElement__id")
-    source_id: CollaborationById,
+    @g::exact("id")
+    raw_id: CollaborationById,
     @m::column("parentResId")
-    @g::exact("source_EntCollaborationElement__parentResId")
-    source_parentResId: String,
+    @g::exact("parent_res_id")
+    raw_parent_res_id: String,
     @m::column("projectId")
-    @g::exact("source_EntCollaborationElement__projectId")
-    source_projectId: String,
+    @g::exact("project_id")
+    raw_project_id: String,
     @m::column("unifiedStatus")
-    @g::exact("EntCollaborationElement_unifiedStatus")
+    @g::exact_field
     unified_status: Option(i::DeviceStatus),
     @m::column("version")
-    @g::search("source_EntCollaborationElement__version")
-    source_version: String,
+    @g::search_field
+    version: String,
     @m::column("productName")
-    @g::search("source_EntCollaborationElement__productName")
-    source_productName: String,
+    @g::search_field
+    product_name: String,
     @m::column("classification")
-    @g::exact("source_EntCollaborationElement__classification")
-    source_classification: CollaborationDeviceClassification,
+    @g::exact_field
+    classification: CollaborationDeviceClassification,
     @m::column("ipAddress")
-    @g::search("source_EntCollaborationElement__ipAddress")
-    @g::ipv4_view("source_EntCollaborationElement__ipAddress_ipv4")
-    @edsl::dimension_alias("source_EntCollaborationElement__ipAddress", "设备台账 IP")
-    @edsl::localized_dimension("source_EntCollaborationElement__ipAddress", "zh-CN", "协作设备台账 IP", "设备台账登记的协作设备 IP 地址。")
-    @edsl::localized_dimension("source_EntCollaborationElement__ipAddress_ipv4", "zh-CN", "协作设备台账 IP（IPv4）", "设备台账登记的协作设备 IP 地址。")
-    source_ipAddress: String,
+    @g::search("ip_address")
+    @g::ipv4_view("ip_address_ipv4")
+    @edsl::dimension_alias("ip_address", "设备台账 IP")
+    @edsl::localized_dimension("ip_address", "zh-CN", "协作设备台账 IP", "设备台账登记的协作设备 IP 地址。")
+    @edsl::localized_dimension("ip_address_ipv4", "zh-CN", "协作设备台账 IP（IPv4）", "设备台账登记的协作设备 IP 地址。")
+    raw_ip_address: String,
     @m::column("mac")
-    @g::search("source_EntCollaborationElement__mac")
-    source_mac: String,
+    @g::search("mac")
+    raw_mac: String,
     @m::column("sn")
-    @g::search("source_EntCollaborationElement__sn")
-    source_sn: String,
+    @g::search_field
+    sn: String,
     @m::column("sn")
     serial_identity: CollaborationBySerial,
 };
 
-def subject: r::Endpoint = domain::endpoint(IEntCollaborationElement.type, "source_id");
-def tenant: r::Endpoint = domain::endpoint(IEntCollaborationElement.type, "source_tenantId");
+def subject: r::Endpoint = domain::endpoint(IEntCollaborationElement.type, "raw_id");
+def tenant: r::Endpoint = domain::endpoint(IEntCollaborationElement.type, "raw_tenant_id");
 def alarm_reference: r::Endpoint = domain::endpoint(alarm::TCurrentAlarm.type, "collaboration");
 
 @knowledge_policy::reverse_references(True)

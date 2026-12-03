@@ -19,48 +19,48 @@ use ontology::samples as samples;
 use ontology::query as qb;
 @domain::entity_by("ApRadio")
 type ApRadioById = struct(String);
-@domain::bind(ApRadioById.type, "source_resId")
-@g::groupable(["source_NetworkApRadioKPI__frequency"])
+@domain::bind(ApRadioById.type, "raw_res_id")
+@g::groupable(["frequency"])
 @domain::dataset(
     "source_NetworkApRadioKPI",
     "NetworkApRadioKPI",
-    ["source_resId", "source_tenantId", "source_ts"]
+    ["raw_res_id", "raw_tenant_id", "raw_ts"]
 )
-@domain::metric("source_ts")
+@domain::metric("raw_ts")
 @domain::relations(source_relations)
 type NetworkApRadioKPI = struct {
     @m::column("ts")
-    @g::view("source_NetworkApRadioKPI__ts", True, g::numeric_filters)
-    @g::utc_bucket_view("source_NetworkApRadioKPI_utc_hour", qb::UtcBucketUnit::Hour)
-    @g::utc_bucket_view("source_NetworkApRadioKPI_utc_day", qb::UtcBucketUnit::Day)
-    @g::utc_bucket_view("source_NetworkApRadioKPI_utc_month", qb::UtcBucketUnit::Month)
+    @g::view("ts", True, g::numeric_filters)
+    @g::utc_bucket_view("utc_hour", qb::UtcBucketUnit::Hour)
+    @g::utc_bucket_view("utc_day", qb::UtcBucketUnit::Day)
+    @g::utc_bucket_view("utc_month", qb::UtcBucketUnit::Month)
     @domain::count("ap_radio_sample_count")
-    source_ts: s::DateTimeUtc,
+    raw_ts: s::DateTimeUtc,
     @m::column("resId")
-    @g::exact("source_NetworkApRadioKPI__resId")
-    source_resId: ApRadioById,
+    @g::exact("res_id")
+    raw_res_id: ApRadioById,
     @m::column("tenantId")
-    @g::exact("source_NetworkApRadioKPI__tenantId")
-    source_tenantId: i::TenantId,
+    @g::exact("tenant_id")
+    raw_tenant_id: i::TenantId,
     @m::column("parentId")
-    @g::exact("source_NetworkApRadioKPI__parentId")
-    @domain::attribute("source_parentId")
-    source_parentId: domain::Reference(i::NetworkDeviceById),
+    @g::exact("parent_id")
+    @domain::attribute("raw_parent_id")
+    raw_parent_id: domain::Reference(i::NetworkDeviceById),
     @m::column("projectId")
-    @g::exact("source_NetworkApRadioKPI__projectId")
-    source_projectId: domain::Reference(site::SiteById),
+    @g::exact("project_id")
+    raw_project_id: domain::Reference(site::SiteById),
     @m::column("frequency")
-    @g::exact("source_NetworkApRadioKPI__frequency")
-    source_frequency: NetworkApRadioFrequency,
+    @g::exact_field
+    frequency: NetworkApRadioFrequency,
     @m::column("channel")
-    @g::exact("source_NetworkApRadioKPI__channel")
-    source_channel: String,
+    @g::exact_field
+    channel: String,
     @m::column("radioName")
-    @g::search("source_NetworkApRadioKPI__radioName")
-    @domain::attribute("source_radioName")
-    source_radioName: String,
+    @g::search_field
+    @domain::attribute("radio_name")
+    radio_name: String,
     @m::column("hwRadioChUtilizationRate")
-    @g::view("source_NetworkApRadioKPI__hwRadioChUtilizationRate", True, g::numeric_filters)
+    @g::view("hw_radio_ch_utilization_rate", True, g::numeric_filters)
     @samples::field(
         metric::RadioChannelUtilization_statistics,
         [
@@ -70,9 +70,9 @@ type NetworkApRadioKPI = struct {
         ]
     )
     @domain::count("ap_radio_channel_usage_observation_count")
-    source_hwRadioChUtilizationRate: metric::RadioChannelUtilization,
+    hw_radio_ch_utilization_rate: metric::RadioChannelUtilization,
     @m::column("hwRadioNoise")
-    @g::view("source_NetworkApRadioKPI__hwRadioNoise", True, g::numeric_filters)
+    @g::view("hw_radio_noise", True, g::numeric_filters)
     @samples::field(
         p::Dbm_statistics,
         [
@@ -82,9 +82,9 @@ type NetworkApRadioKPI = struct {
         ]
     )
     @domain::count("ap_radio_noise_observation_count")
-    source_hwRadioNoise: p::Dbm,
+    hw_radio_noise: p::Dbm,
     @m::column("hwWlanRadioRetryFramesRate")
-    @g::view("source_NetworkApRadioKPI__hwWlanRadioRetryFramesRate", True, g::numeric_filters)
+    @g::view("hw_wlan_radio_retry_frames_rate", True, g::numeric_filters)
     @samples::field(
         metric::RadioRetryRate_statistics,
         [
@@ -94,7 +94,7 @@ type NetworkApRadioKPI = struct {
         ]
     )
     @domain::count("ap_radio_retry_rate_observation_count")
-    source_hwWlanRadioRetryFramesRate: metric::RadioRetryRate,
+    hw_wlan_radio_retry_frames_rate: metric::RadioRetryRate,
 };
 
 @knowledge_policy::reverse_references(True)
@@ -120,7 +120,7 @@ def source_relations: Array(r::Relation) = [
     r::relation(
         "source_EntNetworkElementView_NetworkApRadioKPI",
         i::ap_subject,
-        domain::endpoint(NetworkApRadioKPI.type, "source_parentId"),
+        domain::endpoint(NetworkApRadioKPI.type, "raw_parent_id"),
         {from: edsl::Cardinality::Optional, to: edsl::Cardinality::Many0}
     )
 ];

@@ -76,14 +76,14 @@ type NetworkDeviceKPI = struct {
     @domain::count("memory_usage_observation_count")
     mem_usage: metric::MemoryUtilization,
     @m::column("parentId")
-    @g::exact("device_kpi__parentId")
-    source_parentId: String,
+    @g::exact("parent_id")
+    raw_parent_id: String,
     @m::column("projectId")
-    @g::exact("device_kpi__projectId")
-    source_projectId: domain::Reference(site::SiteById),
+    @g::exact("project_id")
+    raw_project_id: domain::Reference(site::SiteById),
     @m::column("deviceName")
-    @g::search("device_kpi__deviceName")
-    source_deviceName: String,
+    @g::search_field
+    device_name: String,
 };
 def device: r::Endpoint = domain::endpoint(NetworkDeviceKPI.type, "res_id");
 def port_count_statistics: samples::Group(q::Count) = samples::group(

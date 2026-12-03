@@ -50,7 +50,7 @@ ic::NETWORK_DEVICE::network_device__serial_identity -> ic::NetworkDevice::serial
 ic::TENANT::tenant__MAIN_TENANT_ID -> ic::Tenant::main_tenant_id
 ic::SITE::site__CREATE_TIME -> ic::Site::create_time
 ic::SITE::site__PARENT_SITE_ID -> ic::Site::parent_site_id
-ic::SITE::site__SITE_ALIAS -> ic::Site::site_alias
+ic::SITE::site__SITE_ALIAS -> ic::Site::alias
 ic::SITE::site__tenant_id -> ic::Site::tenant_id
 ic::NETWORK_PORT::port__alias -> ic::NetworkPort::alias
 ic::NETWORK_PORT::port__bandwidth -> ic::NetworkPort::bandwidth
@@ -1107,3 +1107,4 @@ ic::icloud_model::typed::server_optical_module::MeanChannelCount -> ic::MeanChan
 ic::icloud_model::typed::storage_controller::MeanCpuCount -> ic::MeanCpuCount
 ic::ontology::quantity::MegabitsPerSecond -> ic::MegabitsPerSecond
 ic::icloud_model::typed::server::ServerByOriginId -> ic::ServerByOriginId
+ic::Site::site_alias -> ic::Site::alias

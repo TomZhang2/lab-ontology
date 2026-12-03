@@ -68,10 +68,10 @@ type PonDevicePonPortKPI = struct {
     @domain::count("pon_port_receive_usage_observation_count")
     if_in_band_rate: PortUtilization,
     @m::column("projectId")
-    @g::exact("pon_port_kpi__projectId")
-    source_projectId: String,
+    @g::exact("project_id")
+    raw_project_id: String,
     @m::column("ifOutBandRate")
-    @g::view("pon_port_kpi__ifOutBandRate", True, g::numeric_filters)
+    @g::view("if_out_band_rate", True, g::numeric_filters)
     @samples::field(
         usage_statistics,
         [
@@ -81,9 +81,9 @@ type PonDevicePonPortKPI = struct {
         ]
     )
     @domain::count("pon_port_transmit_usage_observation_count")
-    source_ifOutBandRate: PortUtilization,
+    if_out_band_rate: PortUtilization,
     @m::column("onuHwOpticsTxPower")
-    @g::view("pon_port_kpi__onuHwOpticsTxPower", True, g::numeric_filters)
+    @g::view("onu_hw_optics_tx_power", True, g::numeric_filters)
     @samples::field(
         q::Dbm_statistics,
         [
@@ -93,9 +93,9 @@ type PonDevicePonPortKPI = struct {
         ]
     )
     @domain::count("pon_port_optics_tx_power_observation_count")
-    source_onuHwOpticsTxPower: q::Dbm,
+    onu_hw_optics_tx_power: q::Dbm,
     @m::column("hwOpticsTemperature")
-    @g::view("pon_port_kpi__hwOpticsTemperature", True, g::numeric_filters)
+    @g::view("hw_optics_temperature", True, g::numeric_filters)
     @samples::field(
         q::OpticsTemperature_statistics,
         [
@@ -106,9 +106,9 @@ type PonDevicePonPortKPI = struct {
         ]
     )
     @domain::count("pon_port_optics_temperature_observation_count")
-    source_hwOpticsTemperature: q::DegreesCelsius,
+    hw_optics_temperature: q::DegreesCelsius,
     @m::column("ifHCInOctetsSpeed")
-    @g::view("pon_port_kpi__ifHCInOctetsSpeed", True, g::numeric_filters)
+    @g::view("if_hc_in_octets_speed", True, g::numeric_filters)
     @samples::field(
         q::BitsPerSecond_statistics,
         [
@@ -118,9 +118,9 @@ type PonDevicePonPortKPI = struct {
         ]
     )
     @domain::count("pon_port_rx_rate_observation_count")
-    source_ifHCInOctetsSpeed: q::BitsPerSecond,
+    if_hc_in_octets_speed: q::BitsPerSecond,
     @m::column("ifHCOutOctetsSpeed")
-    @g::view("pon_port_kpi__ifHCOutOctetsSpeed", True, g::numeric_filters)
+    @g::view("if_hc_out_octets_speed", True, g::numeric_filters)
     @samples::field(
         q::BitsPerSecond_statistics,
         [
@@ -130,7 +130,7 @@ type PonDevicePonPortKPI = struct {
         ]
     )
     @domain::count("pon_port_tx_rate_observation_count")
-    source_ifHCOutOctetsSpeed: q::BitsPerSecond,
+    if_hc_out_octets_speed: q::BitsPerSecond,
 };
 def device: r::Endpoint = domain::endpoint(PonDevicePonPortKPI.type, "parent_id");
 def usage_statistics: samples::Group(PortUtilization) = samples::group(

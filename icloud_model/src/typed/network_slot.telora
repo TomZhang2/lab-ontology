@@ -18,17 +18,17 @@ type NetworkSlotById = struct(SlotId);
 type NetworkSlotByNativeId = struct(String);
 
 @domain::subject("NetworkSlot", "id")
-@g::groupable(["EnterpriseSlot_unifiedHealthStatus", "network_slot__adminstatus"])
+@g::groupable(["unified_health_status", "adminstatus"])
 @domain::dataset("network_slot", "EnterpriseSlot", ["id"])
 @domain::record_counts(["slot_count"])
 @domain::relations(relations)
 type IEnterpriseSlot = struct {
     @m::column("productModel")
-    @g::exact("network_slot__productModel")
-    source_productModel: Option(String),
+    @g::exact_field
+    product_model: Option(String),
     @m::column("functionType")
-    @g::exact("network_slot__functionType")
-    source_functionType: Option(String),
+    @g::exact_field
+    function_type: Option(String),
     @g::exact("slot_id")
     id: NetworkSlotById,
     @m::column("slotNativeId")
@@ -40,42 +40,42 @@ type IEnterpriseSlot = struct {
     @g::view("slot_is_daughter_card", True, g::equality_filters)
     is_daughter_card: Bool,
     @m::column("productName")
-    @g::search("network_slot__productName")
-    source_productName: String,
+    @g::search_field
+    product_name: String,
     @m::column("frameNativeId")
-    @g::exact("network_slot__frameNativeId")
-    source_frameNativeId: domain::Reference(frame::FrameByDn),
+    @g::exact_field
+    frame_native_id: domain::Reference(frame::FrameByDn),
     @m::column("manufacturer")
-    @g::search("network_slot__manufacturer")
-    source_manufacturer: String,
+    @g::search("manufacturer")
+    raw_manufacturer: String,
     @m::column("hardVersion")
-    @g::search("network_slot__hardVersion")
-    source_hardVersion: String,
+    @g::search_field
+    hard_version: String,
     @m::column("softVersion")
-    @g::search("network_slot__softVersion")
-    source_softVersion: String,
+    @g::search_field
+    soft_version: String,
     @m::column("sn")
-    @g::search("network_slot__sn")
-    source_sn: String,
+    @g::search_field
+    sn: String,
     @m::column("tenantId")
-    @g::exact("network_slot__tenantId")
-    source_tenantId: domain::Reference(i::TenantById),
+    @g::exact("tenant_id")
+    raw_tenant_id: domain::Reference(i::TenantById),
     @m::column("refParentNE")
-    @g::exact("network_slot__refParentNE")
-    source_refParentNE: domain::Reference(i::NetworkDeviceById),
+    @g::exact("ref_parent_ne")
+    raw_ref_parent_ne: domain::Reference(i::NetworkDeviceById),
     @m::column("unifiedHealthStatus")
-    @g::exact("EnterpriseSlot_unifiedHealthStatus")
+    @g::exact("unified_health_status")
     unified_status: Option(health::PowerAndSlotHealthStatus),
     @m::column("adminstatus")
-    @g::exact("network_slot__adminstatus")
-    source_adminstatus: NetworkSlotAdminstatus,
+    @g::exact_field
+    adminstatus: NetworkSlotAdminstatus,
     @m::column("projectId")
-    @g::exact("network_slot__projectId")
-    source_projectId: domain::Reference(site::SiteById),
+    @g::exact("project_id")
+    raw_project_id: domain::Reference(site::SiteById),
 };
 def subject: r::Endpoint = domain::endpoint(IEnterpriseSlot.type, "id");
-def tenant: r::Endpoint = domain::endpoint(IEnterpriseSlot.type, "source_tenantId");
-def frame_reference: r::Endpoint = domain::endpoint(IEnterpriseSlot.type, "source_frameNativeId");
+def tenant: r::Endpoint = domain::endpoint(IEnterpriseSlot.type, "raw_tenant_id");
+def frame_reference: r::Endpoint = domain::endpoint(IEnterpriseSlot.type, "frame_native_id");
 
 @knowledge_policy::reverse_references(True)
 type NetworkSlotOperstatus = enum {
@@ -125,7 +125,7 @@ def relations: Array(r::Relation) = [
     r::relation(
         "source_EntNetworkElementView_EnterpriseSlot",
         i::device_subject,
-        domain::endpoint(IEnterpriseSlot.type, "source_refParentNE"),
+        domain::endpoint(IEnterpriseSlot.type, "raw_ref_parent_ne"),
         {from: edsl::Cardinality::Optional, to: edsl::Cardinality::Many0}
     ),
     r::relation(

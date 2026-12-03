@@ -18,7 +18,7 @@ type ServerFanById = struct(ComponentId);
 
 @r::sources("fan_parent_server", ["source_PhysicalServer_PhysicalServerFan"])
 @r::sources("fan_belongs_to_tenant", ["source_PhysicalServerFan_X_TENANT_VIEW"])
-@g::groupable(["PhysicalServerFan_unifiedHealthStatus"])
+@g::groupable(["unified_health_status"])
 @domain::dataset("server_fan", "PhysicalServerFan", ["id"])
 @domain::record_counts(["server_fan_count"])
 @domain::relations(relations)
@@ -45,17 +45,17 @@ type PhysicalServerFan = struct {
     @g::search("server_fan_manufacturer")
     manufacturer: String,
     @m::column("sn")
-    @g::search("server_fan__sn")
-    source_sn: String,
+    @g::search_field
+    sn: String,
     @m::column("slotId")
-    @g::view("server_fan__slotId", True, g::numeric_filters)
-    source_slotId: Int,
+    @g::view("slot_id", True, g::numeric_filters)
+    slot_id: Int,
     @m::column("unifiedHealthStatus")
-    @g::view("PhysicalServerFan_unifiedHealthStatus", True, g::equality_filters)
+    @g::view("unified_health_status", True, g::equality_filters)
     unified_status: Option(health::FanHealthStatus),
     @m::column("projectId")
-    @g::exact("server_fan__projectId")
-    source_projectId: domain::Reference(site::SiteById),
+    @g::exact("project_id")
+    raw_project_id: domain::Reference(site::SiteById),
 };
 
 def subject: r::Endpoint = domain::endpoint(PhysicalServerFan.type, "id");

@@ -16,14 +16,14 @@ use ontology::ontology as edsl;
 type ComponentId = struct(String);
 @domain::entity_by("StoragePowerSupply")
 type StoragePowerSupplyById = struct(ComponentId);
-@domain::subject("StoragePowerSupply", "source_id")
-@g::groupable(["SYS_PowerSupply_unifiedHealthStatus", "source_SYS_PowerSupply__powerMode", "source_SYS_PowerSupply__powerType", "source_SYS_PowerSupply__runningStatus", "source_SYS_PowerSupply__boardType_raw"])
+@domain::subject("StoragePowerSupply", "raw_id")
+@g::groupable(["unified_health_status", "power_mode", "power_type", "running_status", "board_type_raw"])
 @domain::record_counts(["storage_power_supply_count"])
-@domain::dataset("source_SYS_PowerSupply", "SYS_PowerSupply", ["source_id"])
+@domain::dataset("source_SYS_PowerSupply", "SYS_PowerSupply", ["raw_id"])
 @domain::relations(relations)
 @v::computed(
-    "source_SYS_PowerSupply__boardType",
-    "source_boardType",
+    "board_type",
+    "board_type",
     classes::BoardKind.type,
     [
         v::member(classes::BoardKind::Control, ["控制板"]),
@@ -34,77 +34,77 @@ type StoragePowerSupplyById = struct(ComponentId);
 )
 type SysPowerSupply = struct {
     @m::column("id")
-    @g::exact("source_SYS_PowerSupply__id")
-    source_id: StoragePowerSupplyById,
+    @g::exact("id")
+    raw_id: StoragePowerSupplyById,
     @m::column("tenantId")
-    @g::exact("source_SYS_PowerSupply__tenantId")
-    source_tenantId: domain::Reference(i::TenantById),
+    @g::exact("tenant_id")
+    raw_tenant_id: domain::Reference(i::TenantById),
     @m::column("name")
-    @g::search("source_SYS_PowerSupply__name")
+    @g::search("name")
     @edsl::field_role(edsl::FieldRole::Appellation)
-    source_name: String,
+    raw_name: String,
     @m::column("slot")
-    @g::exact("source_SYS_PowerSupply__slot")
-    source_slot: String,
+    @g::exact_field
+    slot: String,
     @m::column("elecLabel")
-    @g::search("source_SYS_PowerSupply__elecLabel")
-    source_elecLabel: String,
+    @g::search_field
+    elec_label: String,
     @m::column("parentResId")
-    @g::exact("source_SYS_PowerSupply__parentResId")
-    source_parentResId: domain::Reference(storage::StorageById),
+    @g::exact("parent_res_id")
+    raw_parent_res_id: domain::Reference(storage::StorageById),
     @m::column("bomCode")
-    @g::search("source_SYS_PowerSupply__bomCode")
-    source_bomCode: String,
+    @g::search_field
+    bom_code: String,
     @m::column("powerMode")
-    @g::exact("source_SYS_PowerSupply__powerMode")
-    source_powerMode: StoragePowerSupplyPowerMode,
+    @g::exact_field
+    power_mode: StoragePowerSupplyPowerMode,
     @m::column("sn")
-    @g::search("source_SYS_PowerSupply__sn")
-    source_sn: String,
+    @g::search_field
+    sn: String,
     @m::column("description")
-    @g::search("source_SYS_PowerSupply__description")
-    source_description: String,
+    @g::search_field
+    description: String,
     @m::column("boardType")
-    @g::exact("source_SYS_PowerSupply__boardType_raw")
-    source_boardType: Option(String),
+    @g::exact("board_type_raw")
+    board_type: Option(String),
     @m::column("barCode")
-    @g::search("source_SYS_PowerSupply__barCode")
-    source_barCode: String,
+    @g::search_field
+    bar_code: String,
     @m::column("location")
-    @g::search("source_SYS_PowerSupply__location")
-    source_location: String,
+    @g::search_field
+    location: String,
     @m::column("temperature")
-    @g::exact("source_SYS_PowerSupply__temperature")
-    source_temperature: quantity::TextDegreesCelsius,
+    @g::exact_field
+    temperature: quantity::TextDegreesCelsius,
     @m::column("productModel")
-    @g::search("source_SYS_PowerSupply__productModel")
-    source_productModel: String,
+    @g::search_field
+    product_model: String,
     @m::column("powerVersion")
-    @g::search("source_SYS_PowerSupply__powerVersion")
-    source_powerVersion: String,
+    @g::search_field
+    power_version: String,
     @m::column("produceDate")
-    @g::view("source_SYS_PowerSupply__produceDate", True, g::numeric_filters)
-    source_produceDate: s::Date,
+    @g::view("produce_date", True, g::numeric_filters)
+    produce_date: s::Date,
     @m::column("powerType")
-    @g::exact("source_SYS_PowerSupply__powerType")
-    source_powerType: StoragePowerSupplyPowerType,
+    @g::exact_field
+    power_type: StoragePowerSupplyPowerType,
     @m::column("runningStatus")
-    @g::exact("source_SYS_PowerSupply__runningStatus")
-    source_runningStatus: StoragePowerSupplyRunningStatus,
+    @g::exact_field
+    running_status: StoragePowerSupplyRunningStatus,
     @m::column("unifiedHealthStatus")
-    @g::exact("SYS_PowerSupply_unifiedHealthStatus")
+    @g::exact("unified_health_status")
     unified_status: Option(health::PowerAndSlotHealthStatus),
     @m::column("manufacturer")
-    @g::search("source_SYS_PowerSupply__manufacturer")
-    source_manufacturer: String,
+    @g::search("manufacturer")
+    raw_manufacturer: String,
     @m::column("projectId")
-    @g::exact("source_SYS_PowerSupply__projectId")
-    source_projectId: String,
+    @g::exact("project_id")
+    raw_project_id: String,
 };
 
-def subject: r::Endpoint = domain::endpoint(SysPowerSupply.type, "source_id");
-def tenant: r::Endpoint = domain::endpoint(SysPowerSupply.type, "source_tenantId");
-def parent: r::Endpoint = domain::endpoint(SysPowerSupply.type, "source_parentResId");
+def subject: r::Endpoint = domain::endpoint(SysPowerSupply.type, "raw_id");
+def tenant: r::Endpoint = domain::endpoint(SysPowerSupply.type, "raw_tenant_id");
+def parent: r::Endpoint = domain::endpoint(SysPowerSupply.type, "raw_parent_res_id");
 
 @knowledge_policy::reverse_references(True)
 type StoragePowerSupplyPowerMode = enum {

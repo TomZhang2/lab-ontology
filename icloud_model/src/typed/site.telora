@@ -37,33 +37,33 @@ type SiteType = enum {
 @domain::alternatives(alternatives)
 type XSiteView = struct {
     @m::column("SITE_ID")
-    @g::exact("site_id")
+    @g::exact_field
     site_id: SiteById,
     @m::column("NAME")
-    @g::search("site_name")
+    @g::search_field
     @edsl::field_role(edsl::FieldRole::Appellation)
     site_name: String,
     @m::column("SITE_TYPE")
-    @g::exact("site_type")
+    @g::exact_field
     site_type: SiteType,
     @m::column("TENANT_ID")
     tenant_id: domain::Reference(i::TenantById),
     @m::column("REF_PARENT_SUBNET")
-    @g::exact("site__PARENT_SITE_ID")
-    source_PARENT_SITE_ID: Option(domain::Reference(SiteById)),
+    @g::exact_field
+    parent_site_id: Option(domain::Reference(SiteById)),
     @m::column("ALIAS")
-    @g::search("site__SITE_ALIAS")
+    @g::search_field
     @edsl::field_role(edsl::FieldRole::Appellation)
-    source_SITE_ALIAS: String,
+    alias: String,
     # 保留基线 UTC 毫秒假定，尚未确认生产单位
     @m::column("CREATE_TIME")
     @g::field_view(
         g::dimension_group("utc_epoch", s::EpochMillis.type, True, g::time_filters),
-        "site__CREATE_TIME",
+        "create_time",
         True,
         g::time_filters
     )
-    source_CREATE_TIME: s::EpochMillis,
+    raw_create_time: s::EpochMillis,
 };
 
 def subject: r::Endpoint = domain::endpoint(XSiteView.type, "site_id");

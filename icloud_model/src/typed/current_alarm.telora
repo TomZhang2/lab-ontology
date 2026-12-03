@@ -24,13 +24,13 @@ use ontology::query as qb;
         "alarm_change_flag",
         "alarm_cleared",
         "alarm_severity",
-        "current_alarm__ACKED",
-        "current_alarm__CLEARCATEGORY",
-        "current_alarm__EVENTTYPE",
-        "current_alarm__METYPE",
-        "current_alarm__ORIGINSYSTEMTYPE",
-        "current_alarm__MECATEGORY",
-        "current_alarm__res_id",
+        "acked",
+        "clearcategory",
+        "eventtype",
+        "metype",
+        "originsystemtype",
+        "mecategory",
+        "res_id",
         "alarm_name"
     ]
 )
@@ -58,8 +58,8 @@ use ontology::query as qb;
 @domain::relations(relations)
 @domain::alternatives(alternatives)
 @v::computed(
-    "current_alarm__METYPE",
-    "source_METYPE",
+    "metype",
+    "metype",
     classes::AlarmResourceType.type,
     [
         v::member(classes::AlarmResourceType::Switch, ["Switch"]),
@@ -121,8 +121,8 @@ use ontology::query as qb;
     classes::AlarmResourceType::Unknown
 )
 @v::computed(
-    "current_alarm__ORIGINSYSTEMTYPE",
-    "source_ORIGINSYSTEMTYPE",
+    "originsystemtype",
+    "originsystemtype",
     classes::AlarmOriginSystemKind.type,
     [
         v::member(classes::AlarmOriginSystemKind::Nms, ["NMS"]),
@@ -131,8 +131,8 @@ use ontology::query as qb;
     classes::AlarmOriginSystemKind::Unknown
 )
 @v::computed(
-    "current_alarm__MECATEGORY",
-    "source_MECATEGORY",
+    "mecategory",
+    "mecategory",
     classes::AlarmResourceKind.type,
     [
         v::member(classes::AlarmResourceKind::NetworkDevice, ["NetworkElement"]),
@@ -147,8 +147,8 @@ use ontology::query as qb;
 )
 type TCurrentAlarm = struct {
     @m::column("STREXT8")
-    @g::exact("current_alarm__STREXT8")
-    source_STREXT8: Option(String),
+    @g::exact_field
+    strext8: Option(String),
     @m::column("STREXT8")
     strext8_site: Option(domain::Reference(site::SiteById)),
     @m::column("CSN")
@@ -172,7 +172,7 @@ type TCurrentAlarm = struct {
     occur_time: s::EpochMillis,
     @m::column("MEDN")
     @edsl::dimension_description(
-        "current_alarm__res_id",
+        "res_id",
         "原始主设备标识",
         "MEDN 指向主设备，部件告警沿用所属主设备标识。按同租户和设备类型解析后，使用主设备身份统计。PON 和 FC 交换机使用 ID，协作设备使用序列号。网元、服务器和存储设备先匹配 ID，未命中再匹配序列号。无主设备的系统告警使用空字符串。"
     )
@@ -227,41 +227,41 @@ type TCurrentAlarm = struct {
     @m::column("CLEARUSER")
     @g::field_view(
         g::dimension_group("alarm_source_CLEARUSER", String.type, True, [g::Filter::Eq]),
-        "current_alarm__CLEARUSER",
+        "clearuser",
         True,
         [g::Filter::Eq]
     )
-    source_CLEARUSER: String,
+    clearuser: String,
     @m::column("CLEARUTC")
     @g::field_view(
         g::dimension_group("alarm_source_CLEARUTC", s::EpochMillis.type, True, g::time_filters),
-        "current_alarm__CLEARUTC",
+        "clearutc",
         True,
         g::time_filters
     )
-    source_CLEARUTC: s::EpochMillis,
+    clearutc: s::EpochMillis,
     @m::column("CLEARCATEGORY")
-    @g::exact("current_alarm__CLEARCATEGORY")
-    source_CLEARCATEGORY: CurrentAlarmCLEARCATEGORY,
+    @g::exact_field
+    clearcategory: CurrentAlarmCLEARCATEGORY,
     @m::column("ACKED")
-    @g::exact("current_alarm__ACKED")
-    source_ACKED: CurrentAlarmACKED,
+    @g::exact_field
+    acked: CurrentAlarmACKED,
     @m::column("ACKUSER")
     @g::field_view(
         g::dimension_group("alarm_source_ACKUSER", String.type, True, [g::Filter::Eq]),
-        "current_alarm__ACKUSER",
+        "ackuser",
         True,
         [g::Filter::Eq]
     )
-    source_ACKUSER: String,
+    ackuser: String,
     @m::column("ACKUTC")
     @g::field_view(
         g::dimension_group("alarm_source_ACKUTC", s::EpochMillis.type, True, g::time_filters),
-        "current_alarm__ACKUTC",
+        "ackutc",
         True,
         g::time_filters
     )
-    source_ACKUTC: s::EpochMillis,
+    ackutc: s::EpochMillis,
     @m::column("LATESTOCCURUTC")
     @g::field_view(
         g::dimension_group(
@@ -270,70 +270,70 @@ type TCurrentAlarm = struct {
             True,
             g::time_filters
         ),
-        "current_alarm__LATESTOCCURUTC",
+        "latestoccurutc",
         True,
         g::time_filters
     )
-    source_LATESTOCCURUTC: s::EpochMillis,
+    latestoccurutc: s::EpochMillis,
     @m::column("MENAME")
     @g::field_view(
         g::dimension_group("alarm_source_MENAME", String.type, True, g::text_search_filters),
-        "current_alarm__MENAME",
+        "mename",
         True,
         g::text_search_filters
     )
-    source_MENAME: String,
+    mename: String,
     @m::column("METYPE")
     @g::field_view(
         g::dimension_group("alarm_source_METYPE", String.type, True, [g::Filter::Eq]),
-        "current_alarm__METYPE_raw",
+        "metype_raw",
         True,
         [g::Filter::Eq]
     )
-    source_METYPE: String,
+    metype: String,
     @m::column("ORIGINSYSTEMTYPE")
     @g::field_view(
         g::dimension_group("alarm_source_ORIGINSYSTEMTYPE", String.type, True, [g::Filter::Eq]),
-        "current_alarm__ORIGINSYSTEMTYPE_raw",
+        "originsystemtype_raw",
         True,
         [g::Filter::Eq]
     )
-    source_ORIGINSYSTEMTYPE: String,
+    originsystemtype: String,
     @m::column("MOI")
     @g::field_view(
         g::dimension_group("alarm_source_MOI", String.type, True, g::text_search_filters),
-        "current_alarm__MOI",
+        "moi",
         True,
         g::text_search_filters
     )
-    source_MOI: String,
+    moi: String,
     @m::column("IDENTIFIER")
     @g::field_view(
         g::dimension_group("alarm_source_IDENTIFIER", Int.type, True, g::numeric_filters),
-        "current_alarm__IDENTIFIER",
+        "identifier",
         True,
         g::numeric_filters
     )
-    source_IDENTIFIER: Int,
+    identifier: Int,
     @m::column("SUBCSN")
     @g::field_view(
         g::dimension_group("alarm_source_SUBCSN", Int.type, True, g::numeric_filters),
-        "current_alarm__SUBCSN",
+        "subcsn",
         True,
         g::numeric_filters
     )
-    source_SUBCSN: Int,
+    subcsn: Int,
     @m::column("EVENTTYPE")
-    @g::exact("current_alarm__EVENTTYPE")
-    source_EVENTTYPE: CurrentAlarmEVENTTYPE,
+    @g::exact_field
+    eventtype: CurrentAlarmEVENTTYPE,
     @m::column("PROBABLECAUSE")
     @g::field_view(
         g::dimension_group("alarm_source_PROBABLECAUSE", String.type, True, g::text_search_filters),
-        "current_alarm__PROBABLECAUSE",
+        "probablecause",
         True,
         g::text_search_filters
     )
-    source_PROBABLECAUSE: String,
+    probablecause: String,
     @m::column("AFFECTEDSERVICE")
     @g::field_view(
         g::dimension_group(
@@ -342,11 +342,11 @@ type TCurrentAlarm = struct {
             True,
             g::text_search_filters
         ),
-        "current_alarm__AFFECTEDSERVICE",
+        "affectedservice",
         True,
         g::text_search_filters
     )
-    source_AFFECTEDSERVICE: String,
+    affectedservice: String,
     @m::column("ADDITIONALINFORMATION")
     @g::field_view(
         g::dimension_group(
@@ -355,27 +355,27 @@ type TCurrentAlarm = struct {
             True,
             g::text_search_filters
         ),
-        "current_alarm__ADDITIONALINFORMATION",
+        "additionalinformation",
         True,
         g::text_search_filters
     )
-    source_ADDITIONALINFORMATION: String,
+    additionalinformation: String,
     @m::column("COMMENT")
     @g::field_view(
         g::dimension_group("alarm_source_COMMENT", String.type, True, g::text_search_filters),
-        "current_alarm__COMMENT",
+        "comment",
         True,
         g::text_search_filters
     )
-    source_COMMENT: String,
+    comment: String,
     @m::column("TENANT")
     @g::field_view(
         g::dimension_group("alarm_source_TENANT", String.type, True, g::text_search_filters),
-        "current_alarm__TENANT",
+        "tenant",
         True,
         g::text_search_filters
     )
-    source_TENANT: String,
+    tenant: String,
     @m::column("ORIGINSYSTEMNAME")
     @g::field_view(
         g::dimension_group(
@@ -384,67 +384,67 @@ type TCurrentAlarm = struct {
             True,
             g::text_search_filters
         ),
-        "current_alarm__ORIGINSYSTEMNAME",
+        "originsystemname",
         True,
         g::text_search_filters
     )
-    source_ORIGINSYSTEMNAME: String,
+    originsystemname: String,
     @m::column("REGION")
     @g::field_view(
         g::dimension_group("alarm_source_REGION", String.type, True, g::text_search_filters),
-        "current_alarm__REGION",
+        "region",
         True,
         g::text_search_filters
     )
-    source_REGION: String,
+    region: String,
     @m::column("DOMAIN")
     @g::field_view(
         g::dimension_group("alarm_source_DOMAIN", String.type, True, [g::Filter::Eq]),
-        "current_alarm__DOMAIN",
+        "domain",
         True,
         [g::Filter::Eq]
     )
-    source_DOMAIN: String,
+    raw_domain: String,
     @m::column("MOC")
     @g::field_view(
         g::dimension_group("alarm_source_MOC", String.type, True, [g::Filter::Eq]),
-        "current_alarm__MOC",
+        "moc",
         True,
         [g::Filter::Eq]
     )
-    source_MOC: String,
+    moc: String,
     @m::column("MECATEGORY")
     @g::field_view(
         g::dimension_group("alarm_source_MECATEGORY", String.type, True, [g::Filter::Eq]),
-        "current_alarm__MECATEGORY_raw",
+        "mecategory_raw",
         True,
         [g::Filter::Eq]
     )
-    source_MECATEGORY: String,
+    mecategory: String,
     @m::column("VERSION")
     @g::field_view(
         g::dimension_group("alarm_source_VERSION", Int.type, True, g::numeric_filters),
-        "current_alarm__VERSION",
+        "version",
         True,
         g::numeric_filters
     )
-    source_VERSION: Int,
+    raw_version: Int,
     @m::column("LOCATION")
     @g::field_view(
         g::dimension_group("alarm_source_LOCATION", String.type, True, g::text_search_filters),
-        "current_alarm__LOCATION",
+        "location",
         True,
         g::text_search_filters
     )
-    source_LOCATION: String,
+    raw_location: String,
     @m::column("CLEARTIME")
     @g::field_view(
         g::dimension_group("alarm_source_CLEARTIME", s::EpochMillis.type, True, g::time_filters),
-        "current_alarm__CLEARTIME",
+        "cleartime",
         True,
         g::time_filters
     )
-    source_CLEARTIME: s::EpochMillis,
+    cleartime: s::EpochMillis,
     @m::column("LATESTOCCURTIME")
     @g::field_view(
         g::dimension_group(
@@ -453,51 +453,51 @@ type TCurrentAlarm = struct {
             True,
             g::time_filters
         ),
-        "current_alarm__LATESTOCCURTIME",
+        "latestoccurtime",
         True,
         g::time_filters
     )
-    source_LATESTOCCURTIME: s::EpochMillis,
+    latestoccurtime: s::EpochMillis,
     @m::column("PRODUCTNAME")
     @g::field_view(
         g::dimension_group("alarm_source_PRODUCTNAME", String.type, True, g::text_search_filters),
-        "current_alarm__PRODUCTNAME",
+        "productname",
         True,
         g::text_search_filters
     )
-    source_PRODUCTNAME: String,
+    productname: String,
     @m::column("MODN")
     @g::field_view(
         g::dimension_group("alarm_source_MODN", String.type, True, [g::Filter::Eq]),
-        "current_alarm__MODN",
+        "modn",
         True,
         [g::Filter::Eq]
     )
-    source_MODN: String,
+    modn: String,
     @m::column("MONAME")
     @g::field_view(
         g::dimension_group("alarm_source_MONAME", String.type, True, g::text_search_filters),
-        "current_alarm__MONAME",
+        "moname",
         True,
         g::text_search_filters
     )
-    source_MONAME: String,
+    moname: String,
     @m::column("COMMENTUTC")
     @g::field_view(
         g::dimension_group("alarm_source_COMMENTUTC", s::EpochMillis.type, True, g::time_filters),
-        "current_alarm__COMMENTUTC",
+        "commentutc",
         True,
         g::time_filters
     )
-    source_COMMENTUTC: s::EpochMillis,
+    commentutc: s::EpochMillis,
     @m::column("COMMENTUSER")
     @g::field_view(
         g::dimension_group("alarm_source_COMMENTUSER", String.type, True, [g::Filter::Eq]),
-        "current_alarm__COMMENTUSER",
+        "commentuser",
         True,
         [g::Filter::Eq]
     )
-    source_COMMENTUSER: String,
+    commentuser: String,
 };
 def device: r::Endpoint = domain::endpoint(TCurrentAlarm.type, "device");
 def server_reference: r::Endpoint = domain::endpoint(TCurrentAlarm.type, "server");
@@ -651,7 +651,7 @@ def scoped_main_device: Fn(String, String, r::Endpoint, r::Endpoint, r::Endpoint
     let scope = r::relation(id, tenant, device_tenant, many);
     domain::guarded(
         edge <~ {key: edsl::RelationKey::And([edge.key, scope.key])},
-        "source_MECATEGORY",
+        "mecategory",
         edsl::FilterOp::Eq,
         category
     )
@@ -690,21 +690,21 @@ def relations: Array(r::Relation) = [
         "EntPonElement",
         pon_reference,
         pon::subject,
-        domain::endpoint(pon::IEntPonElement.type, "source_tenantId")
+        domain::endpoint(pon::IEntPonElement.type, "raw_tenant_id")
     ),
     scoped_main_device(
         "alarm_main_fc_switch",
         "FCSwitchDevice",
         domain::endpoint(TCurrentAlarm.type, "fc_alarm_reference"),
         fc_switch::subject,
-        domain::endpoint(fc_switch::FCSwitchDevice.type, "source_tenantId")
+        domain::endpoint(fc_switch::FCSwitchDevice.type, "raw_tenant_id")
     ),
     scoped_main_device(
         "alarm_main_collaboration_device",
         "CollaborationElement",
         domain::endpoint(TCurrentAlarm.type, "collaboration"),
         domain::endpoint(collaboration::IEntCollaborationElement.type, "serial_identity"),
-        domain::endpoint(collaboration::IEntCollaborationElement.type, "source_tenantId")
+        domain::endpoint(collaboration::IEntCollaborationElement.type, "raw_tenant_id")
     ),
     domain::guarded(
         r::relation("alarm_site_reference", site_reference, site::subject, cardinality),

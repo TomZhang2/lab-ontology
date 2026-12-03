@@ -21,14 +21,14 @@ type ServerOpticalModuleById = struct(ComponentId);
 type MeanChannelCount = struct(count_quantity::MeanCount);
 @count_quantity::mean_result(MeanChannelCount.type)
 type ChannelCount = struct(count_quantity::Count);
-@domain::subject("ServerOpticalModule", "source_id")
-@g::groupable(["source_PhysicalServerOpticalModule__operStatus", "source_PhysicalServerOpticalModule__transType_raw"])
+@domain::subject("ServerOpticalModule", "raw_id")
+@g::groupable(["oper_status", "trans_type_raw"])
 @domain::record_counts(["server_optical_module_count"])
-@domain::dataset("source_PhysicalServerOpticalModule", "PhysicalServerOpticalModule", ["source_id"])
+@domain::dataset("source_PhysicalServerOpticalModule", "PhysicalServerOpticalModule", ["raw_id"])
 @domain::relations(relations)
 @v::computed(
-    "source_PhysicalServerOpticalModule__transType",
-    "source_transType",
+    "trans_type",
+    "trans_type",
     classes::TransceiverKind.type,
     [
         v::member(classes::TransceiverKind::Optical, ["光模块"]),
@@ -38,55 +38,55 @@ type ChannelCount = struct(count_quantity::Count);
 )
 type PhysicalServerOpticalModule = struct {
     @m::column("tenantId")
-    @g::exact("source_PhysicalServerOpticalModule__tenantId")
-    source_tenantId: domain::Reference(i::TenantById),
+    @g::exact("tenant_id")
+    raw_tenant_id: domain::Reference(i::TenantById),
     @m::column("id")
-    @g::exact("source_PhysicalServerOpticalModule__id")
-    source_id: ServerOpticalModuleById,
+    @g::exact("id")
+    raw_id: ServerOpticalModuleById,
     @m::column("partNumber")
-    @g::search("source_PhysicalServerOpticalModule__partNumber")
-    source_partNumber: String,
+    @g::search_field
+    part_number: String,
     @m::column("channelNum")
-    @g::view("source_PhysicalServerOpticalModule__channelNum", True, g::numeric_filters)
-    source_channelNum: ChannelCount,
+    @g::view("channel_num", True, g::numeric_filters)
+    channel_num: ChannelCount,
     @m::column("portResId")
-    @g::exact("source_PhysicalServerOpticalModule__portResId")
-    source_portResId: Option(domain::Reference(port::ServerPortById)),
+    @g::exact_field
+    port_res_id: Option(domain::Reference(port::ServerPortById)),
     @m::column("cardResId")
-    @g::exact("source_PhysicalServerOpticalModule__cardResId")
-    source_cardResId: Option(domain::Reference(adapter::ServerNetworkAdapterById)),
+    @g::exact_field
+    card_res_id: Option(domain::Reference(adapter::ServerNetworkAdapterById)),
     @m::column("serialNumber")
-    @g::search("source_PhysicalServerOpticalModule__serialNumber")
-    source_serialNumber: String,
+    @g::search_field
+    serial_number: String,
     @m::column("operStatus")
-    @g::exact("source_PhysicalServerOpticalModule__operStatus")
-    source_operStatus: ServerOpticalModuleOperStatus,
+    @g::exact("oper_status")
+    raw_oper_status: ServerOpticalModuleOperStatus,
     @m::column("adminStatus")
-    @g::exact("source_PhysicalServerOpticalModule__adminStatus")
-    source_adminStatus: String,
+    @g::exact_field
+    admin_status: String,
     @m::column("transType")
-    @g::exact("source_PhysicalServerOpticalModule__transType_raw")
-    source_transType: Option(String),
+    @g::exact("trans_type_raw")
+    trans_type: Option(String),
     @m::column("vendorSn")
-    @g::search("source_PhysicalServerOpticalModule__vendorSn")
-    source_vendorSn: String,
+    @g::search_field
+    vendor_sn: String,
     @m::column("vendorName")
-    @g::search("source_PhysicalServerOpticalModule__vendorName")
-    source_vendorName: String,
+    @g::search_field
+    vendor_name: String,
     @m::column("neResId")
-    @g::exact("source_PhysicalServerOpticalModule__neResId")
-    source_neResId: domain::Reference(server::ServerByOriginId),
+    @g::exact_field
+    ne_res_id: domain::Reference(server::ServerByOriginId),
     @m::column("projectId")
-    @g::exact("source_PhysicalServerOpticalModule__projectId")
-    source_projectId: domain::Reference(site::SiteById),
+    @g::exact("project_id")
+    raw_project_id: domain::Reference(site::SiteById),
     @m::column("ifName")
-    @g::search("source_PhysicalServerOpticalModule__ifName")
-    source_ifName: String,
+    @g::search_field
+    if_name: String,
 };
 
-def subject: r::Endpoint = domain::endpoint(PhysicalServerOpticalModule.type, "source_id");
-def tenant: r::Endpoint = domain::endpoint(PhysicalServerOpticalModule.type, "source_tenantId");
-def parent: r::Endpoint = domain::endpoint(PhysicalServerOpticalModule.type, "source_neResId");
+def subject: r::Endpoint = domain::endpoint(PhysicalServerOpticalModule.type, "raw_id");
+def tenant: r::Endpoint = domain::endpoint(PhysicalServerOpticalModule.type, "raw_tenant_id");
+def parent: r::Endpoint = domain::endpoint(PhysicalServerOpticalModule.type, "ne_res_id");
 
 @knowledge_policy::reverse_references(True)
 type ServerOpticalModuleOperStatus = enum {

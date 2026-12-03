@@ -291,7 +291,7 @@ def dimension_bindings: Fn(Mapping, edsl::EntityEntry) -> Array(groups::BindingF
                         let member: groups::Member = {
                             group: view.group,
                             local: view.id,
-                            id: if array::length(field.views) > 0 && require(
+                            id: if require(
                                 property::get_type_prop(mapping.row, s::TableInfo.type)
                             ).id != None {
                                 view.id

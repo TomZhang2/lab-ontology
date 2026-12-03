@@ -20,14 +20,14 @@ use ontology::quantity as q;
     [q::Calculation::Compare, q::Calculation::Min, q::Calculation::Max, q::Calculation::Round]
 )
 type DiskCapacity = struct(Int);
-@domain::subject("ServerDisk", "source_id")
-@g::groupable(["PhysicalServerDisk_unifiedHealthStatus", "source_PhysicalServerDisk__interfaceType", "source_PhysicalServerDisk__mediaType"])
+@domain::subject("ServerDisk", "raw_id")
+@g::groupable(["unified_health_status", "interface_type", "media_type"])
 @domain::record_counts(["server_disk_count"])
 @edsl::dataset_description(
     "服务器硬盘",
     "硬盘归属于当前宿主服务器的租户。按租户查询时，沿 ic::relations::source_PhysicalServer_PhysicalServerDisk 找到宿主，再沿 ic::relations::server_belongs_to_tenant 按租户筛选。"
 )
-@domain::dataset("source_PhysicalServerDisk", "PhysicalServerDisk", ["source_id"])
+@domain::dataset("source_PhysicalServerDisk", "PhysicalServerDisk", ["raw_id"])
 @domain::relations(relations)
 @v::computed(
     "server_disk_health",
@@ -41,50 +41,50 @@ type DiskCapacity = struct(Int);
 )
 type PhysicalServerDisk = struct {
     @m::column("name")
-    @g::search("source_PhysicalServerDisk__name")
+    @g::search("name")
     @edsl::field_role(edsl::FieldRole::Appellation)
-    source_name: String,
+    raw_name: String,
     @m::column("tenantId")
-    @g::exact("source_PhysicalServerDisk__tenantId")
-    source_tenantId: domain::Reference(i::TenantById),
+    @g::exact("tenant_id")
+    raw_tenant_id: domain::Reference(i::TenantById),
     @m::column("id")
-    @g::exact("source_PhysicalServerDisk__id")
-    source_id: ServerDiskById,
+    @g::exact("id")
+    raw_id: ServerDiskById,
     @m::column("remainingLifespan")
-    @g::exact("source_PhysicalServerDisk__remainingLifespan")
-    source_remainingLifespan: Option(String),
+    @g::exact_field
+    remaining_lifespan: Option(String),
     @m::column("serialNumber")
-    @g::search("source_PhysicalServerDisk__serialNumber")
-    source_serialNumber: String,
+    @g::search_field
+    serial_number: String,
     @m::column("interfaceType")
-    @g::exact("source_PhysicalServerDisk__interfaceType")
-    source_interfaceType: ServerDiskInterfaceType,
+    @g::exact_field
+    interface_type: ServerDiskInterfaceType,
     @m::column("mediaType")
-    @g::exact("source_PhysicalServerDisk__mediaType")
-    source_mediaType: ServerDiskMediaType,
+    @g::exact_field
+    media_type: ServerDiskMediaType,
     @m::column("capacity")
-    @g::view("source_PhysicalServerDisk__capacity", True, g::numeric_filters)
-    source_capacity: DiskCapacity,
+    @g::view("capacity", True, g::numeric_filters)
+    capacity: DiskCapacity,
     @m::column("model")
-    @g::search("source_PhysicalServerDisk__model")
-    source_model: String,
+    @g::search("model")
+    raw_model: String,
     @m::column("manufacturer")
-    @g::search("source_PhysicalServerDisk__manufacturer")
-    source_manufacturer: String,
+    @g::search("manufacturer")
+    raw_manufacturer: String,
     @m::column("unifiedHealthStatus")
-    @g::view("PhysicalServerDisk_unifiedHealthStatus", True, g::equality_filters)
+    @g::view("unified_health_status", True, g::equality_filters)
     unified_status: Option(health::DiskHealthStatus),
     @m::column("projectId")
-    @g::exact("source_PhysicalServerDisk__projectId")
-    source_projectId: domain::Reference(site::SiteById),
+    @g::exact("project_id")
+    raw_project_id: domain::Reference(site::SiteById),
     @m::column("parentResId")
-    @g::exact("source_PhysicalServerDisk__parentResId")
-    source_parentResId: domain::Reference(server::ServerByOriginId),
+    @g::exact("parent_res_id")
+    raw_parent_res_id: domain::Reference(server::ServerByOriginId),
 };
 
-def subject: r::Endpoint = domain::endpoint(PhysicalServerDisk.type, "source_id");
-def tenant: r::Endpoint = domain::endpoint(PhysicalServerDisk.type, "source_tenantId");
-def parent: r::Endpoint = domain::endpoint(PhysicalServerDisk.type, "source_parentResId");
+def subject: r::Endpoint = domain::endpoint(PhysicalServerDisk.type, "raw_id");
+def tenant: r::Endpoint = domain::endpoint(PhysicalServerDisk.type, "raw_tenant_id");
+def parent: r::Endpoint = domain::endpoint(PhysicalServerDisk.type, "raw_parent_res_id");
 
 @knowledge_policy::reverse_references(True)
 type ServerDiskInterfaceType = enum {

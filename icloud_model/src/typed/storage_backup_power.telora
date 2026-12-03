@@ -13,86 +13,86 @@ use ontology::ontology as edsl;
 type ComponentId = struct(String);
 @domain::entity_by("StorageBackupPower")
 type StorageBackupPowerById = struct(ComponentId);
-@domain::subject("StorageBackupPower", "source_id")
+@domain::subject("StorageBackupPower", "raw_id")
 @g::groupable(
     [
-        "source_SYS_BackupPower__backupPowerType",
-        "source_SYS_BackupPower__healthStatus",
-        "source_SYS_BackupPower__runningStatus",
-        "source_SYS_BackupPower__remainLifeDays"
+        "backup_power_type",
+        "health_status",
+        "running_status",
+        "remain_life_days"
     ]
 )
 @domain::record_counts(["storage_backup_power_count"])
-@domain::dataset("source_SYS_BackupPower", "SYS_BackupPower", ["source_id"])
+@domain::dataset("source_SYS_BackupPower", "SYS_BackupPower", ["raw_id"])
 @domain::relations(relations)
 @v::computed(
-    "source_SYS_BackupPower__remainLifeDays",
-    "source_remainLifeDays",
+    "remain_life_days",
+    "remain_life_days",
     BackupPowerLifeAvailability.type,
     [v::member(BackupPowerLifeAvailability::Unavailable, ["-1"])],
     BackupPowerLifeAvailability::Unknown
 )
 type SysBackupPower = struct {
     @m::column("name")
-    @g::search("source_SYS_BackupPower__name")
+    @g::search("name")
     @edsl::field_role(edsl::FieldRole::Appellation)
-    source_name: String,
+    raw_name: String,
     @m::column("id")
-    @g::exact("source_SYS_BackupPower__id")
-    source_id: StorageBackupPowerById,
+    @g::exact("id")
+    raw_id: StorageBackupPowerById,
     @m::column("tenantId")
-    @g::exact("source_SYS_BackupPower__tenantId")
-    source_tenantId: domain::Reference(i::TenantById),
+    @g::exact("tenant_id")
+    raw_tenant_id: domain::Reference(i::TenantById),
     @m::column("elecLabel")
-    @g::search("source_SYS_BackupPower__elecLabel")
-    source_elecLabel: String,
+    @g::search_field
+    elec_label: String,
     @m::column("sn")
-    @g::search("source_SYS_BackupPower__sn")
-    source_sn: String,
+    @g::search_field
+    sn: String,
     @m::column("backupPowerType")
-    @g::exact("source_SYS_BackupPower__backupPowerType")
-    source_backupPowerType: StorageBackupPowerType,
+    @g::exact_field
+    backup_power_type: StorageBackupPowerType,
     @m::column("parentResId")
-    @g::exact("source_SYS_BackupPower__parentResId")
-    source_parentResId: domain::Reference(storage::StorageById),
+    @g::exact("parent_res_id")
+    raw_parent_res_id: domain::Reference(storage::StorageById),
     @m::column("projectId")
-    @g::exact("source_SYS_BackupPower__projectId")
-    source_projectId: String,
+    @g::exact("project_id")
+    raw_project_id: String,
     @m::column("location")
-    @g::search("source_SYS_BackupPower__location")
-    source_location: String,
+    @g::search_field
+    location: String,
     @m::column("chargeTimes")
-    @g::exact("source_SYS_BackupPower__chargeTimes")
-    source_chargeTimes: String,
+    @g::exact_field
+    charge_times: String,
     @m::column("parentId")
-    @g::exact("source_SYS_BackupPower__parentId")
-    source_parentId: Option(String),
+    @g::exact("parent_id")
+    raw_parent_id: Option(String),
     @m::column("controllerId")
-    @g::exact("source_SYS_BackupPower__controllerId")
-    source_controllerId: Option(String),
+    @g::exact_field
+    controller_id: Option(String),
     @m::column("firmwareVer")
-    @g::search("source_SYS_BackupPower__firmwareVer")
-    source_firmwareVer: String,
+    @g::search_field
+    firmware_ver: String,
     @m::column("runningStatus")
-    @g::exact("source_SYS_BackupPower__runningStatus")
-    source_runningStatus: StorageBackupPowerRunningStatus,
+    @g::exact_field
+    running_status: StorageBackupPowerRunningStatus,
     @m::column("healthStatus")
-    @g::exact("source_SYS_BackupPower__healthStatus")
-    source_healthStatus: StorageBackupPowerHealthStatus,
+    @g::exact_field
+    health_status: StorageBackupPowerHealthStatus,
     @m::column("manufacturedDate")
-    @g::view("source_SYS_BackupPower__manufacturedDate", True, g::numeric_filters)
-    source_manufacturedDate: s::Date,
+    @g::view("manufactured_date", True, g::numeric_filters)
+    manufactured_date: s::Date,
     @m::column("backupPowerId")
-    @g::exact("source_SYS_BackupPower__backupPowerId")
-    source_backupPowerId: String,
+    @g::exact_field
+    backup_power_id: String,
     @m::column("remainLifeDays")
-    @g::exact("source_SYS_BackupPower__remainLifeDays_raw")
-    source_remainLifeDays: String,
+    @g::exact("remain_life_days_raw")
+    remain_life_days: String,
 };
 
-def subject: r::Endpoint = domain::endpoint(SysBackupPower.type, "source_id");
-def tenant: r::Endpoint = domain::endpoint(SysBackupPower.type, "source_tenantId");
-def parent: r::Endpoint = domain::endpoint(SysBackupPower.type, "source_parentResId");
+def subject: r::Endpoint = domain::endpoint(SysBackupPower.type, "raw_id");
+def tenant: r::Endpoint = domain::endpoint(SysBackupPower.type, "raw_tenant_id");
+def parent: r::Endpoint = domain::endpoint(SysBackupPower.type, "raw_parent_res_id");
 
 @knowledge_policy::reverse_references(True)
 type StorageBackupPowerType = enum {

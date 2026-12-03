@@ -14,45 +14,45 @@ use ontology::ontology as edsl;
 type ComponentId = struct(String);
 @domain::entity_by("ServerPort")
 type ServerPortById = struct(ComponentId);
-@domain::subject("ServerPort", "source_id")
-@g::groupable(["source_PhysicalServerPort__linkStatus", "source_PhysicalServerPort__portType"])
+@domain::subject("ServerPort", "raw_id")
+@g::groupable(["link_status", "port_type"])
 @domain::record_counts(["server_port_count"])
-@domain::dataset("source_PhysicalServerPort", "PhysicalServerPort", ["source_id"])
+@domain::dataset("source_PhysicalServerPort", "PhysicalServerPort", ["raw_id"])
 @domain::relations(relations)
 type PhysicalServerPort = struct {
     @m::column("name")
-    @g::search("source_PhysicalServerPort__name")
+    @g::search("name")
     @edsl::field_role(edsl::FieldRole::Appellation)
-    source_name: String,
+    raw_name: String,
     @m::column("tenantId")
-    @g::exact("source_PhysicalServerPort__tenantId")
-    source_tenantId: domain::Reference(i::TenantById),
+    @g::exact("tenant_id")
+    raw_tenant_id: domain::Reference(i::TenantById),
     @m::column("id")
-    @g::exact("source_PhysicalServerPort__id")
-    source_id: ServerPortById,
+    @g::exact("id")
+    raw_id: ServerPortById,
     @m::column("portType")
-    @g::exact("source_PhysicalServerPort__portType")
-    source_portType: ServerPortType,
+    @g::exact_field
+    port_type: ServerPortType,
     @m::column("linkStatus")
-    @g::exact("source_PhysicalServerPort__linkStatus")
-    source_linkStatus: ServerPortLinkStatus,
+    @g::exact_field
+    link_status: ServerPortLinkStatus,
     @m::column("cardResId")
-    @g::exact("source_PhysicalServerPort__cardResId")
-    source_cardResId: Option(domain::Reference(adapter::ServerNetworkAdapterById)),
+    @g::exact_field
+    card_res_id: Option(domain::Reference(adapter::ServerNetworkAdapterById)),
     @m::column("macAddress")
-    @g::search("source_PhysicalServerPort__macAddress")
-    source_macAddress: String,
+    @g::search_field
+    mac_address: String,
     @m::column("projectId")
-    @g::exact("source_PhysicalServerPort__projectId")
-    source_projectId: domain::Reference(site::SiteById),
+    @g::exact("project_id")
+    raw_project_id: domain::Reference(site::SiteById),
     @m::column("parentResId")
-    @g::exact("source_PhysicalServerPort__parentResId")
-    source_parentResId: domain::Reference(server::ServerByOriginId),
+    @g::exact("parent_res_id")
+    raw_parent_res_id: domain::Reference(server::ServerByOriginId),
 };
 
-def subject: r::Endpoint = domain::endpoint(PhysicalServerPort.type, "source_id");
-def tenant: r::Endpoint = domain::endpoint(PhysicalServerPort.type, "source_tenantId");
-def parent: r::Endpoint = domain::endpoint(PhysicalServerPort.type, "source_parentResId");
+def subject: r::Endpoint = domain::endpoint(PhysicalServerPort.type, "raw_id");
+def tenant: r::Endpoint = domain::endpoint(PhysicalServerPort.type, "raw_tenant_id");
+def parent: r::Endpoint = domain::endpoint(PhysicalServerPort.type, "raw_parent_res_id");
 
 @knowledge_policy::reverse_references(True)
 type ServerPortType = enum {

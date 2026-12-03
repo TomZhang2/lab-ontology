@@ -14,7 +14,7 @@ type PonId = struct(String);
 type PonElementById = struct(PonId);
 
 @domain::subject("PonElement", "id")
-@g::groupable(["EntPonElement_unifiedStatus", "pon_class", "pon_device__adminState"])
+@g::groupable(["unified_status", "pon_class", "admin_state"])
 @domain::record_counts(["pon_device_count"])
 @domain::dataset("pon_device", "EntPonElement", ["id"])
 @domain::relations(relations)
@@ -27,7 +27,7 @@ type IEntPonElement = struct {
     @g::exact("pon_class")
     classification: PonClass,
     @m::column("unifiedStatus")
-    @g::exact("EntPonElement_unifiedStatus")
+    @g::exact_field
     unified_status: Option(i::DeviceStatus),
     @m::column("createTime")
     @g::field_view(
@@ -43,68 +43,68 @@ type IEntPonElement = struct {
     @edsl::field_role(edsl::FieldRole::Appellation)
     name: String,
     @m::column("version")
-    @g::search("pon_device__version")
-    source_version: String,
+    @g::search_field
+    version: String,
     @m::column("ipAddress")
-    @g::search("pon_device__ipAddress")
-    @g::ipv4_view("pon_device__ipAddress_ipv4")
-    @edsl::dimension_alias("pon_device__ipAddress", "设备台账 IP")
-    @edsl::localized_dimension("pon_device__ipAddress", "zh-CN", "PON 设备台账 IP", "设备台账登记的PON 设备 IP 地址。")
-    @edsl::localized_dimension("pon_device__ipAddress_ipv4", "zh-CN", "PON 设备台账 IP（IPv4）", "设备台账登记的PON 设备 IP 地址。")
-    source_ipAddress: String,
+    @g::search("ip_address")
+    @g::ipv4_view("ip_address_ipv4")
+    @edsl::dimension_alias("ip_address", "设备台账 IP")
+    @edsl::localized_dimension("ip_address", "zh-CN", "PON 设备台账 IP", "设备台账登记的PON 设备 IP 地址。")
+    @edsl::localized_dimension("ip_address_ipv4", "zh-CN", "PON 设备台账 IP（IPv4）", "设备台账登记的PON 设备 IP 地址。")
+    raw_ip_address: String,
     @m::column("mac")
-    @g::search("pon_device__mac")
-    source_mac: String,
+    @g::search("mac")
+    raw_mac: String,
     @m::column("sn")
-    @g::search("pon_device__sn")
-    source_sn: String,
+    @g::search_field
+    sn: String,
     @m::column("manufacturer")
-    @g::search("pon_device__manufacturer")
-    source_manufacturer: String,
+    @g::search("manufacturer")
+    raw_manufacturer: String,
     @m::column("manufactureDate")
     @g::field_view(
         g::dimension_group("pon_device__manufactureDate_time", s::Date.type, True, g::time_filters),
-        "pon_device__manufactureDate",
+        "manufacture_date",
         True,
         g::time_filters
     )
-    source_manufactureDate: s::Date,
+    manufacture_date: s::Date,
     @m::column("adminState")
-    @g::exact("pon_device__adminState")
-    source_adminState: PonDeviceAdminState,
+    @g::exact("admin_state")
+    raw_admin_state: PonDeviceAdminState,
     @m::column("productName")
-    @g::search("pon_device__productName")
-    source_productName: String,
+    @g::search_field
+    product_name: String,
     @m::column("refParentSubnet")
-    @g::exact("pon_device__refParentSubnet")
-    source_refParentSubnet: domain::Reference(site::SiteById),
+    @g::exact("ref_parent_subnet")
+    raw_ref_parent_subnet: domain::Reference(site::SiteById),
     @m::column("tenantId")
-    @g::exact("pon_device__tenantId")
-    source_tenantId: domain::Reference(i::TenantById),
+    @g::exact("tenant_id")
+    raw_tenant_id: domain::Reference(i::TenantById),
     @m::column("remark")
-    @g::search("pon_device__remark")
-    source_remark: Option(String),
+    @g::search("remark")
+    raw_remark: Option(String),
     @m::column("nePatchVersion")
-    @g::search("pon_device__nePatchVersion")
-    source_nePatchVersion: Option(String),
+    @g::search_field
+    ne_patch_version: Option(String),
     @m::column("neOsVersion")
-    @g::search("pon_device__neOsVersion")
-    source_neOsVersion: String,
+    @g::search_field
+    ne_os_version: String,
     @m::column("parentOltResId")
-    @g::exact("pon_device__parentOltResId")
-    source_parentOltResId: domain::Reference(PonElementById),
+    @g::exact("parent_olt_res_id")
+    raw_parent_olt_res_id: domain::Reference(PonElementById),
     @m::column("esn")
-    @g::search("pon_device__esn")
-    source_esn: Option(String),
+    @g::search_field
+    esn: Option(String),
     @m::column("projectId")
-    @g::exact("pon_device__projectId")
-    source_projectId: domain::Reference(site::SiteById),
+    @g::exact("project_id")
+    raw_project_id: domain::Reference(site::SiteById),
 };
 def subject: r::Endpoint = domain::endpoint(IEntPonElement.type, "id");
-def parent: r::Endpoint = domain::endpoint(IEntPonElement.type, "source_parentOltResId");
-def tenant: r::Endpoint = domain::endpoint(IEntPonElement.type, "source_tenantId");
-def project: r::Endpoint = domain::endpoint(IEntPonElement.type, "source_projectId");
-def subnet: r::Endpoint = domain::endpoint(IEntPonElement.type, "source_refParentSubnet");
+def parent: r::Endpoint = domain::endpoint(IEntPonElement.type, "raw_parent_olt_res_id");
+def tenant: r::Endpoint = domain::endpoint(IEntPonElement.type, "raw_tenant_id");
+def project: r::Endpoint = domain::endpoint(IEntPonElement.type, "raw_project_id");
+def subnet: r::Endpoint = domain::endpoint(IEntPonElement.type, "raw_ref_parent_subnet");
 @knowledge_policy::reverse_references(True)
 type PonClass = enum {
     @ev::rename("ne.category.pon.onu")

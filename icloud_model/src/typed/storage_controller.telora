@@ -17,80 +17,80 @@ type StorageControllerById = struct(ComponentId);
 type MeanCpuCount = struct(count_quantity::MeanCount);
 @count_quantity::mean_result(MeanCpuCount.type)
 type CpuCount = struct(count_quantity::Count);
-@domain::subject("StorageController", "source_id")
+@domain::subject("StorageController", "raw_id")
 @g::groupable(
     [
-        "source_SYS_Controller__healthStatus",
-        "source_SYS_Controller__role",
-        "source_SYS_Controller__runningStatus"
+        "health_status",
+        "role",
+        "running_status"
     ]
 )
 @domain::record_counts(["storage_controller_count"])
 @r::sources("controller_belongs_to_storage", ["source_HuaweiStorageDeviceAssociationSYS_Controller"])
-@domain::dataset("source_SYS_Controller", "SYS_Controller", ["source_id"])
+@domain::dataset("source_SYS_Controller", "SYS_Controller", ["raw_id"])
 @domain::relations(relations)
 type SysController = struct {
     @m::column("tenantId")
-    @g::exact("source_SYS_Controller__tenantId")
-    source_tenantId: domain::Reference(i::TenantById),
+    @g::exact("tenant_id")
+    raw_tenant_id: domain::Reference(i::TenantById),
     @m::column("id")
-    @g::exact("source_SYS_Controller__id")
-    source_id: StorageControllerById,
+    @g::exact("id")
+    raw_id: StorageControllerById,
     # TODO：沿用旧 UTC 毫秒假定，来源整数时钟单位尚待确认。
     @m::column("createTime")
-    @g::view("source_SYS_Controller__createTime", True, g::numeric_filters)
-    source_createTime: s::EpochMillis,
+    @g::view("create_time", True, g::numeric_filters)
+    created_at: s::EpochMillis,
     @m::column("name")
-    @g::search("source_SYS_Controller__name")
+    @g::search("name")
     @edsl::field_role(edsl::FieldRole::Appellation)
-    source_name: String,
+    raw_name: String,
     @m::column("parentId")
-    @g::exact("source_SYS_Controller__parentId")
-    source_parentId: Option(String),
+    @g::exact("parent_id")
+    raw_parent_id: Option(String),
     @m::column("model")
-    @g::search("source_SYS_Controller__model")
-    source_model: String,
+    @g::search("model")
+    raw_model: String,
     @m::column("temperature")
-    @g::exact("source_SYS_Controller__temperature")
-    source_temperature: quantity::TextDegreesCelsius,
+    @g::exact_field
+    temperature: quantity::TextDegreesCelsius,
     @m::column("cpuCount")
-    @g::view("source_SYS_Controller__cpuCount", True, g::numeric_filters)
-    source_cpuCount: CpuCount,
+    @g::view("cpu_count", True, g::numeric_filters)
+    cpu_count: CpuCount,
     @m::column("oriResId")
-    @g::exact("source_SYS_Controller__oriResId")
-    source_oriResId: Option(String),
+    @g::exact("ori_res_id")
+    raw_ori_res_id: Option(String),
     @m::column("bomId")
-    @g::search("source_SYS_Controller__bomId")
-    source_bomId: String,
+    @g::search_field
+    bom_id: String,
     @m::column("barCode")
-    @g::search("source_SYS_Controller__barCode")
-    source_barCode: String,
+    @g::search_field
+    bar_code: String,
     @m::column("parentResId")
-    @g::exact("source_SYS_Controller__parentResId")
-    source_parentResId: domain::Reference(storage::StorageById),
+    @g::exact("parent_res_id")
+    raw_parent_res_id: domain::Reference(storage::StorageById),
     @m::column("memorySize")
-    @g::exact("source_SYS_Controller__memorySize")
-    source_memorySize: quantity::TextMegabytes,
+    @g::exact_field
+    memory_size: quantity::TextMegabytes,
     @m::column("softVer")
-    @g::search("source_SYS_Controller__softVer")
-    source_softVer: String,
+    @g::search_field
+    soft_ver: String,
     @m::column("location")
-    @g::search("source_SYS_Controller__location")
-    source_location: String,
+    @g::search_field
+    location: String,
     @m::column("healthStatus")
-    @g::exact("source_SYS_Controller__healthStatus")
-    source_healthStatus: StorageControllerHealthStatus,
+    @g::exact_field
+    health_status: StorageControllerHealthStatus,
     @m::column("runningStatus")
-    @g::exact("source_SYS_Controller__runningStatus")
-    source_runningStatus: StorageControllerRunningStatus,
+    @g::exact_field
+    running_status: StorageControllerRunningStatus,
     @m::column("role")
-    @g::exact("source_SYS_Controller__role")
-    source_role: StorageControllerRole,
+    @g::exact_field
+    role: StorageControllerRole,
 };
 
-def subject: r::Endpoint = domain::endpoint(SysController.type, "source_id");
-def tenant: r::Endpoint = domain::endpoint(SysController.type, "source_tenantId");
-def parent: r::Endpoint = domain::endpoint(SysController.type, "source_parentResId");
+def subject: r::Endpoint = domain::endpoint(SysController.type, "raw_id");
+def tenant: r::Endpoint = domain::endpoint(SysController.type, "raw_tenant_id");
+def parent: r::Endpoint = domain::endpoint(SysController.type, "raw_parent_res_id");
 
 @knowledge_policy::reverse_references(True)
 type StorageControllerHealthStatus = enum {

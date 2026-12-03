@@ -16,56 +16,56 @@ type PortId = struct(String);
 type StoragePortById = struct(PortId);
 # 来源 speed 为整数 Mbit/s，不把文本 maxSpeed (Gbit/s) 隐式转换为同一量。
 use ontology::quantity::{IntegerMegabitsPerSecond};
-@domain::subject("StoragePort", "source_id")
+@domain::subject("StoragePort", "raw_id")
 @g::groupable(
     [
-        "source_SYS_StoragePort__connectStatus",
-        "source_SYS_StoragePort__healthStatus",
-        "source_SYS_StoragePort__logicType",
-        "source_SYS_StoragePort__portType",
-        "source_SYS_StoragePort__runningStatus"
+        "connect_status",
+        "health_status",
+        "logic_type",
+        "port_type",
+        "running_status"
     ]
 )
 @domain::record_counts(["storage_port_count"])
-@domain::dataset("source_SYS_StoragePort", "SYS_StoragePort", ["source_id"])
+@domain::dataset("source_SYS_StoragePort", "SYS_StoragePort", ["raw_id"])
 @domain::relations(relations)
 type SysStoragePort = struct {
     @m::column("bandwidth")
-    @g::numeric("source_SYS_StoragePort__bandwidth")
-    source_bandwidth: Option(quantity::BitsPerSecond),
+    @g::numeric("bandwidth")
+    raw_bandwidth: Option(quantity::BitsPerSecond),
     @m::column("id")
-    @g::exact("source_SYS_StoragePort__id")
-    source_id: StoragePortById,
+    @g::exact("id")
+    raw_id: StoragePortById,
     @m::column("tenantId")
-    @g::exact("source_SYS_StoragePort__tenantId")
-    source_tenantId: domain::Reference(i::TenantById),
+    @g::exact("tenant_id")
+    raw_tenant_id: domain::Reference(i::TenantById),
     @m::column("name")
-    @g::search("source_SYS_StoragePort__name")
+    @g::search("name")
     @edsl::field_role(edsl::FieldRole::Appellation)
-    source_name: String,
+    raw_name: String,
     @m::column("ipAddress")
-    @g::search("source_SYS_StoragePort__ipAddress")
-    source_ipAddress: Option(String),
+    @g::search("ip_address")
+    raw_ip_address: Option(String),
     @m::column("remotePortWwn")
-    @g::search("source_SYS_StoragePort__remotePortWwn")
-    source_remotePortWwn: Option(String),
+    @g::search_field
+    remote_port_wwn: Option(String),
     @m::column("remoteNodeWwn")
-    @g::search("source_SYS_StoragePort__remoteNodeWwn")
-    source_remoteNodeWwn: Option(String),
+    @g::search_field
+    remote_node_wwn: Option(String),
     @m::column("lostSync")
-    @g::exact("source_SYS_StoragePort__lostSync")
-    source_lostSync: String,
+    @g::exact_field
+    lost_sync: String,
     @m::column("ipv6Mask")
-    @g::search("source_SYS_StoragePort__ipv6Mask")
-    source_ipv6Mask: Option(String),
+    @g::search_field
+    ipv6_mask: Option(String),
     @m::column("ipv4Mask")
-    @g::search("source_SYS_StoragePort__ipv4Mask")
-    source_ipv4Mask: Option(String),
+    @g::search_field
+    ipv4_mask: Option(String),
     @m::column("firmwareVersion")
-    @g::search("source_SYS_StoragePort__firmwareVersion")
-    source_firmwareVersion: String,
+    @g::search_field
+    firmware_version: String,
     @m::column("parentResId")
-    @g::exact("source_SYS_StoragePort__parentResId")
+    @g::exact("parent_res_id")
     @domain::targets(
         [
             {name: "storage_owner", identity: storage::StorageById.type}.ty!(
@@ -74,64 +74,64 @@ type SysStoragePort = struct {
             {name: "fc_owner", identity: fc::FcSwitchById.type}.ty!(domain::ReferenceTarget)
         ]
     )
-    source_parentResId: domain::Reference(String),
+    raw_parent_res_id: domain::Reference(String),
     @m::column("ipv6Gateway")
-    @g::search("source_SYS_StoragePort__ipv6Gateway")
-    source_ipv6Gateway: Option(String),
+    @g::search_field
+    ipv6_gateway: Option(String),
     @m::column("ipv4Gateway")
-    @g::search("source_SYS_StoragePort__ipv4Gateway")
-    @g::ipv4_view("source_SYS_StoragePort__ipv4Gateway_ipv4")
-    source_ipv4Gateway: String,
+    @g::search_field
+    @g::ipv4_view("ipv4_gateway_ipv4")
+    ipv4_gateway: String,
     @m::column("logicType")
-    @g::exact("source_SYS_StoragePort__logicType")
-    source_logicType: StorageStoragePortLogicType,
+    @g::exact_field
+    logic_type: StorageStoragePortLogicType,
     @m::column("maxSpeed")
-    @g::exact("source_SYS_StoragePort__maxSpeed")
-    source_maxSpeed: quantity::TextGigabitsPerSecond,
+    @g::exact_field
+    max_speed: quantity::TextGigabitsPerSecond,
     @m::column("phySlotNum")
-    @g::exact("source_SYS_StoragePort__phySlotNum")
-    source_phySlotNum: String,
+    @g::exact_field
+    phy_slot_num: String,
     @m::column("location")
-    @g::search("source_SYS_StoragePort__location")
-    source_location: String,
+    @g::search_field
+    location: String,
     @m::column("speed")
-    @g::view("source_SYS_StoragePort__speed", True, g::numeric_filters)
-    source_speed: IntegerMegabitsPerSecond,
+    @g::view("speed", True, g::numeric_filters)
+    speed: IntegerMegabitsPerSecond,
     @m::column("bondName")
-    @g::search("source_SYS_StoragePort__bondName")
-    source_bondName: Option(String),
+    @g::search_field
+    bond_name: Option(String),
     @m::column("mgmtIpv6")
-    @g::search("source_SYS_StoragePort__mgmtIpv6")
-    source_mgmtIpv6: Option(String),
+    @g::search_field
+    mgmt_ipv6: Option(String),
     @m::column("mgmtIp")
-    @g::search("source_SYS_StoragePort__mgmtIp")
-    @g::ipv4_view("source_SYS_StoragePort__mgmtIp_ipv4")
-    source_mgmtIp: String,
+    @g::search_field
+    @g::ipv4_view("mgmt_ip_ipv4")
+    mgmt_ip: String,
     @m::column("mac")
-    @g::search("source_SYS_StoragePort__mac")
-    source_mac: String,
+    @g::search("mac")
+    raw_mac: String,
     @m::column("wwn")
-    @g::search("source_SYS_StoragePort__wwn")
-    source_wwn: Option(String),
+    @g::search_field
+    wwn: Option(String),
     @m::column("portType")
-    @g::exact("source_SYS_StoragePort__portType")
-    source_portType: StorageStoragePortType,
+    @g::exact_field
+    port_type: StorageStoragePortType,
     @m::column("healthStatus")
-    @g::exact("source_SYS_StoragePort__healthStatus")
-    source_healthStatus: StorageStoragePortHealthStatus,
+    @g::exact_field
+    health_status: StorageStoragePortHealthStatus,
     @m::column("runningStatus")
-    @g::exact("source_SYS_StoragePort__runningStatus")
-    source_runningStatus: StorageStoragePortRunningStatus,
+    @g::exact_field
+    running_status: StorageStoragePortRunningStatus,
     @m::column("connectStatus")
-    @g::exact("source_SYS_StoragePort__connectStatus")
-    source_connectStatus: StorageStoragePortConnectStatus,
+    @g::exact_field
+    connect_status: StorageStoragePortConnectStatus,
     @m::column("portId")
-    @g::exact("source_SYS_StoragePort__portId")
-    source_portId: String,
+    @g::exact_field
+    port_id: String,
 };
 
-def subject: r::Endpoint = domain::endpoint(SysStoragePort.type, "source_id");
-def tenant: r::Endpoint = domain::endpoint(SysStoragePort.type, "source_tenantId");
+def subject: r::Endpoint = domain::endpoint(SysStoragePort.type, "raw_id");
+def tenant: r::Endpoint = domain::endpoint(SysStoragePort.type, "raw_tenant_id");
 def parent: r::Endpoint = domain::endpoint(SysStoragePort.type, "storage_owner");
 def fc_parent: r::Endpoint = domain::endpoint(SysStoragePort.type, "fc_owner");
 

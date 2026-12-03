@@ -38,7 +38,7 @@ type DeviceStatus = enum {
 
 @edsl::reference("id", ["id"])
 @domain::subject("Device", "id")
-@g::groupable(["EntNetworkElementView_unifiedStatus", "device_class", "device_manufacturer"])
+@g::groupable(["unified_status", "device_class", "device_manufacturer"])
 @r::sources("network_device_belongs_to_tenant", ["source_EntNetworkElement_X_TENANT_VIEW"])
 @domain::dataset("network_device", "EntNetworkElementView", ["id"])
 @domain::record_counts(["device_count"])
@@ -51,7 +51,7 @@ type IEntNetworkElement = struct {
     @g::exact("device_class_raw")
     classification: String,
     @m::column("unifiedStatus")
-    @g::exact("EntNetworkElementView_unifiedStatus")
+    @g::exact_field
     unified_status: Option(DeviceStatus),
     @g::exact("device_id")
     id: NetworkDeviceById,
@@ -82,40 +82,40 @@ type IEntNetworkElement = struct {
     @g::search("device_manufacturer")
     manufacturer: String,
     @m::column("location")
-    @g::search("device__location")
-    source_location: String,
+    @g::search_field
+    location: String,
     @m::column("typeId")
-    @g::exact("device__typeId")
-    source_typeId: String,
+    @g::exact_field
+    type_id: String,
     @m::column("version")
-    @g::search("device__version")
-    source_version: String,
+    @g::search_field
+    version: String,
     @m::column("timeZone")
-    @g::exact("device__timeZone")
-    source_timeZone: s::TimeZone,
+    @g::exact_field
+    time_zone: s::TimeZone,
     @m::column("sn")
-    @g::search("device__sn")
-    source_sn: String,
+    @g::search_field
+    sn: String,
     @m::column("sn")
     serial_identity: DeviceBySerial,
     @m::column("productName")
-    @g::search("device__productName")
-    source_productName: String,
+    @g::search_field
+    product_name: String,
     @m::column("language")
-    @g::exact("device__language")
-    source_language: String,
+    @g::exact_field
+    language: String,
     @m::column("remark")
-    @g::search("device__remark")
-    source_remark: Option(String),
+    @g::search("remark")
+    raw_remark: Option(String),
     @m::column("refParentNE")
     @g::exact("network_device_parent_id")
-    source_refParentNE: Option(domain::Reference(NetworkDeviceById)),
+    raw_ref_parent_ne: Option(domain::Reference(NetworkDeviceById)),
     @m::column("neOsVersion")
-    @g::search("device__neOsVersion")
-    source_neOsVersion: String,
+    @g::search_field
+    ne_os_version: String,
     @m::column("nePatchVersion")
-    @g::search("device__nePatchVersion")
-    source_nePatchVersion: Option(String),
+    @g::search_field
+    ne_patch_version: Option(String),
 };
 
 @domain::subject("Tenant", "id")
@@ -125,8 +125,8 @@ type IEntNetworkElement = struct {
 @domain::relations(relations)
 type XTenantView = struct {
     @m::column("MAIN_TENANT_ID")
-    @g::exact("tenant__MAIN_TENANT_ID")
-    source_MAIN_TENANT_ID: Option(domain::Reference(TenantById)),
+    @g::exact_field
+    main_tenant_id: Option(domain::Reference(TenantById)),
     @m::column("REL_TENANT_ID")
     @g::exact("tenant_id")
     id: TenantById,

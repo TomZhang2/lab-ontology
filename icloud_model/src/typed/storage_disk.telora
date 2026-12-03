@@ -14,89 +14,89 @@ use ontology::relations as r;
 use ontology::ontology as edsl;
 @domain::entity_by("StorageDisk")
 type StorageDiskById = struct(String);
-@domain::subject("StorageDisk", "source_id")
+@domain::subject("StorageDisk", "raw_id")
 @domain::record_counts(["storage_disk_count"])
-@g::groupable(["SYS_StorageDisk_unifiedHealthStatus", "source_SYS_StorageDisk__devRole", "source_SYS_StorageDisk__diskType", "source_SYS_StorageDisk__logicalType", "source_SYS_StorageDisk__role"])
+@g::groupable(["unified_health_status", "dev_role", "disk_type", "logical_type", "role"])
 @edsl::dataset_description(
     "存储硬盘",
     "硬盘归属于当前宿主存储设备的租户。按租户查询时，沿 ic::relations::source_HuaweiStorageDeviceAssociationSYS_StorageDisk 找到宿主，再沿 ic::relations::storage_device_belongs_to_tenant 按租户筛选。"
 )
-@domain::dataset("source_SYS_StorageDisk", "SYS_StorageDisk", ["source_id"])
+@domain::dataset("source_SYS_StorageDisk", "SYS_StorageDisk", ["raw_id"])
 @domain::relations(relations)
 type SysStorageDisk = struct {
     @m::column("id")
     @g::exact("storage_disk_id")
-    source_id: StorageDiskById,
+    raw_id: StorageDiskById,
     @m::column("diskId")
     @g::exact("storage_disk_native_id")
     disk_id: String,
     @m::column("unifiedHealthStatus")
-    @g::exact("SYS_StorageDisk_unifiedHealthStatus")
+    @g::exact("unified_health_status")
     unified_status: Option(health::DiskHealthStatus),
     @m::column("vendor")
-    @g::search("source_SYS_StorageDisk__vendor")
-    source_vendor: String,
+    @g::search_field
+    vendor: String,
     @m::column("tenantId")
-    @g::exact("source_SYS_StorageDisk__tenantId")
-    source_tenantId: domain::Reference(i::TenantById),
+    @g::exact("tenant_id")
+    raw_tenant_id: domain::Reference(i::TenantById),
     @m::column("name")
-    @g::search("source_SYS_StorageDisk__name")
+    @g::search("name")
     @edsl::field_role(edsl::FieldRole::Appellation)
-    source_name: String,
+    raw_name: String,
     @m::column("description")
-    @g::search("source_SYS_StorageDisk__description")
-    source_description: String,
+    @g::search_field
+    description: String,
     @m::column("virtualDisk")
-    @g::view("source_SYS_StorageDisk__virtualDisk", True, g::equality_filters)
-    source_virtualDisk: Bool,
+    @g::view("virtual_disk", True, g::equality_filters)
+    virtual_disk: Bool,
     @m::column("parentResId")
-    @g::exact("source_SYS_StorageDisk__parentResId")
-    source_parentResId: domain::Reference(storage::StorageById),
+    @g::exact("parent_res_id")
+    raw_parent_res_id: domain::Reference(storage::StorageById),
     @m::column("devRole")
-    @g::exact("source_SYS_StorageDisk__devRole")
-    source_devRole: StorageStorageDiskDevRole,
+    @g::exact_field
+    dev_role: StorageStorageDiskDevRole,
     @m::column("bomId")
-    @g::search("source_SYS_StorageDisk__bomId")
-    source_bomId: String,
+    @g::search_field
+    bom_id: String,
     @m::column("barCode")
-    @g::search("source_SYS_StorageDisk__barCode")
-    source_barCode: String,
+    @g::search_field
+    bar_code: String,
     @m::column("role")
-    @g::exact("source_SYS_StorageDisk__role")
-    source_role: StorageStorageDiskRole,
+    @g::exact_field
+    role: StorageStorageDiskRole,
     @m::column("totalCapacity")
-    @g::exact("source_SYS_StorageDisk__totalCapacity")
-    source_totalCapacity: quantity::TextMegabytes,
+    @g::exact_field
+    total_capacity: quantity::TextMegabytes,
     @m::column("remainLife")
-    @g::exact("source_SYS_StorageDisk__remainLife")
-    source_remainLife: quantity::TextDays,
+    @g::exact_field
+    remain_life: quantity::TextDays,
     @m::column("wearRate")
-    @g::exact("source_SYS_StorageDisk__wearRate")
-    source_wearRate: String,
+    @g::exact_field
+    wear_rate: String,
     @m::column("speed")
-    @g::exact("source_SYS_StorageDisk__speed")
-    source_speed: String,
+    @g::exact_field
+    speed: String,
     @m::column("sn")
-    @g::search("source_SYS_StorageDisk__sn")
-    source_sn: String,
+    @g::search_field
+    sn: String,
     @m::column("firmware")
-    @g::search("source_SYS_StorageDisk__firmware")
-    source_firmware: String,
+    @g::search_field
+    firmware: String,
     @m::column("slotNumber")
-    @g::exact("source_SYS_StorageDisk__slotNumber")
-    source_slotNumber: String,
+    @g::exact_field
+    slot_number: String,
     @m::column("projectId")
-    @g::exact("source_SYS_StorageDisk__projectId")
-    source_projectId: String,
+    @g::exact("project_id")
+    raw_project_id: String,
     @m::column("logicalType")
-    @g::exact("source_SYS_StorageDisk__logicalType")
-    source_logicalType: StorageStorageDiskLogicalType,
+    @g::exact_field
+    logical_type: StorageStorageDiskLogicalType,
     @m::column("diskType")
-    @g::exact("source_SYS_StorageDisk__diskType")
-    source_diskType: StorageStorageDiskType,
+    @g::exact_field
+    disk_type: StorageStorageDiskType,
 };
-def tenant: r::Endpoint = domain::endpoint(SysStorageDisk.type, "source_tenantId");
-def parent: r::Endpoint = domain::endpoint(SysStorageDisk.type, "source_parentResId");
+def tenant: r::Endpoint = domain::endpoint(SysStorageDisk.type, "raw_tenant_id");
+def parent: r::Endpoint = domain::endpoint(SysStorageDisk.type, "raw_parent_res_id");
 
 @knowledge_policy::reverse_references(True)
 type SourceSYSStorageDiskDisplayHealthStatus = enum {

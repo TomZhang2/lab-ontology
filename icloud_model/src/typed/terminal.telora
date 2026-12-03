@@ -13,128 +13,128 @@ use ontology::ontology as edsl;
 type TerminalId = struct(String);
 @domain::entity_by("Terminal")
 type TerminalById = struct(TerminalId);
-@domain::subject("Terminal", "source_resId")
+@domain::subject("Terminal", "raw_res_id")
 @g::groupable(
     [
-        "source_EntTerminalElement__blockStatus",
-        "source_EntTerminalElement__priority",
-        "source_EntTerminalElement__source",
-        "source_EntTerminalElement__status",
-        "source_EntTerminalElement__type"
+        "block_status",
+        "priority",
+        "source",
+        "status",
+        "type"
     ]
 )
 @domain::record_counts(["terminal_count"])
-@domain::dataset("source_EntTerminalElement", "EntTerminalElement", ["source_resId"])
+@domain::dataset("source_EntTerminalElement", "EntTerminalElement", ["raw_res_id"])
 @domain::relations(relations)
 @domain::alternatives(alternatives)
 type EntTerminalElement = struct {
     @m::column("tenantId")
-    @g::exact("source_EntTerminalElement__tenantId")
-    source_tenantId: domain::Reference(i::TenantById),
+    @g::exact("tenant_id")
+    raw_tenant_id: domain::Reference(i::TenantById),
     @m::column("projectId")
-    @g::exact("source_EntTerminalElement__projectId")
-    source_projectId: domain::Reference(sites::SiteById),
+    @g::exact("project_id")
+    raw_project_id: domain::Reference(sites::SiteById),
     @m::column("resId")
-    @g::exact("source_EntTerminalElement__resId")
-    source_resId: TerminalById,
+    @g::exact("res_id")
+    raw_res_id: TerminalById,
     @m::column("mac")
-    @g::search("source_EntTerminalElement__mac")
-    source_mac: String,
+    @g::search("mac")
+    raw_mac: String,
     @m::column("name")
-    @g::search("source_EntTerminalElement__name")
+    @g::search("name")
     @edsl::field_role(edsl::FieldRole::Appellation)
-    source_name: String,
+    raw_name: String,
     @m::column("ip")
-    @g::search("source_EntTerminalElement__ip")
-    @g::ipv4_view("source_EntTerminalElement__ip_ipv4")
-    source_ip: String,
+    @g::search_field
+    @g::ipv4_view("ip_ipv4")
+    ip: String,
     @m::column("ipv6")
-    @g::search("source_EntTerminalElement__ipv6")
-    source_ipv6: String,
+    @g::search_field
+    ipv6: String,
     @m::column("status")
-    @g::exact("source_EntTerminalElement__status")
-    source_status: TerminalDeviceStatus,
+    @g::exact_field
+    status: TerminalDeviceStatus,
     @m::column("type")
-    @g::exact("source_EntTerminalElement__type")
-    source_type: TerminalDeviceType,
+    @g::exact_field
+    type: TerminalDeviceType,
     @m::column("vendor")
-    @g::search("source_EntTerminalElement__vendor")
-    source_vendor: String,
+    @g::search_field
+    vendor: String,
     @m::column("model")
-    @g::search("source_EntTerminalElement__model")
-    source_model: String,
+    @g::search("model")
+    raw_model: String,
     @m::column("serialNumber")
-    @g::search("source_EntTerminalElement__serialNumber")
-    source_serialNumber: String,
+    @g::search_field
+    serial_number: String,
     @m::column("osName")
-    @g::search("source_EntTerminalElement__osName")
-    source_osName: String,
+    @g::search_field
+    os_name: String,
     @m::column("priority")
-    @g::exact("source_EntTerminalElement__priority")
-    source_priority: TerminalDevicePriority,
+    @g::exact_field
+    priority: TerminalDevicePriority,
     @m::column("source")
-    @g::exact("source_EntTerminalElement__source")
-    source_source: TerminalDeviceSource,
+    @g::exact_field
+    source: TerminalDeviceSource,
     @m::column("remark")
-    @g::search("source_EntTerminalElement__remark")
-    source_remark: String,
+    @g::search("remark")
+    raw_remark: String,
     @m::column("accessDeviceId")
-    @g::exact("source_EntTerminalElement__accessDeviceId")
+    @g::exact("access_device_id")
     @domain::targets(
         [
             {name: "device", identity: i::NetworkDeviceById.type}.ty!(domain::ReferenceTarget),
             {name: "pon", identity: pons::PonElementById.type}.ty!(domain::ReferenceTarget)
         ]
     )
-    source_accessDeviceId: domain::Reference(String),
+    access_device_id: domain::Reference(String),
     @m::column("accessIfName")
-    @g::search("source_EntTerminalElement__accessIfName")
-    source_accessIfName: String,
+    @g::search_field
+    access_if_name: String,
     @m::column("vlanId")
     @g::field_view(
         g::dimension_group("integer", Int.type, True, g::numeric_filters),
-        "source_EntTerminalElement__vlanId",
+        "vlan_id",
         True,
         g::numeric_filters
     )
-    source_vlanId: Int,
+    vlan_id: Int,
     @m::column("siteId")
-    @g::exact("source_EntTerminalElement__siteId")
-    source_siteId: domain::Reference(sites::SiteById),
+    @g::exact("site_id")
+    raw_site_id: domain::Reference(sites::SiteById),
     @m::column("unauthorized")
     @g::field_view(
         g::dimension_group("integer", Int.type, True, g::numeric_filters),
-        "source_EntTerminalElement__unauthorized",
+        "unauthorized",
         True,
         g::numeric_filters
     )
-    source_unauthorized: Int,
+    unauthorized: Int,
     @m::column("isBlocked")
     @g::field_view(
         g::dimension_group("integer", Int.type, True, g::numeric_filters),
-        "source_EntTerminalElement__isBlocked",
+        "is_blocked",
         True,
         g::numeric_filters
     )
-    source_isBlocked: Int,
+    is_blocked: Int,
     @m::column("blockStatus")
-    @g::exact("source_EntTerminalElement__blockStatus")
-    source_blockStatus: TerminalDeviceBlockStatus,
+    @g::exact_field
+    block_status: TerminalDeviceBlockStatus,
     # 沿用旧 UTC 毫秒假定；来源整数时钟单位尚待确认。
     @m::column("blockTime")
     @g::field_view(
         g::dimension_group("utc_epoch", s::EpochMillis.type, True, g::numeric_filters),
-        "source_EntTerminalElement__blockTime",
+        "block_time",
         True,
         g::numeric_filters
     )
-    source_blockTime: s::EpochMillis,
+    block_time: s::EpochMillis,
 };
 
-def subject: r::Endpoint = domain::endpoint(EntTerminalElement.type, "source_resId");
-def tenant: r::Endpoint = domain::endpoint(EntTerminalElement.type, "source_tenantId");
-def site: r::Endpoint = domain::endpoint(EntTerminalElement.type, "source_siteId");
-def project: r::Endpoint = domain::endpoint(EntTerminalElement.type, "source_projectId");
+def subject: r::Endpoint = domain::endpoint(EntTerminalElement.type, "raw_res_id");
+def tenant: r::Endpoint = domain::endpoint(EntTerminalElement.type, "raw_tenant_id");
+def site: r::Endpoint = domain::endpoint(EntTerminalElement.type, "raw_site_id");
+def project: r::Endpoint = domain::endpoint(EntTerminalElement.type, "raw_project_id");
 def device: r::Endpoint = domain::endpoint(EntTerminalElement.type, "device");
 def pon: r::Endpoint = domain::endpoint(EntTerminalElement.type, "pon");
 

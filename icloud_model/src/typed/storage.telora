@@ -25,7 +25,7 @@ def capacity_statistics: samples::Group(Megabytes) = samples::group(
 );
 @edsl::reference("id", ["id"])
 @domain::subject("StorageDevice", "id")
-@g::groupable(["HuaweiStorageDevice_unifiedStatus", "storage_device__deviceType", "storage_device_subclass", "storage_device__manufacturer"])
+@g::groupable(["unified_status", "device_type", "storage_device_subclass", "manufacturer"])
 @r::sources(
     "storage_device_belongs_to_tenant",
     ["source_HuaweiStorageDeviceAssociationX_TENANT_VIEW"]
@@ -37,15 +37,15 @@ def capacity_statistics: samples::Group(Megabytes) = samples::group(
 @domain::alternatives(alternatives)
 type HuaweiStorageDevice = struct {
     @m::column("mac")
-    @g::exact("storage_device__mac")
-    source_mac: Option(String),
+    @g::exact("mac")
+    raw_mac: Option(String),
     @m::column("neOsVersion")
-    @g::exact("storage_device__neOsVersion")
-    source_neOsVersion: Option(String),
+    @g::exact_field
+    ne_os_version: Option(String),
     @g::exact("storage_device_id")
     id: StorageById,
     @edsl::field_role(edsl::FieldRole::Appellation)
-    @g::search("storage_device__name")
+    @g::search_field
     @domain::count("storage_device_named_count")
     name: String,
     @m::column("tenantId")
@@ -59,70 +59,70 @@ type HuaweiStorageDevice = struct {
     @edsl::field_role(edsl::FieldRole::Appellation)
     sub_class_name: StorageDeviceSubclass,
     @m::column("usedCapacityRate")
-    @g::view("storage_device__usedCapacityRate", True, g::numeric_filters)
-    source_usedCapacityRate: Ratio,
+    @g::view("used_capacity_rate", True, g::numeric_filters)
+    used_capacity_rate: Ratio,
     @m::column("totalStoragePoolCapacity")
-    @g::view("storage_device__totalStoragePoolCapacity", True, g::numeric_filters)
-    source_totalStoragePoolCapacity: Megabytes,
+    @g::view("total_storage_pool_capacity", True, g::numeric_filters)
+    total_storage_pool_capacity: Megabytes,
     @m::column("unUsedCapacity")
-    @g::view("storage_device__unUsedCapacity", True, g::numeric_filters)
-    source_unUsedCapacity: Megabytes,
+    @g::view("un_used_capacity", True, g::numeric_filters)
+    un_used_capacity: Megabytes,
     @m::column("nativeId")
-    @g::exact("storage_device__nativeId")
-    source_nativeId: String,
+    @g::exact("native_id")
+    raw_native_id: String,
     @m::column("createTime")
-    @g::view("storage_device__createTime", True, g::numeric_filters)
-    source_createTime: s::EpochMillis,
+    @g::view("create_time", True, g::numeric_filters)
+    created_at: s::EpochMillis,
     @m::column("regionId")
-    @g::exact("storage_device__regionId")
-    source_regionId: String,
+    @g::exact_field
+    region_id: String,
     @m::column("belongSeries")
-    @g::search("storage_device__belongSeries")
-    source_belongSeries: String,
+    @g::search_field
+    belong_series: String,
     @m::column("hotPatchVersion")
-    @g::search("storage_device__hotPatchVersion")
-    source_hotPatchVersion: Option(String),
+    @g::search_field
+    hot_patch_version: Option(String),
     @m::column("deviceType")
-    @g::exact("storage_device__deviceType")
-    source_deviceType: StorageDeviceDeviceType,
+    @g::exact_field
+    device_type: StorageDeviceDeviceType,
     @m::column("unifiedStatus")
-    @g::exact("HuaweiStorageDevice_unifiedStatus")
+    @g::exact_field
     unified_status: Option(i::DeviceStatus),
     @m::column("usedCapacity")
-    @g::view("storage_device__usedCapacity", True, g::numeric_filters)
-    source_usedCapacity: Megabytes,
+    @g::view("used_capacity", True, g::numeric_filters)
+    used_capacity: Megabytes,
     @m::column("totalCapacity")
-    @g::view("storage_device__totalCapacity", True, g::numeric_filters)
+    @g::view("total_capacity", True, g::numeric_filters)
     @samples::field(
         capacity_statistics,
         [{statistic: samples::Statistic::Sum, publish: "storage_total_capacity"}]
     )
-    source_totalCapacity: Megabytes,
+    total_capacity: Megabytes,
     @m::column("manufacturer")
-    @g::search("storage_device__manufacturer")
+    @g::search("manufacturer")
     @edsl::field_role(edsl::FieldRole::Classification)
-    source_manufacturer: String,
+    raw_manufacturer: String,
     @m::column("sn")
-    @g::search("storage_device__sn")
-    source_sn: String,
+    @g::search_field
+    sn: String,
     @m::column("sn")
     serial_identity: StorageBySerial,
     @m::column("productmodel")
-    @g::search("storage_device__productmodel")
-    source_productmodel: String,
+    @g::search_field
+    productmodel: String,
     @m::column("location")
-    @g::search("storage_device__location")
-    source_location: String,
+    @g::search_field
+    location: String,
     @m::column("ipAddress")
-    @g::search("storage_device__ipAddress")
-    @g::ipv4_view("storage_device__ipAddress_ipv4")
-    @edsl::dimension_alias("storage_device__ipAddress", "设备台账 IP")
-    @edsl::localized_dimension("storage_device__ipAddress", "zh-CN", "存储设备台账 IP", "设备台账登记的存储设备 IP 地址。")
-    @edsl::localized_dimension("storage_device__ipAddress_ipv4", "zh-CN", "存储设备台账 IP（IPv4）", "设备台账登记的存储设备 IP 地址。")
-    source_ipAddress: String,
+    @g::search("ip_address")
+    @g::ipv4_view("ip_address_ipv4")
+    @edsl::dimension_alias("ip_address", "设备台账 IP")
+    @edsl::localized_dimension("ip_address", "zh-CN", "存储设备台账 IP", "设备台账登记的存储设备 IP 地址。")
+    @edsl::localized_dimension("ip_address_ipv4", "zh-CN", "存储设备台账 IP（IPv4）", "设备台账登记的存储设备 IP 地址。")
+    raw_ip_address: String,
     @m::column("version")
-    @g::search("storage_device__version")
-    source_version: String,
+    @g::search_field
+    version: String,
 };
 
 def subject: r::Endpoint = domain::endpoint(HuaweiStorageDevice.type, "id");

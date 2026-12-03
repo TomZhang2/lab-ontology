@@ -11,53 +11,53 @@ use ontology::model as m;
 type NetworkOpticalModuleById = struct(String);
 @domain::subject("NetworkOpticalModule", "id")
 @domain::record_counts(["network_optical_module_count"])
-@g::groupable(["source_EnterpriseOpticalModule__vendorName"])
+@g::groupable(["vendor_name"])
 @domain::dataset("source_EnterpriseOpticalModule", "EnterpriseOpticalModule", ["id"])
 @domain::relations(source_relations)
 @domain::role(
     "port_reference",
     port::PortByDeviceAndName.type,
-    {device: "source_neResId", name: "source_ifName"}
+    {device: "ne_res_id", name: "if_name"}
 )
 type IEnterpriseOpticalModule = struct {
     @g::exact("network_optical_module_id")
     id: NetworkOpticalModuleById,
     @m::column("tenantId")
     @g::exact("network_optical_module_tenant_id")
-    source_tenantId: Option(domain::Reference(i::TenantById)),
+    raw_tenant_id: Option(domain::Reference(i::TenantById)),
     @m::column("neResId")
-    @g::exact("source_EnterpriseOpticalModule__neResId")
-    source_neResId: domain::Reference(i::NetworkDeviceById),
+    @g::exact_field
+    ne_res_id: domain::Reference(i::NetworkDeviceById),
     @m::column("version")
-    @g::search("source_EnterpriseOpticalModule__version")
-    source_version: String,
+    @g::search_field
+    version: String,
     @m::column("vendorPn")
-    @g::search("source_EnterpriseOpticalModule__vendorPn")
-    source_vendorPn: String,
+    @g::search_field
+    vendor_pn: String,
     @m::column("vendorName")
-    @g::search("source_EnterpriseOpticalModule__vendorName")
-    source_vendorName: String,
+    @g::search_field
+    vendor_name: String,
     @m::column("vendorSn")
-    @g::search("source_EnterpriseOpticalModule__vendorSn")
-    source_vendorSn: String,
+    @g::search_field
+    vendor_sn: String,
     @m::column("ifName")
-    @g::search("source_EnterpriseOpticalModule__ifName")
-    source_ifName: String,
+    @g::search_field
+    if_name: String,
     @m::column("projectId")
-    @g::exact("source_EnterpriseOpticalModule__projectId")
-    source_projectId: domain::Reference(site::SiteById),
+    @g::exact("project_id")
+    raw_project_id: domain::Reference(site::SiteById),
 };
 
 pub use self::{IEnterpriseOpticalModule};
 
 def source_relations: Array(r::Relation) = [
     r::relation("source_EnterpriseOpticalModule_X_TENANT_VIEW",
-        domain::endpoint(IEnterpriseOpticalModule.type, "source_tenantId"), i::tenant_subject,
+        domain::endpoint(IEnterpriseOpticalModule.type, "raw_tenant_id"), i::tenant_subject,
         {from: edsl::Cardinality::Many0, to: edsl::Cardinality::Optional}),
     r::relation(
         "source_EntNetworkElementView_EnterpriseOpticalModule",
         i::device_subject,
-        domain::endpoint(IEnterpriseOpticalModule.type, "source_neResId"),
+        domain::endpoint(IEnterpriseOpticalModule.type, "ne_res_id"),
         {from: edsl::Cardinality::Optional, to: edsl::Cardinality::Many0}
     ),
     r::relation(

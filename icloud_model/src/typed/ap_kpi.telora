@@ -21,36 +21,36 @@ def ap_memory_statistics: samples::Group(ApMemoryUtilization) = samples::group(
     "ap_memory_utilization", ApMemoryUtilization.type, samples::Statistic::Mean,
     [samples::Statistic::Min, samples::Statistic::Max], None
 );
-@domain::bind(i::NetworkDeviceById.type, "source_resId")
+@domain::bind(i::NetworkDeviceById.type, "raw_res_id")
 @domain::dataset(
     "source_NetworkAPKPI",
     "NetworkAPKPI",
-    ["source_resId", "source_tenantId", "source_ts"]
+    ["raw_res_id", "raw_tenant_id", "raw_ts"]
 )
-@domain::metric("source_ts")
+@domain::metric("raw_ts")
 @domain::relations(source_relations)
 type NetworkAPKPI = struct {
     @m::column("ts")
-    @g::view("source_NetworkAPKPI__ts", True, g::numeric_filters)
-    @g::utc_bucket_view("source_NetworkAPKPI_utc_hour", qb::UtcBucketUnit::Hour)
-    @g::utc_bucket_view("source_NetworkAPKPI_utc_day", qb::UtcBucketUnit::Day)
-    @g::utc_bucket_view("source_NetworkAPKPI_utc_month", qb::UtcBucketUnit::Month)
+    @g::view("ts", True, g::numeric_filters)
+    @g::utc_bucket_view("utc_hour", qb::UtcBucketUnit::Hour)
+    @g::utc_bucket_view("utc_day", qb::UtcBucketUnit::Day)
+    @g::utc_bucket_view("utc_month", qb::UtcBucketUnit::Month)
     @domain::count("ap_kpi_sample_count")
-    source_ts: s::DateTimeUtc,
+    raw_ts: s::DateTimeUtc,
     @m::column("resId")
-    @g::exact("source_NetworkAPKPI__resId")
-    source_resId: domain::Reference(i::NetworkDeviceById),
+    @g::exact("res_id")
+    raw_res_id: domain::Reference(i::NetworkDeviceById),
     @m::column("tenantId")
-    @g::exact("source_NetworkAPKPI__tenantId")
-    source_tenantId: i::TenantId,
+    @g::exact("tenant_id")
+    raw_tenant_id: i::TenantId,
     @m::column("parentId")
-    @g::exact("source_NetworkAPKPI__parentId")
-    source_parentId: String,
+    @g::exact("parent_id")
+    raw_parent_id: String,
     @m::column("projectId")
-    @g::exact("source_NetworkAPKPI__projectId")
-    source_projectId: domain::Reference(site::SiteById),
+    @g::exact("project_id")
+    raw_project_id: domain::Reference(site::SiteById),
     @m::column("hwCurrAssStationCount")
-    @g::view("source_NetworkAPKPI__hwCurrAssStationCount", True, g::numeric_filters)
+    @g::view("hw_curr_ass_station_count", True, g::numeric_filters)
     @samples::field(
         a::count_statistics,
         [
@@ -60,9 +60,9 @@ type NetworkAPKPI = struct {
         ]
     )
     @domain::count("ap_associated_terminals_observation_count")
-    source_hwCurrAssStationCount: q::Count,
+    hw_curr_ass_station_count: q::Count,
     @m::column("hwApEthportUpRate")
-    @g::view("source_NetworkAPKPI__hwApEthportUpRate", True, g::numeric_filters)
+    @g::view("hw_ap_ethport_up_rate", True, g::numeric_filters)
     @samples::field(
         a::rate_statistics,
         [
@@ -72,9 +72,9 @@ type NetworkAPKPI = struct {
         ]
     )
     @domain::count("ap_uplink_tx_rate_observation_count")
-    source_hwApEthportUpRate: a::KilobitsPerSecond,
+    hw_ap_ethport_up_rate: a::KilobitsPerSecond,
     @m::column("hwApEthportDownRate")
-    @g::view("source_NetworkAPKPI__hwApEthportDownRate", True, g::numeric_filters)
+    @g::view("hw_ap_ethport_down_rate", True, g::numeric_filters)
     @samples::field(
         a::rate_statistics,
         [
@@ -84,9 +84,9 @@ type NetworkAPKPI = struct {
         ]
     )
     @domain::count("ap_uplink_rx_rate_observation_count")
-    source_hwApEthportDownRate: a::KilobitsPerSecond,
+    hw_ap_ethport_down_rate: a::KilobitsPerSecond,
     @m::column("hwAPUpPortPER")
-    @g::view("source_NetworkAPKPI__hwAPUpPortPER", True, g::numeric_filters)
+    @g::view("hw_ap_up_port_per", True, g::numeric_filters)
     @samples::field(
         metric::ApUplinkErrorRate_statistics,
         [
@@ -96,7 +96,7 @@ type NetworkAPKPI = struct {
         ]
     )
     @domain::count("ap_uplink_packet_error_rate_observation_count")
-    source_hwAPUpPortPER: metric::ApUplinkErrorRate,
+    hw_ap_up_port_per: metric::ApUplinkErrorRate,
 };
 
 pub use self::{NetworkAPKPI};
@@ -105,7 +105,7 @@ def source_relations: Array(r::Relation) = [
     r::relation(
         "source_EntNetworkElementView_NetworkAPKPI",
         i::ap_subject,
-        domain::endpoint(NetworkAPKPI.type, "source_resId"),
+        domain::endpoint(NetworkAPKPI.type, "raw_res_id"),
         {from: edsl::Cardinality::Optional, to: edsl::Cardinality::Many0}
     )
 ];

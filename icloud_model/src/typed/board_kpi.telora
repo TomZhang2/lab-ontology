@@ -15,36 +15,36 @@ use ontology::scalars as s;
 use ontology::samples as samples;
 use ontology::query as qb;
 use ontology::quantity::{EffectiveCount};
-@domain::bind(slot::NetworkSlotByNativeId.type, "source_resId")
+@domain::bind(slot::NetworkSlotByNativeId.type, "raw_res_id")
 @domain::dataset(
     "source_NetworkDeviceBoardKPI",
     "NetworkDeviceBoardKPI",
-    ["source_resId", "source_tenantId", "source_ts"]
+    ["raw_res_id", "raw_tenant_id", "raw_ts"]
 )
-@domain::metric("source_ts")
+@domain::metric("raw_ts")
 @domain::relations(source_relations)
 type NetworkDeviceBoardKPI = struct {
     @m::column("ts")
-    @g::view("source_NetworkDeviceBoardKPI__ts", True, g::numeric_filters)
-    @g::utc_bucket_view("source_NetworkDeviceBoardKPI_utc_hour", qb::UtcBucketUnit::Hour)
-    @g::utc_bucket_view("source_NetworkDeviceBoardKPI_utc_day", qb::UtcBucketUnit::Day)
-    @g::utc_bucket_view("source_NetworkDeviceBoardKPI_utc_month", qb::UtcBucketUnit::Month)
+    @g::view("ts", True, g::numeric_filters)
+    @g::utc_bucket_view("utc_hour", qb::UtcBucketUnit::Hour)
+    @g::utc_bucket_view("utc_day", qb::UtcBucketUnit::Day)
+    @g::utc_bucket_view("utc_month", qb::UtcBucketUnit::Month)
     @domain::count("board_kpi_sample_count")
-    source_ts: s::DateTimeUtc,
+    raw_ts: s::DateTimeUtc,
     @m::column("resId")
-    @g::exact("source_NetworkDeviceBoardKPI__resId")
-    source_resId: domain::Reference(slot::NetworkSlotByNativeId),
+    @g::exact("res_id")
+    raw_res_id: domain::Reference(slot::NetworkSlotByNativeId),
     @m::column("tenantId")
-    @g::exact("source_NetworkDeviceBoardKPI__tenantId")
-    source_tenantId: i::TenantId,
+    @g::exact("tenant_id")
+    raw_tenant_id: i::TenantId,
     @m::column("parentId")
-    @g::exact("source_NetworkDeviceBoardKPI__parentId")
-    source_parentId: String,
+    @g::exact("parent_id")
+    raw_parent_id: String,
     @m::column("projectId")
-    @g::exact("source_NetworkDeviceBoardKPI__projectId")
-    source_projectId: domain::Reference(site::SiteById),
+    @g::exact("project_id")
+    raw_project_id: domain::Reference(site::SiteById),
     @m::column("cpuUsage")
-    @g::view("source_NetworkDeviceBoardKPI__cpuUsage", True, g::numeric_filters)
+    @g::view("cpu_usage", True, g::numeric_filters)
     @samples::field(
         metric::cpu_summary,
         [
@@ -54,9 +54,9 @@ type NetworkDeviceBoardKPI = struct {
         ]
     )
     @domain::count("board_cpu_usage_observation_count")
-    source_cpuUsage: metric::CpuUtilization,
+    raw_cpu_usage: metric::CpuUtilization,
     @m::column("memUsage")
-    @g::view("source_NetworkDeviceBoardKPI__memUsage", True, g::numeric_filters)
+    @g::view("mem_usage", True, g::numeric_filters)
     @samples::field(
         metric::memory_summary,
         [
@@ -66,9 +66,9 @@ type NetworkDeviceBoardKPI = struct {
         ]
     )
     @domain::count("board_memory_usage_observation_count")
-    source_memUsage: metric::MemoryUtilization,
+    raw_mem_usage: metric::MemoryUtilization,
     @m::column("hwEntityTemperature")
-    @g::view("source_NetworkDeviceBoardKPI__hwEntityTemperature", True, g::numeric_filters)
+    @g::view("hw_entity_temperature", True, g::numeric_filters)
     @samples::field(
         p::DegreesCelsius_statistics,
         [
@@ -78,7 +78,7 @@ type NetworkDeviceBoardKPI = struct {
         ]
     )
     @domain::count("board_temperature_observation_count")
-    source_hwEntityTemperature: p::DegreesCelsius,
+    hw_entity_temperature: p::DegreesCelsius,
 };
 
 pub use self::{NetworkDeviceBoardKPI};
@@ -87,7 +87,7 @@ def source_relations: Array(r::Relation) = [
     r::relation(
         "source_EnterpriseSlot_NetworkDeviceBoardKPI",
         domain::endpoint(slot::IEnterpriseSlot.type, "native_id"),
-        domain::endpoint(NetworkDeviceBoardKPI.type, "source_resId"),
+        domain::endpoint(NetworkDeviceBoardKPI.type, "raw_res_id"),
         {from: edsl::Cardinality::Optional, to: edsl::Cardinality::Many0}
     )
 ];

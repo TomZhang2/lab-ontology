@@ -64,17 +64,17 @@ type NetworkDeviceInterfaceKPI = struct {
     @domain::count("interface_out_errors_observation_count")
     out_errors: metric::TransmittedErrorPackets,
     @m::column("parentId")
-    @g::exact("interface_kpi__parentId")
-    source_parentId: String,
+    @g::exact("parent_id")
+    raw_parent_id: String,
     @m::column("projectId")
-    @g::exact("interface_kpi__projectId")
-    source_projectId: domain::Reference(site::SiteById),
+    @g::exact("project_id")
+    raw_project_id: domain::Reference(site::SiteById),
     @m::column("interfaceName")
-    @g::search("interface_kpi__interfaceName")
-    @domain::attribute("source_interfaceName")
-    source_interfaceName: String,
+    @g::search_field
+    @domain::attribute("interface_name")
+    interface_name: String,
     @m::column("ifInBandRate")
-    @g::view("interface_kpi__ifInBandRate", True, g::numeric_filters)
+    @g::view("if_in_band_rate", True, g::numeric_filters)
     @samples::field(
         metric::InboundBandwidthUtilization_statistics,
         [
@@ -84,9 +84,9 @@ type NetworkDeviceInterfaceKPI = struct {
         ]
     )
     @domain::count("interface_in_band_usage_avg_observation_count")
-    source_ifInBandRate: metric::InboundBandwidthUtilization,
+    raw_if_in_band_rate: metric::InboundBandwidthUtilization,
     @m::column("ifOutBandRate")
-    @g::view("interface_kpi__ifOutBandRate", True, g::numeric_filters)
+    @g::view("if_out_band_rate", True, g::numeric_filters)
     @samples::field(
         metric::OutboundBandwidthUtilization_statistics,
         [
@@ -96,71 +96,71 @@ type NetworkDeviceInterfaceKPI = struct {
         ]
     )
     @domain::count("interface_out_band_usage_avg_observation_count")
-    source_ifOutBandRate: metric::OutboundBandwidthUtilization,
+    if_out_band_rate: metric::OutboundBandwidthUtilization,
     @m::column("ifHCInOctetsSpeed")
-    @g::view("interface_kpi__ifHCInOctetsSpeed", True, g::numeric_filters)
+    @g::view("if_hc_in_octets_speed", True, g::numeric_filters)
     @samples::field(
         octet_statistics,
         [{statistic: samples::Statistic::Mean, publish: "interface_rx_rate"}]
     )
     @domain::count("interface_rx_rate_observation_count")
-    source_ifHCInOctetsSpeed: ReportedOctetsRate,
+    if_hc_in_octets_speed: ReportedOctetsRate,
     @m::column("ifHCOutOctetsSpeed")
-    @g::view("interface_kpi__ifHCOutOctetsSpeed", True, g::numeric_filters)
+    @g::view("if_hc_out_octets_speed", True, g::numeric_filters)
     @samples::field(
         octet_statistics,
         [{statistic: samples::Statistic::Mean, publish: "interface_tx_rate"}]
     )
     @domain::count("interface_tx_rate_observation_count")
-    source_ifHCOutOctetsSpeed: ReportedOctetsRate,
+    if_hc_out_octets_speed: ReportedOctetsRate,
     @m::column("ifInPktSpeed")
-    @g::view("interface_kpi__ifInPktSpeed", True, g::numeric_filters)
+    @g::view("if_in_pkt_speed", True, g::numeric_filters)
     @samples::field(
         packet_statistics,
         [{statistic: samples::Statistic::Mean, publish: "interface_rx"}]
     )
     @domain::count("interface_rx_observation_count")
-    source_ifInPktSpeed: PacketsPerSecond,
+    if_in_pkt_speed: PacketsPerSecond,
     @m::column("ifHCInMulticastPktsSpeed")
-    @g::view("interface_kpi__ifHCInMulticastPktsSpeed", True, g::numeric_filters)
+    @g::view("if_hc_in_multicast_pkts_speed", True, g::numeric_filters)
     @samples::field(
         packet_statistics,
         [{statistic: samples::Statistic::Mean, publish: "interface_multicast_rx"}]
     )
     @domain::count("interface_multicast_rx_observation_count")
-    source_ifHCInMulticastPktsSpeed: PacketsPerSecond,
+    if_hc_in_multicast_pkts_speed: PacketsPerSecond,
     @m::column("ifHCOutMulticastPktsSpeed")
-    @g::view("interface_kpi__ifHCOutMulticastPktsSpeed", True, g::numeric_filters)
+    @g::view("if_hc_out_multicast_pkts_speed", True, g::numeric_filters)
     @samples::field(
         packet_statistics,
         [{statistic: samples::Statistic::Mean, publish: "interface_multicast_tx"}]
     )
     @domain::count("interface_multicast_tx_observation_count")
-    source_ifHCOutMulticastPktsSpeed: PacketsPerSecond,
+    if_hc_out_multicast_pkts_speed: PacketsPerSecond,
     @m::column("ifHCInBroadtPktSpeed")
-    @g::view("interface_kpi__ifHCInBroadtPktSpeed", True, g::numeric_filters)
+    @g::view("if_hc_in_broadt_pkt_speed", True, g::numeric_filters)
     @samples::field(
         packet_statistics,
         [{statistic: samples::Statistic::Mean, publish: "interface_broadcast_rx"}]
     )
     @domain::count("interface_broadcast_rx_observation_count")
-    source_ifHCInBroadtPktSpeed: PacketsPerSecond,
+    if_hc_in_broadt_pkt_speed: PacketsPerSecond,
     @m::column("ifHCOutBroadPktSpeed")
-    @g::view("interface_kpi__ifHCOutBroadPktSpeed", True, g::numeric_filters)
+    @g::view("if_hc_out_broad_pkt_speed", True, g::numeric_filters)
     @samples::field(
         packet_statistics,
         [{statistic: samples::Statistic::Mean, publish: "interface_broadcast_tx"}]
     )
     @domain::count("interface_broadcast_tx_observation_count")
-    source_ifHCOutBroadPktSpeed: PacketsPerSecond,
+    if_hc_out_broad_pkt_speed: PacketsPerSecond,
     @m::column("ifInErrors")
-    @g::view("interface_kpi__ifInErrors", True, g::numeric_filters)
+    @g::view("if_in_errors", True, g::numeric_filters)
     @samples::field(
         metric::ReceivedErrorPackets_statistics,
         [{statistic: samples::Statistic::Mean, publish: "interface_in_errors"}]
     )
     @domain::count("interface_in_errors_observation_count")
-    source_ifInErrors: metric::ReceivedErrorPackets,
+    if_in_errors: metric::ReceivedErrorPackets,
 };
 def port: r::Endpoint = domain::endpoint(NetworkDeviceInterfaceKPI.type, "res_id");
 def packet_statistics: samples::Group(PacketsPerSecond) = samples::group(

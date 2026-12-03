@@ -994,6 +994,10 @@ def search: Fn(String) -> Fn(property::FieldPropertyCtx, Option(FieldDimensions)
 ) {
     field_dimension(id, "search", text_search_filters)
 };
+# Publish the model field name as the searchable dimension.
+pub def search_field: Fn(property::FieldPropertyCtx, Option(FieldDimensions)) -> FieldDimensions = fn(ctx, previous) {
+    search(ctx.name)(ctx, previous)
+};
 def exact: Fn(String) -> Fn(property::FieldPropertyCtx, Option(FieldDimensions)) -> FieldDimensions = fn(
     id
 ) {
@@ -1003,6 +1007,12 @@ def numeric: Fn(
     String
 ) -> Fn(property::FieldPropertyCtx, Option(FieldDimensions)) -> FieldDimensions = fn(id) {
     field_dimension(id, "numeric", numeric_filters)
+};
+pub def exact_field: Fn(property::FieldPropertyCtx, Option(FieldDimensions)) -> FieldDimensions = fn(ctx, previous) {
+    exact(ctx.name)(ctx, previous)
+};
+pub def numeric_field: Fn(property::FieldPropertyCtx, Option(FieldDimensions)) -> FieldDimensions = fn(ctx, previous) {
+    numeric(ctx.name)(ctx, previous)
 };
 def epoch_millis: Fn(
     String

@@ -18,20 +18,20 @@ type ComponentId = struct(String);
 type ServerProcessorById = struct(ComponentId);
 @slot_quantity::calculations([slot_quantity::Calculation::Compare])
 type SlotId = struct(Int);
-@domain::subject("ServerProcessor", "source_id")
+@domain::subject("ServerProcessor", "raw_id")
 @g::groupable(
     [
-        "source_PhysicalServerProcessor__adminStatus",
-        "source_PhysicalServerProcessor__operStatus",
-        "source_PhysicalServerProcessor__processorType_raw"
+        "admin_status",
+        "oper_status",
+        "processor_type_raw"
     ]
 )
 @domain::record_counts(["server_processor_count"])
-@domain::dataset("source_PhysicalServerProcessor", "PhysicalServerProcessor", ["source_id"])
+@domain::dataset("source_PhysicalServerProcessor", "PhysicalServerProcessor", ["raw_id"])
 @domain::relations(relations)
 @v::computed(
-    "source_PhysicalServerProcessor__processorType",
-    "source_processorType",
+    "processor_type",
+    "processor_type",
     classes::ProcessorKind.type,
     [
         v::member(classes::ProcessorKind::GeneralCompute, ["通用计算"]),
@@ -41,54 +41,54 @@ type SlotId = struct(Int);
 )
 type PhysicalServerProcessor = struct {
     @m::column("tenantId")
-    @g::exact("source_PhysicalServerProcessor__tenantId")
-    source_tenantId: domain::Reference(i::TenantById),
+    @g::exact("tenant_id")
+    raw_tenant_id: domain::Reference(i::TenantById),
     @m::column("id")
-    @g::exact("source_PhysicalServerProcessor__id")
-    source_id: ServerProcessorById,
+    @g::exact("id")
+    raw_id: ServerProcessorById,
     @m::column("slotId")
-    @g::view("source_PhysicalServerProcessor__slotId", True, g::numeric_filters)
-    source_slotId: SlotId,
+    @g::view("slot_id", True, g::numeric_filters)
+    slot_id: SlotId,
     @m::column("frequency")
-    @g::exact("source_PhysicalServerProcessor__frequency_raw")
+    @g::exact("frequency_raw")
     @g::null_if_view("server_processor_frequency", Int.type, -1)
-    source_frequency: Option(Int),
+    frequency: Option(Int),
     @m::column("model")
-    @g::search("source_PhysicalServerProcessor__model")
-    source_model: String,
+    @g::search("model")
+    raw_model: String,
     @m::column("manufacturer")
-    @g::search("source_PhysicalServerProcessor__manufacturer")
-    source_manufacturer: String,
+    @g::search("manufacturer")
+    raw_manufacturer: String,
     @m::column("processorType")
-    @g::exact("source_PhysicalServerProcessor__processorType_raw")
-    source_processorType: Option(String),
+    @g::exact("processor_type_raw")
+    processor_type: Option(String),
     @m::column("processorId")
-    @g::exact("source_PhysicalServerProcessor__processorId")
-    source_processorId: String,
+    @g::exact_field
+    processor_id: String,
     @m::column("parentResId")
-    @g::exact("source_PhysicalServerProcessor__parentResId")
-    source_parentResId: domain::Reference(server::ServerByOriginId),
+    @g::exact("parent_res_id")
+    raw_parent_res_id: domain::Reference(server::ServerByOriginId),
     @m::column("operStatus")
-    @g::exact("source_PhysicalServerProcessor__operStatus")
-    source_operStatus: ServerProcessorOperStatus,
+    @g::exact("oper_status")
+    raw_oper_status: ServerProcessorOperStatus,
     @m::column("adminStatus")
-    @g::exact("source_PhysicalServerProcessor__adminStatus")
-    source_adminStatus: ServerProcessorAdminStatus,
+    @g::exact_field
+    admin_status: ServerProcessorAdminStatus,
     @m::column("name")
-    @g::search("source_PhysicalServerProcessor__name")
+    @g::search("name")
     @edsl::field_role(edsl::FieldRole::Appellation)
-    source_name: String,
+    raw_name: String,
     @m::column("projectId")
-    @g::exact("source_PhysicalServerProcessor__projectId")
-    source_projectId: domain::Reference(site::SiteById),
+    @g::exact("project_id")
+    raw_project_id: domain::Reference(site::SiteById),
     @m::column("serialNumber")
-    @g::search("source_PhysicalServerProcessor__serialNumber")
-    source_serialNumber: String,
+    @g::search_field
+    serial_number: String,
 };
 
-def subject: r::Endpoint = domain::endpoint(PhysicalServerProcessor.type, "source_id");
-def tenant: r::Endpoint = domain::endpoint(PhysicalServerProcessor.type, "source_tenantId");
-def parent: r::Endpoint = domain::endpoint(PhysicalServerProcessor.type, "source_parentResId");
+def subject: r::Endpoint = domain::endpoint(PhysicalServerProcessor.type, "raw_id");
+def tenant: r::Endpoint = domain::endpoint(PhysicalServerProcessor.type, "raw_tenant_id");
+def parent: r::Endpoint = domain::endpoint(PhysicalServerProcessor.type, "raw_parent_res_id");
 
 
 @knowledge_policy::reverse_references(True)

@@ -35,38 +35,38 @@ def io_size_statistics: samples::Group(StorageIoSize) = samples::group(
     [samples::Statistic::Max, samples::Statistic::Min],
     Some("KB")
 );
-@domain::bind(StorageDiskSampledById.type, "source_resId")
-@domain::dataset("source_StorageHardDriveKPI", "StorageHardDriveKPI", ["source_resId", "source_ts"])
-@domain::metric("source_ts")
+@domain::bind(StorageDiskSampledById.type, "raw_res_id")
+@domain::dataset("source_StorageHardDriveKPI", "StorageHardDriveKPI", ["raw_res_id", "raw_ts"])
+@domain::metric("raw_ts")
 @domain::relations([
     r::relation("source_SYS_StorageDisk_StorageHardDriveKPI",
-        domain::endpoint(disk::SysStorageDisk.type, "source_id"),
-        domain::endpoint(StorageHardDriveKPI.type, "source_resId"),
+        domain::endpoint(disk::SysStorageDisk.type, "raw_id"),
+        domain::endpoint(StorageHardDriveKPI.type, "raw_res_id"),
         {from: edsl::Cardinality::Optional, to: edsl::Cardinality::Many0})
 ])
 type StorageHardDriveKPI = struct {
     @m::column("tenantId")
-    @g::exact("source_StorageHardDriveKPI__tenantId")
-    source_tenantId: Option(domain::Reference(i::TenantById)),
+    @g::exact("tenant_id")
+    raw_tenant_id: Option(domain::Reference(i::TenantById)),
     @m::column("parentId")
-    @g::exact("source_StorageHardDriveKPI__parentId")
-    source_parentId: Option(domain::Reference(storage::StorageById)),
+    @g::exact("parent_id")
+    raw_parent_id: Option(domain::Reference(storage::StorageById)),
     @m::column("projectId")
-    @g::exact("source_StorageHardDriveKPI__projectId")
-    source_projectId: Option(String),
+    @g::exact("project_id")
+    raw_project_id: Option(String),
     @m::column("ts")
-    @g::view("source_StorageHardDriveKPI__ts", True, g::numeric_filters)
-    @g::utc_bucket_view("source_StorageHardDriveKPI_utc_hour", qb::UtcBucketUnit::Hour)
-    @g::utc_bucket_view("source_StorageHardDriveKPI_utc_day", qb::UtcBucketUnit::Day)
-    @g::utc_bucket_view("source_StorageHardDriveKPI_utc_month", qb::UtcBucketUnit::Month)
+    @g::view("ts", True, g::numeric_filters)
+    @g::utc_bucket_view("utc_hour", qb::UtcBucketUnit::Hour)
+    @g::utc_bucket_view("utc_day", qb::UtcBucketUnit::Day)
+    @g::utc_bucket_view("utc_month", qb::UtcBucketUnit::Month)
     @domain::count("storage_disk_kpi_sample_count")
     @edsl::field_role(edsl::FieldRole::Classification)
-    source_ts: s::DateTimeUtc,
+    raw_ts: s::DateTimeUtc,
     @m::column("resId")
-    @g::exact("source_StorageHardDriveKPI__resId")
-    source_resId: StorageDiskSampledById,
+    @g::exact("res_id")
+    raw_res_id: StorageDiskSampledById,
     @m::column("utility")
-    @g::view("source_StorageHardDriveKPI__utility", True, g::numeric_filters)
+    @g::view("utility", True, g::numeric_filters)
     @samples::field(
         metric::StorageDiskUtilization_statistics,
         [
@@ -76,9 +76,9 @@ type StorageHardDriveKPI = struct {
         ]
     )
     @domain::count("storage_disk_usage_observation_count")
-    source_utility: metric::StorageDiskUtilization,
+    utility: metric::StorageDiskUtilization,
     @m::column("avgreadiosize")
-    @g::view("source_StorageHardDriveKPI__avgreadiosize", True, g::numeric_filters)
+    @g::view("avgreadiosize", True, g::numeric_filters)
     @samples::field(
         io_size_statistics,
         [
@@ -88,9 +88,9 @@ type StorageHardDriveKPI = struct {
         ]
     )
     @domain::count("storage_disk_read_io_size_observation_count")
-    source_avgreadiosize: StorageIoSize,
+    avgreadiosize: StorageIoSize,
     @m::column("avgwriteiosize")
-    @g::view("source_StorageHardDriveKPI__avgwriteiosize", True, g::numeric_filters)
+    @g::view("avgwriteiosize", True, g::numeric_filters)
     @samples::field(
         io_size_statistics,
         [
@@ -100,7 +100,7 @@ type StorageHardDriveKPI = struct {
         ]
     )
     @domain::count("storage_disk_write_io_size_observation_count")
-    source_avgwriteiosize: StorageIoSize,
+    avgwriteiosize: StorageIoSize,
 };
 
 pub use self::{StorageHardDriveKPI};

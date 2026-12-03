@@ -108,7 +108,11 @@ def check_type: Fn(edsl::PreparedPayload,Array(typed::Dataset),Value,typed::Dial
         let ordering=array::fold(request.order_by,(ast.ctx,[]),fn(state,o){
             let name=column_name(o.node,o.id);
             if !array::any(columns,fn(c){c.name == name}) {fail!("pair ordering must reference a projected member",o.id)} else { () };
-            let dimension=if o.kind == "dimension" {array::find(payload.dimensions,fn(d){d.id == o.id})}else{None};
+            let dimension = if o.kind == "dimension" {
+                let node = match array::find(request.nodes, fn(node) { node.id == o.node }) { Some(node) => node, None => fail!("unknown pair order node", o.node) };
+                let owner = match array::find(payload.entities, fn(entity) { entity.id == node.entity }) { Some(entity) => entity, None => fail!("unknown pair order dataset", node.entity) };
+                array::find(payload.dimensions, fn(d) { d.entity == owner.index && d.id == o.id })
+            } else { None };
             let key=intent::final_order_key(state.0,name,dimension);
             (key.0,array::push(state.1,{key:key.1,direction:o.direction}.ty!(qb::ResultOrder)))
         });

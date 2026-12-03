@@ -15,14 +15,14 @@ use ontology::ontology as edsl;
 type ComponentId = struct(String);
 @domain::entity_by("StorageFan")
 type StorageFanById = struct(ComponentId);
-@domain::subject("StorageFan", "source_id")
-@g::groupable(["SYS_Fan_unifiedHealthStatus", "source_SYS_Fan__runLevel", "source_SYS_Fan__runningStatus", "source_SYS_Fan__type_raw", "source_SYS_Fan__boardType_raw"])
+@domain::subject("StorageFan", "raw_id")
+@g::groupable(["unified_health_status", "run_level", "running_status", "type_raw", "board_type_raw"])
 @domain::record_counts(["storage_fan_count"])
-@domain::dataset("source_SYS_Fan", "SYS_Fan", ["source_id"])
+@domain::dataset("source_SYS_Fan", "SYS_Fan", ["raw_id"])
 @domain::relations(relations)
 @v::computed(
-    "source_SYS_Fan__type",
-    "source_type",
+    "type",
+    "type",
     classes::FanKind.type,
     [
         v::member(classes::FanKind::VariableSpeed, ["调速风扇"]),
@@ -31,8 +31,8 @@ type StorageFanById = struct(ComponentId);
     classes::FanKind::Unknown
 )
 @v::computed(
-    "source_SYS_Fan__boardType",
-    "source_boardType",
+    "board_type",
+    "board_type",
     classes::BoardKind.type,
     [
         v::member(classes::BoardKind::Control, ["控制板"]),
@@ -43,59 +43,59 @@ type StorageFanById = struct(ComponentId);
 )
 type SysFan = struct {
     @m::column("id")
-    @g::exact("source_SYS_Fan__id")
-    source_id: StorageFanById,
+    @g::exact("id")
+    raw_id: StorageFanById,
     @m::column("tenantId")
-    @g::exact("source_SYS_Fan__tenantId")
-    source_tenantId: domain::Reference(i::TenantById),
+    @g::exact("tenant_id")
+    raw_tenant_id: domain::Reference(i::TenantById),
     @m::column("projectId")
-    @g::exact("source_SYS_Fan__projectId")
-    source_projectId: String,
+    @g::exact("project_id")
+    raw_project_id: String,
     @m::column("name")
-    @g::search("source_SYS_Fan__name")
+    @g::search("name")
     @edsl::field_role(edsl::FieldRole::Appellation)
-    source_name: String,
+    raw_name: String,
     @m::column("elecLabel")
-    @g::search("source_SYS_Fan__elecLabel")
-    source_elecLabel: String,
+    @g::search_field
+    elec_label: String,
     @m::column("parentResId")
-    @g::exact("source_SYS_Fan__parentResId")
-    source_parentResId: domain::Reference(storage::StorageById),
+    @g::exact("parent_res_id")
+    raw_parent_res_id: domain::Reference(storage::StorageById),
     @m::column("type")
-    @g::exact("source_SYS_Fan__type_raw")
-    source_type: Option(String),
+    @g::exact("type_raw")
+    type: Option(String),
     @m::column("slot")
-    @g::exact("source_SYS_Fan__slot")
-    source_slot: String,
+    @g::exact_field
+    slot: String,
     @m::column("location")
-    @g::search("source_SYS_Fan__location")
-    source_location: String,
+    @g::search_field
+    location: String,
     @m::column("description")
-    @g::search("source_SYS_Fan__description")
-    source_description: String,
+    @g::search_field
+    description: String,
     @m::column("boardType")
-    @g::exact("source_SYS_Fan__boardType_raw")
-    source_boardType: Option(String),
+    @g::exact("board_type_raw")
+    board_type: Option(String),
     @m::column("bomId")
-    @g::search("source_SYS_Fan__bomId")
-    source_bomId: String,
+    @g::search_field
+    bom_id: String,
     @m::column("barCode")
-    @g::search("source_SYS_Fan__barCode")
-    source_barCode: String,
+    @g::search_field
+    bar_code: String,
     @m::column("runningStatus")
-    @g::exact("source_SYS_Fan__runningStatus")
-    source_runningStatus: StorageFanRunningStatus,
+    @g::exact_field
+    running_status: StorageFanRunningStatus,
     @m::column("unifiedHealthStatus")
-    @g::exact("SYS_Fan_unifiedHealthStatus")
+    @g::exact("unified_health_status")
     unified_status: Option(health::FanHealthStatus),
     @m::column("runLevel")
-    @g::exact("source_SYS_Fan__runLevel")
-    source_runLevel: StorageFanRunLevel,
+    @g::exact_field
+    run_level: StorageFanRunLevel,
 };
 
-def subject: r::Endpoint = domain::endpoint(SysFan.type, "source_id");
-def tenant: r::Endpoint = domain::endpoint(SysFan.type, "source_tenantId");
-def parent: r::Endpoint = domain::endpoint(SysFan.type, "source_parentResId");
+def subject: r::Endpoint = domain::endpoint(SysFan.type, "raw_id");
+def tenant: r::Endpoint = domain::endpoint(SysFan.type, "raw_tenant_id");
+def parent: r::Endpoint = domain::endpoint(SysFan.type, "raw_parent_res_id");
 
 @knowledge_policy::reverse_references(True)
 type StorageFanRunningStatus = enum {

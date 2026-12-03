@@ -23,43 +23,43 @@ def online_statistics: samples::Group(Percent) = samples::group(
     [samples::Statistic::Min, samples::Statistic::Max],
     None
 );
-@domain::bind(pon::PonElementById.type, "source_resId")
+@domain::bind(pon::PonElementById.type, "raw_res_id")
 @domain::dataset(
     "source_PonDeviceOnlineKPI",
     "LinkOnlineKPI",
-    ["source_resId", "source_tenantId", "source_ts"]
+    ["raw_res_id", "raw_tenant_id", "raw_ts"]
 )
 @domain::relations([
     r::relation(
         "source_EntPonElementAssociationLinkOnlineKPI",
         domain::endpoint(pon::IEntPonElement.type, "id"),
-        domain::endpoint(PonDeviceOnlineKPI.type, "source_resId"),
+        domain::endpoint(PonDeviceOnlineKPI.type, "raw_res_id"),
         {from: edsl::Cardinality::Optional, to: edsl::Cardinality::Many0}
     )
 ])
-@domain::metric("source_ts")
+@domain::metric("raw_ts")
 type PonDeviceOnlineKPI = struct {
     @m::column("ts")
-    @g::view("source_PonDeviceOnlineKPI__ts", True, g::numeric_filters)
-    @g::utc_bucket_view("source_PonDeviceOnlineKPI_utc_hour", qb::UtcBucketUnit::Hour)
-    @g::utc_bucket_view("source_PonDeviceOnlineKPI_utc_day", qb::UtcBucketUnit::Day)
-    @g::utc_bucket_view("source_PonDeviceOnlineKPI_utc_month", qb::UtcBucketUnit::Month)
+    @g::view("ts", True, g::numeric_filters)
+    @g::utc_bucket_view("utc_hour", qb::UtcBucketUnit::Hour)
+    @g::utc_bucket_view("utc_day", qb::UtcBucketUnit::Day)
+    @g::utc_bucket_view("utc_month", qb::UtcBucketUnit::Month)
     @domain::count("pon_online_sample_count")
-    source_ts: s::DateTimeUtc,
+    raw_ts: s::DateTimeUtc,
     @m::column("resId")
-    @g::exact("source_PonDeviceOnlineKPI__resId")
-    source_resId: domain::Reference(pon::PonElementById),
+    @g::exact("res_id")
+    raw_res_id: domain::Reference(pon::PonElementById),
     @m::column("tenantId")
-    @g::exact("source_PonDeviceOnlineKPI__tenantId")
-    source_tenantId: i::TenantId,
+    @g::exact("tenant_id")
+    raw_tenant_id: i::TenantId,
     @m::column("parentId")
-    @g::exact("source_PonDeviceOnlineKPI__parentId")
-    source_parentId: String,
+    @g::exact("parent_id")
+    raw_parent_id: String,
     @m::column("projectId")
-    @g::exact("source_PonDeviceOnlineKPI__projectId")
-    source_projectId: String,
+    @g::exact("project_id")
+    raw_project_id: String,
     @m::column("linkOnlineRate")
-    @g::view("source_PonDeviceOnlineKPI__onlineRate", True, g::numeric_filters)
+    @g::view("online_rate", True, g::numeric_filters)
     @samples::field(
         metric::online_statistics,
         [
@@ -68,12 +68,12 @@ type PonDeviceOnlineKPI = struct {
             {statistic: samples::Statistic::Max, publish: "pon_online_table_rate_max"}
         ]
     )
-    @samples::valid_count("source_onlineRateEffcnt")
+    @samples::valid_count("online_rate_effcnt")
     @domain::count("pon_online_table_rate_avg_observation_count")
-    source_onlineRate: metric::OnlineProportion,
+    online_rate: metric::OnlineProportion,
     @m::column("linkOnlineRateEffcnt")
-    @g::view("source_PonDeviceOnlineKPI__onlineRateEffcnt", True, g::numeric_filters)
-    source_onlineRateEffcnt: EffectiveCount,
+    @g::view("online_rate_effcnt", True, g::numeric_filters)
+    online_rate_effcnt: EffectiveCount,
 };
 
 pub use self::{PonDeviceOnlineKPI};

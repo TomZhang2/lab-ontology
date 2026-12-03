@@ -13,7 +13,7 @@ type FrameDn = struct(String);
 type FrameByDn = struct(FrameDn);
 
 @domain::subject("Frame", "frame_dn")
-@g::groupable(["EnterpriseFrame_unifiedRunningStatus", "frame__adminState"])
+@g::groupable(["unified_running_status", "admin_state"])
 @r::sources("frame_belongs_to_network_device", ["source_EntNetworkElementView_EnterpriseFrame"])
 @domain::dataset("frame", "EnterpriseFrame", ["frame_dn"])
 @domain::relations(relations)
@@ -26,26 +26,26 @@ type IEnterpriseFrame = struct {
     @m::column("tenantId")
     tenant_id: Option(domain::Reference(i::TenantById)),
     @m::column("unifiedRunningStatus")
-    @g::exact("EnterpriseFrame_unifiedRunningStatus")
+    @g::exact("unified_running_status")
     unified_status: Option(health::ChassisRunningStatus),
     @m::column("manufacturer")
-    @g::search("frame__manufacturer")
-    source_manufacturer: Option(String),
+    @g::search("manufacturer")
+    raw_manufacturer: Option(String),
     @m::column("softVersion")
-    @g::search("frame__softVersion")
-    source_softVersion: Option(String),
+    @g::search_field
+    soft_version: Option(String),
     @m::column("remark")
-    @g::search("frame__remark")
-    source_remark: Option(String),
+    @g::search("remark")
+    raw_remark: Option(String),
     @m::column("projectId")
-    @g::exact("frame__projectId")
-    source_projectId: Option(domain::Reference(site::SiteById)),
+    @g::exact("project_id")
+    raw_project_id: Option(domain::Reference(site::SiteById)),
     @m::column("frameDn")
-    @g::exact("frame__frameDn")
+    @g::exact_field
     frame_dn: FrameByDn,
     @m::column("adminState")
-    @g::exact("frame__adminState")
-    source_adminState: Option(FrameAdminState),
+    @g::exact("admin_state")
+    raw_admin_state: Option(FrameAdminState),
 };
 def device: r::Endpoint = domain::endpoint(IEnterpriseFrame.type, "ref_parent_ne");
 def tenant: r::Endpoint = domain::endpoint(IEnterpriseFrame.type, "tenant_id");

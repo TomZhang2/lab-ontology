@@ -114,7 +114,7 @@
       "disposition": "TimeFields",
       "fields": [
         {
-          "field": "source_CREATE_TIME",
+          "field": "raw_create_time",
           "column": "CREATE_TIME",
           "physical_type": "Int",
           "declaration": {
@@ -127,7 +127,7 @@
               "site__CREATE_TIME"
             ],
             "encoding": "EpochMillis",
-            "field": "source_CREATE_TIME",
+            "field": "raw_create_time",
             "logical_type": "EpochMillis",
             "semantics": "Utc"
           },
@@ -219,7 +219,7 @@
       "disposition": "TimeFields",
       "fields": [
         {
-          "field": "source_createTime",
+          "field": "created_at",
           "column": "createTime",
           "physical_type": "Int",
           "declaration": {
@@ -232,7 +232,7 @@
               "server_device__createTime"
             ],
             "encoding": "EpochMillis",
-            "field": "source_createTime",
+            "field": "created_at",
             "logical_type": "EpochMillis",
             "semantics": "Utc"
           },
@@ -336,7 +336,7 @@
       "disposition": "TimeFields",
       "fields": [
         {
-          "field": "source_createTime",
+          "field": "created_at",
           "column": "createTime",
           "physical_type": "Int",
           "declaration": {
@@ -349,7 +349,7 @@
               "storage_device__createTime"
             ],
             "encoding": "EpochMillis",
-            "field": "source_createTime",
+            "field": "created_at",
             "logical_type": "EpochMillis",
             "semantics": "Utc"
           },
@@ -443,7 +443,7 @@
           ]
         },
         {
-          "field": "source_manufactureDate",
+          "field": "manufacture_date",
           "column": "manufactureDate",
           "physical_type": "String",
           "declaration": {
@@ -456,7 +456,7 @@
               "pon_device__manufactureDate"
             ],
             "encoding": "DateText",
-            "field": "source_manufactureDate",
+            "field": "manufacture_date",
             "logical_type": "Date",
             "semantics": "Date"
           },
@@ -494,7 +494,7 @@
       "disposition": "TimeFields",
       "fields": [
         {
-          "field": "source_createTime",
+          "field": "created_at",
           "column": "createTime",
           "physical_type": "Int",
           "declaration": {
@@ -507,7 +507,7 @@
               "pon_onu_role__createTime"
             ],
             "encoding": "EpochMillis",
-            "field": "source_createTime",
+            "field": "created_at",
             "logical_type": "EpochMillis",
             "semantics": "Local"
           },
@@ -538,7 +538,7 @@
           ]
         },
         {
-          "field": "source_manufactureDate",
+          "field": "manufacture_date",
           "column": "manufactureDate",
           "physical_type": "String",
           "declaration": {
@@ -551,7 +551,7 @@
               "pon_onu_role__manufactureDate"
             ],
             "encoding": "DateText",
-            "field": "source_manufactureDate",
+            "field": "manufacture_date",
             "logical_type": "Date",
             "semantics": "Date"
           },
@@ -589,7 +589,7 @@
       "disposition": "TimeFields",
       "fields": [
         {
-          "field": "source_createTime",
+          "field": "created_at",
           "column": "createTime",
           "physical_type": "Int",
           "declaration": {
@@ -602,7 +602,7 @@
               "pon_olt_role__createTime"
             ],
             "encoding": "EpochMillis",
-            "field": "source_createTime",
+            "field": "created_at",
             "logical_type": "EpochMillis",
             "semantics": "Local"
           },
@@ -633,7 +633,7 @@
           ]
         },
         {
-          "field": "source_manufactureDate",
+          "field": "manufacture_date",
           "column": "manufactureDate",
           "physical_type": "String",
           "declaration": {
@@ -646,7 +646,7 @@
               "pon_olt_role__manufactureDate"
             ],
             "encoding": "DateText",
-            "field": "source_manufactureDate",
+            "field": "manufacture_date",
             "logical_type": "Date",
             "semantics": "Date"
           },
@@ -963,7 +963,7 @@
           ]
         },
         {
-          "field": "source_ACKUTC",
+          "field": "ackutc",
           "column": "ACKUTC",
           "physical_type": "Int",
           "declaration": {
@@ -976,7 +976,7 @@
               "current_alarm__ACKUTC"
             ],
             "encoding": "EpochMillis",
-            "field": "source_ACKUTC",
+            "field": "ackutc",
             "logical_type": "EpochMillis",
             "semantics": "Utc"
           },
@@ -1007,7 +1007,7 @@
           ]
         },
         {
-          "field": "source_CLEARTIME",
+          "field": "cleartime",
           "column": "CLEARTIME",
           "physical_type": "Int",
           "declaration": {
@@ -1020,7 +1020,7 @@
               "current_alarm__CLEARTIME"
             ],
             "encoding": "EpochMillis",
-            "field": "source_CLEARTIME",
+            "field": "cleartime",
             "logical_type": "EpochMillis",
             "semantics": "Local"
           },
@@ -1051,7 +1051,7 @@
           ]
         },
         {
-          "field": "source_CLEARUTC",
+          "field": "clearutc",
           "column": "CLEARUTC",
           "physical_type": "Int",
           "declaration": {
@@ -1064,7 +1064,7 @@
               "current_alarm__CLEARUTC"
             ],
             "encoding": "EpochMillis",
-            "field": "source_CLEARUTC",
+            "field": "clearutc",
             "logical_type": "EpochMillis",
             "semantics": "Utc"
           },
@@ -1095,7 +1095,7 @@
           ]
         },
         {
-          "field": "source_COMMENTUTC",
+          "field": "commentutc",
           "column": "COMMENTUTC",
           "physical_type": "Int",
           "declaration": {
@@ -1108,7 +1108,7 @@
               "current_alarm__COMMENTUTC"
             ],
             "encoding": "EpochMillis",
-            "field": "source_COMMENTUTC",
+            "field": "commentutc",
             "logical_type": "EpochMillis",
             "semantics": "Utc"
           },
@@ -1183,7 +1183,7 @@
           ]
         },
         {
-          "field": "source_LATESTOCCURTIME",
+          "field": "latestoccurtime",
           "column": "LATESTOCCURTIME",
           "physical_type": "Int",
           "declaration": {
@@ -1196,7 +1196,7 @@
               "current_alarm__LATESTOCCURTIME"
             ],
             "encoding": "EpochMillis",
-            "field": "source_LATESTOCCURTIME",
+            "field": "latestoccurtime",
             "logical_type": "EpochMillis",
             "semantics": "Local"
           },
@@ -1227,7 +1227,7 @@
           ]
         },
         {
-          "field": "source_LATESTOCCURUTC",
+          "field": "latestoccurutc",
           "column": "LATESTOCCURUTC",
           "physical_type": "Int",
           "declaration": {
@@ -1240,7 +1240,7 @@
               "current_alarm__LATESTOCCURUTC"
             ],
             "encoding": "EpochMillis",
-            "field": "source_LATESTOCCURUTC",
+            "field": "latestoccurutc",
             "logical_type": "EpochMillis",
             "semantics": "Utc"
           },
@@ -1278,7 +1278,7 @@
       "disposition": "TimeFields",
       "fields": [
         {
-          "field": "source_createTime",
+          "field": "created_at",
           "column": "createTime",
           "physical_type": "Int",
           "declaration": {
@@ -1291,7 +1291,7 @@
               "physical_link__createTime"
             ],
             "encoding": "EpochMillis",
-            "field": "source_createTime",
+            "field": "created_at",
             "logical_type": "EpochMillis",
             "semantics": "Utc"
           },
@@ -1329,7 +1329,7 @@
       "disposition": "TimeFields",
       "fields": [
         {
-          "field": "source_createTime",
+          "field": "created_at",
           "column": "createTime",
           "physical_type": "Int",
           "declaration": {
@@ -1342,7 +1342,7 @@
               "source_EntCollaborationElement__createTime"
             ],
             "encoding": "EpochMillis",
-            "field": "source_createTime",
+            "field": "created_at",
             "logical_type": "EpochMillis",
             "semantics": "Utc"
           },
@@ -1380,7 +1380,7 @@
       "disposition": "TimeFields",
       "fields": [
         {
-          "field": "source_blockTime",
+          "field": "block_time",
           "column": "blockTime",
           "physical_type": "Int",
           "declaration": {
@@ -1393,7 +1393,7 @@
               "source_EntTerminalElement__blockTime"
             ],
             "encoding": "EpochMillis",
-            "field": "source_blockTime",
+            "field": "block_time",
             "logical_type": "EpochMillis",
             "semantics": "Utc"
           },
@@ -1437,7 +1437,7 @@
       "disposition": "TimeFields",
       "fields": [
         {
-          "field": "source_createTime",
+          "field": "created_at",
           "column": "createTime",
           "physical_type": "Int",
           "declaration": {
@@ -1450,7 +1450,7 @@
               "source_FCSwitchDevice__createTime"
             ],
             "encoding": "EpochMillis",
-            "field": "source_createTime",
+            "field": "created_at",
             "logical_type": "EpochMillis",
             "semantics": "Utc"
           },
@@ -1488,7 +1488,7 @@
       "disposition": "TimeFields",
       "fields": [
         {
-          "field": "source_ts",
+          "field": "raw_ts",
           "column": "ts",
           "physical_type": "String",
           "declaration": {
@@ -1501,7 +1501,7 @@
               "source_NetworkAPKPI__ts"
             ],
             "encoding": "Rfc3339Text",
-            "field": "source_ts",
+            "field": "raw_ts",
             "logical_type": "DateTimeUtc",
             "semantics": "Utc"
           },
@@ -1539,7 +1539,7 @@
       "disposition": "TimeFields",
       "fields": [
         {
-          "field": "source_ts",
+          "field": "raw_ts",
           "column": "ts",
           "physical_type": "String",
           "declaration": {
@@ -1552,7 +1552,7 @@
               "source_NetworkApRadioKPI__ts"
             ],
             "encoding": "Rfc3339Text",
-            "field": "source_ts",
+            "field": "raw_ts",
             "logical_type": "DateTimeUtc",
             "semantics": "Utc"
           },
@@ -1590,7 +1590,7 @@
       "disposition": "TimeFields",
       "fields": [
         {
-          "field": "source_ts",
+          "field": "raw_ts",
           "column": "ts",
           "physical_type": "String",
           "declaration": {
@@ -1603,7 +1603,7 @@
               "source_NetworkCellLinkQualityKPI__ts"
             ],
             "encoding": "Rfc3339Text",
-            "field": "source_ts",
+            "field": "raw_ts",
             "logical_type": "DateTimeUtc",
             "semantics": "Utc"
           },
@@ -1641,7 +1641,7 @@
       "disposition": "TimeFields",
       "fields": [
         {
-          "field": "source_ts",
+          "field": "raw_ts",
           "column": "ts",
           "physical_type": "String",
           "declaration": {
@@ -1654,7 +1654,7 @@
               "source_NetworkCellLinkTrafficKPI__ts"
             ],
             "encoding": "Rfc3339Text",
-            "field": "source_ts",
+            "field": "raw_ts",
             "logical_type": "DateTimeUtc",
             "semantics": "Utc"
           },
@@ -1692,7 +1692,7 @@
       "disposition": "TimeFields",
       "fields": [
         {
-          "field": "source_ts",
+          "field": "raw_ts",
           "column": "ts",
           "physical_type": "String",
           "declaration": {
@@ -1705,7 +1705,7 @@
               "source_NetworkDeviceBoardKPI__ts"
             ],
             "encoding": "Rfc3339Text",
-            "field": "source_ts",
+            "field": "raw_ts",
             "logical_type": "DateTimeUtc",
             "semantics": "Utc"
           },
@@ -1743,7 +1743,7 @@
       "disposition": "TimeFields",
       "fields": [
         {
-          "field": "source_ts",
+          "field": "raw_ts",
           "column": "ts",
           "physical_type": "String",
           "declaration": {
@@ -1756,7 +1756,7 @@
               "source_NetworkDeviceOnlineKPI__ts"
             ],
             "encoding": "Rfc3339Text",
-            "field": "source_ts",
+            "field": "raw_ts",
             "logical_type": "DateTimeUtc",
             "semantics": "Utc"
           },
@@ -1800,7 +1800,7 @@
       "disposition": "TimeFields",
       "fields": [
         {
-          "field": "source_createTime",
+          "field": "created_at",
           "column": "createTime",
           "physical_type": "Int",
           "declaration": {
@@ -1813,7 +1813,7 @@
               "source_PhysicalServerNetworkAdapter__createTime"
             ],
             "encoding": "EpochMillis",
-            "field": "source_createTime",
+            "field": "created_at",
             "logical_type": "EpochMillis",
             "semantics": "Utc"
           },
@@ -1869,7 +1869,7 @@
       "disposition": "TimeFields",
       "fields": [
         {
-          "field": "source_ts",
+          "field": "raw_ts",
           "column": "ts",
           "physical_type": "String",
           "declaration": {
@@ -1882,7 +1882,7 @@
               "source_PonDeviceEthernetPortKPI__ts"
             ],
             "encoding": "Rfc3339Text",
-            "field": "source_ts",
+            "field": "raw_ts",
             "logical_type": "DateTimeUtc",
             "semantics": "Utc"
           },
@@ -1920,7 +1920,7 @@
       "disposition": "TimeFields",
       "fields": [
         {
-          "field": "source_ts",
+          "field": "raw_ts",
           "column": "ts",
           "physical_type": "String",
           "declaration": {
@@ -1933,7 +1933,7 @@
               "source_PonDeviceKPI__ts"
             ],
             "encoding": "Rfc3339Text",
-            "field": "source_ts",
+            "field": "raw_ts",
             "logical_type": "DateTimeUtc",
             "semantics": "Utc"
           },
@@ -1971,7 +1971,7 @@
       "disposition": "TimeFields",
       "fields": [
         {
-          "field": "source_ts",
+          "field": "raw_ts",
           "column": "ts",
           "physical_type": "String",
           "declaration": {
@@ -1984,7 +1984,7 @@
               "source_PonDeviceOnlineKPI__ts"
             ],
             "encoding": "Rfc3339Text",
-            "field": "source_ts",
+            "field": "raw_ts",
             "logical_type": "DateTimeUtc",
             "semantics": "Utc"
           },
@@ -2022,7 +2022,7 @@
       "disposition": "TimeFields",
       "fields": [
         {
-          "field": "source_manufacturedDate",
+          "field": "manufactured_date",
           "column": "manufacturedDate",
           "physical_type": "String",
           "declaration": {
@@ -2035,7 +2035,7 @@
               "source_SYS_BackupPower__manufacturedDate"
             ],
             "encoding": "DateText",
-            "field": "source_manufacturedDate",
+            "field": "manufactured_date",
             "logical_type": "Date",
             "semantics": "Date"
           },
@@ -2079,7 +2079,7 @@
       "disposition": "TimeFields",
       "fields": [
         {
-          "field": "source_createTime",
+          "field": "created_at",
           "column": "createTime",
           "physical_type": "Int",
           "declaration": {
@@ -2092,7 +2092,7 @@
               "source_SYS_Controller__createTime"
             ],
             "encoding": "EpochMillis",
-            "field": "source_createTime",
+            "field": "created_at",
             "logical_type": "EpochMillis",
             "semantics": "Utc"
           },
@@ -2136,7 +2136,7 @@
       "disposition": "TimeFields",
       "fields": [
         {
-          "field": "source_produceDate",
+          "field": "produce_date",
           "column": "produceDate",
           "physical_type": "String",
           "declaration": {
@@ -2149,7 +2149,7 @@
               "source_SYS_PowerSupply__produceDate"
             ],
             "encoding": "DateText",
-            "field": "source_produceDate",
+            "field": "produce_date",
             "logical_type": "Date",
             "semantics": "Date"
           },
@@ -2199,7 +2199,7 @@
       "disposition": "TimeFields",
       "fields": [
         {
-          "field": "source_ts",
+          "field": "raw_ts",
           "column": "ts",
           "physical_type": "String",
           "declaration": {
@@ -2212,7 +2212,7 @@
               "source_StorageDeviceKPI__ts"
             ],
             "encoding": "Rfc3339Text",
-            "field": "source_ts",
+            "field": "raw_ts",
             "logical_type": "DateTimeUtc",
             "semantics": "Utc"
           },
@@ -2250,7 +2250,7 @@
       "disposition": "TimeFields",
       "fields": [
         {
-          "field": "source_ts",
+          "field": "raw_ts",
           "column": "ts",
           "physical_type": "String",
           "declaration": {
@@ -2263,7 +2263,7 @@
               "source_StorageHardDriveKPI__ts"
             ],
             "encoding": "Rfc3339Text",
-            "field": "source_ts",
+            "field": "raw_ts",
             "logical_type": "DateTimeUtc",
             "semantics": "Utc"
           },

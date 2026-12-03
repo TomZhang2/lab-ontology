@@ -17,15 +17,15 @@ type ComponentId = struct(String);
 @domain::entity_by("ServerPsu")
 type ServerPsuById = struct(ComponentId);
 @domain::subject("ServerPsu", "id")
-@g::groupable(["PhysicalServerPSU_unifiedHealthStatus", "server_psu__redundancyMode", "server_psu__workMode"])
+@g::groupable(["unified_health_status", "redundancy_mode", "work_mode"])
 @domain::record_counts(["server_psu_count"])
 @r::sources("psu_parent_server", ["source_PhysicalServer_PhysicalServerPSU"])
 @r::sources("psu_belongs_to_tenant", ["source_PhysicalServerPSU_X_TENANT_VIEW"])
 @domain::dataset("server_psu", "PhysicalServerPSU", ["id"])
 @domain::relations(relations)
 @v::computed(
-    "server_psu__redundancyMode",
-    "source_redundancyMode",
+    "redundancy_mode",
+    "redundancy_mode",
     classes::RedundancyMode.type,
     [
         v::member(classes::RedundancyMode::NPlusOne, ["N+1"]),
@@ -34,8 +34,8 @@ type ServerPsuById = struct(ComponentId);
     classes::RedundancyMode::Unknown
 )
 @v::computed(
-    "server_psu__workMode",
-    "source_workMode",
+    "work_mode",
+    "work_mode",
     classes::PowerWorkMode.type,
     [
         v::member(classes::PowerWorkMode::Active, ["主用"]),
@@ -55,8 +55,8 @@ type ServerPsuById = struct(ComponentId);
 )
 type PhysicalServerPSU = struct {
     @m::column("productModel")
-    @g::exact("server_psu__productModel")
-    source_productModel: Option(String),
+    @g::exact_field
+    product_model: Option(String),
     id: ServerPsuById,
     @m::column("parentResId")
     parent_res_id: domain::Reference(server::ServerByOriginId),
@@ -65,33 +65,33 @@ type PhysicalServerPSU = struct {
     @g::search("server_psu_manufacturer")
     manufacturer: String,
     @m::column("unifiedHealthStatus")
-    @g::view("PhysicalServerPSU_unifiedHealthStatus", True, g::equality_filters)
+    @g::view("unified_health_status", True, g::equality_filters)
     unified_status: Option(health::PowerAndSlotHealthStatus),
     @m::column("name")
-    @g::search("server_psu__name")
+    @g::search("name")
     @edsl::field_role(edsl::FieldRole::Appellation)
-    source_name: String,
+    raw_name: String,
     @m::column("redundancyMode")
-    @g::exact("server_psu__redundancyMode_raw")
-    source_redundancyMode: String,
+    @g::exact("redundancy_mode_raw")
+    redundancy_mode: String,
     @m::column("workMode")
-    @g::exact("server_psu__workMode_raw")
-    source_workMode: String,
+    @g::exact("work_mode_raw")
+    work_mode: String,
     @m::column("ratedPower")
-    @g::view("server_psu__ratedPower", True, g::numeric_filters)
-    source_ratedPower: q::IntegerWatts,
+    @g::view("rated_power", True, g::numeric_filters)
+    rated_power: q::IntegerWatts,
     @m::column("sn")
-    @g::search("server_psu__sn")
-    source_sn: String,
+    @g::search_field
+    sn: String,
     @m::column("slotId")
-    @g::view("server_psu__slotId", True, g::numeric_filters)
-    source_slotId: Int,
+    @g::view("slot_id", True, g::numeric_filters)
+    slot_id: Int,
     @m::column("projectId")
-    @g::exact("server_psu__projectId")
-    source_projectId: domain::Reference(site::SiteById),
+    @g::exact("project_id")
+    raw_project_id: domain::Reference(site::SiteById),
     @m::column("resId")
-    @g::exact("server_psu__resId")
-    source_resId: String,
+    @g::exact("res_id")
+    raw_res_id: String,
 };
 
 def subject: r::Endpoint = domain::endpoint(PhysicalServerPSU.type, "id");

@@ -70,13 +70,13 @@ type ServerDeviceKPI = struct {
     @domain::count("server_average_power_observation_count")
     average_power: Watts,
     @m::column("parentId")
-    @g::exact("server_kpi__parentId")
-    source_parentId: String,
+    @g::exact("parent_id")
+    raw_parent_id: String,
     @m::column("projectId")
-    @g::exact("server_kpi__projectId")
-    source_projectId: domain::Reference(site::SiteById),
+    @g::exact("project_id")
+    raw_project_id: domain::Reference(site::SiteById),
     @m::column("systemPower")
-    @g::view("server_kpi__systemPower", True, g::numeric_filters)
+    @g::view("system_power", True, g::numeric_filters)
     @samples::field(
         power_statistics,
         [
@@ -86,9 +86,9 @@ type ServerDeviceKPI = struct {
         ]
     )
     @domain::count("server_system_power_observation_count")
-    source_systemPower: Watts,
+    system_power: Watts,
     @m::column("peakPower")
-    @g::view("server_kpi__peakPower", True, g::numeric_filters)
+    @g::view("peak_power", True, g::numeric_filters)
     @samples::field(
         power_statistics,
         [
@@ -98,7 +98,7 @@ type ServerDeviceKPI = struct {
         ]
     )
     @domain::count("server_peak_power_observation_count")
-    source_peakPower: Watts,
+    peak_power: Watts,
 };
 def owner: r::Endpoint = domain::endpoint(ServerDeviceKPI.type, "res_id");
 def statistics: samples::Group(Percent) = samples::group(

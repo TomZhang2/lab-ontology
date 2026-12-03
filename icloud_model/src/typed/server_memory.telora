@@ -22,21 +22,21 @@ def capacity_statistics: samples::Group(IntegerMegabytes) = samples::group(
     "server_memory_capacity", IntegerMegabytes.type, samples::Statistic::Sum, [], None
 );
 @domain::subject("ServerMemory", "id")
-@g::groupable(["server_memory__healthStatus", "server_memory__type"])
+@g::groupable(["health_status", "type"])
 @domain::record_counts(["server_memory_count"])
 @r::sources("memory_parent_server", ["source_PhysicalServer_PhysicalServerMemory"])
 @domain::dataset("server_memory", "PhysicalServerMemory", ["id"])
 @domain::relations(relations)
 @v::computed(
-    "server_memory__type",
-    "source_type",
+    "type",
+    "type",
     classes::MemoryKind.type,
     [v::member(classes::MemoryKind::Ddr4, ["DDR4"]), v::member(classes::MemoryKind::Ddr5, ["DDR5"])],
     classes::MemoryKind::Unknown
 )
 @v::computed(
     "server_memory_health",
-    "source_healthStatus",
+    "health_status",
     health::ServerComponentHealth.type,
     [
         v::member(health::ServerComponentHealth::Normal, [0]),
@@ -54,42 +54,42 @@ type PhysicalServerMemory = struct {
     @m::column("tenantId")
     tenant_id: domain::Reference(i::TenantById),
     @m::column("partNumber")
-    @g::search("server_memory__partNumber")
-    source_partNumber: String,
+    @g::search_field
+    part_number: String,
     @m::column("manufacturer")
-    @g::search("server_memory__manufacturer")
-    source_manufacturer: String,
+    @g::search("manufacturer")
+    raw_manufacturer: String,
     @m::column("type")
-    @g::exact("server_memory__type_raw")
-    source_type: String,
+    @g::exact("type_raw")
+    type: String,
     @m::column("serialNumber")
-    @g::search("server_memory__serialNumber")
-    source_serialNumber: String,
+    @g::search_field
+    serial_number: String,
     @m::column("bitWidth")
-    @g::view("server_memory__bitWidth", True, g::numeric_filters)
-    source_bitWidth: Int,
+    @g::view("bit_width", True, g::numeric_filters)
+    bit_width: Int,
     @m::column("frequency")
-    @g::view("server_memory__frequency", True, g::numeric_filters)
-    source_frequency: Int,
+    @g::view("frequency", True, g::numeric_filters)
+    frequency: Int,
     @m::column("capacity")
-    @g::view("server_memory__capacity", True, g::numeric_filters)
+    @g::view("capacity", True, g::numeric_filters)
     @samples::field(
         capacity_statistics,
         [{statistic: samples::Statistic::Sum, publish: "server_memory_total_capacity"}]
     )
-    source_capacity: IntegerMegabytes,
+    capacity: IntegerMegabytes,
     @m::column("model")
-    @g::search("server_memory__model")
-    source_model: String,
+    @g::search("model")
+    raw_model: String,
     @m::column("healthStatus")
-    @g::view("server_memory__healthStatus", True, g::equality_filters)
-    source_healthStatus: ServerMemoryHealthStatus,
+    @g::view("health_status", True, g::equality_filters)
+    health_status: ServerMemoryHealthStatus,
     @m::column("dn")
-    @g::exact("server_memory__dn")
-    source_dn: String,
+    @g::exact_field
+    dn: String,
     @m::column("projectId")
-    @g::exact("server_memory__projectId")
-    source_projectId: domain::Reference(site::SiteById),
+    @g::exact("project_id")
+    raw_project_id: domain::Reference(site::SiteById),
 };
 
 def subject: r::Endpoint = domain::endpoint(PhysicalServerMemory.type, "id");

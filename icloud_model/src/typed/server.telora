@@ -22,7 +22,7 @@ type ServerById = struct(ServerId);
 @domain::entity_by("Server")
 type ServerByOriginId = struct(ServerOriginId);
 @domain::subject("Server", "id")
-@g::groupable(["PhysicalServerView_unifiedStatus", "server_class", "server_manufacturer"])
+@g::groupable(["unified_status", "server_class", "server_manufacturer"])
 @r::sources("server_belongs_to_tenant", ["source_PhysicalServer_X_TENANT_VIEW"])
 @r::sources("server_located_at_site", ["source_PhysicalServer_X_SITE_VIEW"])
 @domain::dataset("server_device", "PhysicalServerView", ["id"])
@@ -32,18 +32,18 @@ type ServerByOriginId = struct(ServerOriginId);
 @domain::alternatives(alternatives)
 type PhysicalServer = struct {
     id: ServerById,
-    @g::search("server_name")
+    @g::search_field
     @edsl::field_role(edsl::FieldRole::Appellation)
     name: String,
     @m::column("assetNumber")
     @g::search("server_asset_number")
     asset_number: String,
     @m::column("ipAddress")
-    @g::search("server_ip_address")
-    @g::ipv4_view("server_ip_address_ipv4")
-    @edsl::dimension_alias("server_ip_address", "设备台账 IP")
-    @edsl::localized_dimension("server_ip_address", "zh-CN", "服务器台账 IP", "设备台账登记的服务器 IP 地址。")
-    @edsl::localized_dimension("server_ip_address_ipv4", "zh-CN", "服务器台账 IP（IPv4）", "设备台账登记的服务器 IP 地址。")
+    @g::search_field
+    @g::ipv4_view("ip_address_ipv4")
+    @edsl::dimension_alias("ip_address", "设备台账 IP")
+    @edsl::localized_dimension("ip_address", "zh-CN", "服务器台账 IP", "设备台账登记的服务器 IP 地址。")
+    @edsl::localized_dimension("ip_address_ipv4", "zh-CN", "服务器台账 IP（IPv4）", "设备台账登记的服务器 IP 地址。")
     ip_address: String,
     @m::column("oriResId")
     ori_res_id: domain::Reference(ServerByOriginId),
@@ -57,46 +57,46 @@ type PhysicalServer = struct {
     @g::exact("server_class")
     classification: ServerClass,
     @m::column("unifiedStatus")
-    @g::exact("PhysicalServerView_unifiedStatus")
+    @g::exact_field
     unified_status: Option(i::DeviceStatus),
     @g::search("server_manufacturer")
     @edsl::field_role(edsl::FieldRole::Classification)
     manufacturer: String,
     @m::column("createTime")
-    @g::view("server_device__createTime", True, g::numeric_filters)
-    source_createTime: s::EpochMillis,
+    @g::view("create_time", True, g::numeric_filters)
+    created_at: s::EpochMillis,
     @m::column("bmcHostName")
-    @g::search("server_device__bmcHostName")
-    source_bmcHostName: String,
+    @g::search_field
+    bmc_host_name: String,
     @m::column("serviceDuration")
-    @g::view("server_device__serviceDuration", True, g::numeric_filters)
-    source_serviceDuration: Int,
+    @g::view("service_duration", True, g::numeric_filters)
+    service_duration: Int,
     @m::column("serviceStartTime")
-    @g::view("server_device__serviceStartTime", True, g::numeric_filters)
-    source_serviceStartTime: Int,
+    @g::view("service_start_time", True, g::numeric_filters)
+    service_start_time: Int,
     @m::column("assetManager")
-    @g::exact("server_device__assetManager")
-    source_assetManager: String,
+    @g::exact_field
+    asset_manager: String,
     @m::column("biosVersion")
-    @g::search("server_device__biosVersion")
-    source_biosVersion: String,
+    @g::search_field
+    bios_version: String,
     @m::column("mac")
-    @g::search("server_device__mac")
-    source_mac: String,
+    @g::search("mac")
+    raw_mac: String,
     @m::column("productName")
-    @g::search("server_device__productName")
-    source_productName: String,
+    @g::search_field
+    product_name: String,
     @m::column("location")
-    @g::search("server_device__location")
-    source_location: String,
+    @g::search_field
+    location: String,
     @m::column("sn")
-    @g::search("server_device__sn")
-    source_sn: String,
+    @g::search_field
+    sn: String,
     @m::column("sn")
     serial_identity: ServerBySerial,
     @m::column("version")
-    @g::search("server_device__version")
-    source_version: String,
+    @g::search_field
+    version: String,
 };
 
 def subject: r::Endpoint = domain::endpoint(PhysicalServer.type, "id");

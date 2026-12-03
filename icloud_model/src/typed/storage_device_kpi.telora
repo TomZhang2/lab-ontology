@@ -16,35 +16,35 @@ use ontology::query as qb;
 use super::storage as storage;
 use super::fc_switch as fc;
 use ontology::quantity::{EffectiveCount};
-@domain::subject("StorageDevice", "source_resId")
-@domain::subject("FcSwitch", "source_resId")
-@domain::dataset("source_StorageDeviceKPI", "StorageDeviceKPI", ["source_resId", "source_ts"])
-@domain::metric("source_ts")
+@domain::subject("StorageDevice", "raw_res_id")
+@domain::subject("FcSwitch", "raw_res_id")
+@domain::dataset("source_StorageDeviceKPI", "StorageDeviceKPI", ["raw_res_id", "raw_ts"])
+@domain::metric("raw_ts")
 @domain::relations(relations)
 type StorageDeviceKPI = struct {
     @m::column("tenantId")
-    @g::exact("source_StorageDeviceKPI__tenantId")
-    source_tenantId: Option(domain::Reference(i::TenantById)),
+    @g::exact("tenant_id")
+    raw_tenant_id: Option(domain::Reference(i::TenantById)),
     @m::column("parentId")
-    @g::exact("source_StorageDeviceKPI__parentId")
+    @g::exact("parent_id")
     @domain::targets([
         {name: "storage_parent", identity: storage::StorageById.type}.ty!(domain::ReferenceTarget),
         {name: "fc_parent", identity: fc::FcSwitchById.type}.ty!(domain::ReferenceTarget)
     ])
-    source_parentId: Option(domain::Reference(String)),
+    raw_parent_id: Option(domain::Reference(String)),
     @m::column("projectId")
-    @g::exact("source_StorageDeviceKPI__projectId")
-    source_projectId: Option(String),
+    @g::exact("project_id")
+    raw_project_id: Option(String),
     @m::column("ts")
-    @g::view("source_StorageDeviceKPI__ts", True, g::numeric_filters)
-    @g::utc_bucket_view("source_StorageDeviceKPI_utc_hour", qb::UtcBucketUnit::Hour)
-    @g::utc_bucket_view("source_StorageDeviceKPI_utc_day", qb::UtcBucketUnit::Day)
-    @g::utc_bucket_view("source_StorageDeviceKPI_utc_month", qb::UtcBucketUnit::Month)
+    @g::view("ts", True, g::numeric_filters)
+    @g::utc_bucket_view("utc_hour", qb::UtcBucketUnit::Hour)
+    @g::utc_bucket_view("utc_day", qb::UtcBucketUnit::Day)
+    @g::utc_bucket_view("utc_month", qb::UtcBucketUnit::Month)
     @domain::count("storage_kpi_sample_count")
     @edsl::field_role(edsl::FieldRole::Classification)
-    source_ts: s::DateTimeUtc,
+    raw_ts: s::DateTimeUtc,
     @m::column("resId")
-    @g::exact("source_StorageDeviceKPI__resId")
+    @g::exact("res_id")
     @domain::targets(
         [
             {name: "storage_owner", identity: storage::StorageById.type}.ty!(
@@ -53,9 +53,9 @@ type StorageDeviceKPI = struct {
             {name: "fc_owner", identity: fc::FcSwitchById.type}.ty!(domain::ReferenceTarget)
         ]
     )
-    source_resId: domain::Reference(String),
+    raw_res_id: domain::Reference(String),
     @m::column("cpuusage")
-    @g::view("source_StorageDeviceKPI__cpuusage", True, g::numeric_filters)
+    @g::view("cpuusage", True, g::numeric_filters)
     @samples::field(
         metric::cpu_summary,
         [
@@ -65,9 +65,9 @@ type StorageDeviceKPI = struct {
         ]
     )
     @domain::count("storage_cpu_usage_observation_count")
-    source_cpuusage: metric::CpuUtilization,
+    cpuusage: metric::CpuUtilization,
     @m::column("memoryusage")
-    @g::view("source_StorageDeviceKPI__memoryusage", True, g::numeric_filters)
+    @g::view("memoryusage", True, g::numeric_filters)
     @samples::field(
         metric::memory_summary,
         [
@@ -77,7 +77,7 @@ type StorageDeviceKPI = struct {
         ]
     )
     @domain::count("storage_memory_usage_observation_count")
-    source_memoryusage: metric::MemoryUtilization,
+    memoryusage: metric::MemoryUtilization,
 };
 def storage_owner: r::Endpoint = domain::endpoint(StorageDeviceKPI.type, "storage_owner");
 def fc_owner: r::Endpoint = domain::endpoint(StorageDeviceKPI.type, "fc_owner");

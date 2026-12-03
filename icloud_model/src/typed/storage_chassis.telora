@@ -16,14 +16,14 @@ use ontology::ontology as edsl;
 type ComponentId = struct(String);
 @domain::entity_by("StorageChassis")
 type StorageChassisById = struct(ComponentId);
-@domain::subject("StorageChassis", "source_id")
-@g::groupable(["SYS_Chassis_unifiedRunningStatus", "source_SYS_Chassis__healthStatus", "source_SYS_Chassis__logicType", "source_SYS_Chassis__curSupplyMode_raw", "source_SYS_Chassis__systemSupplyMode_raw", "source_SYS_Chassis__boardType_raw"])
+@domain::subject("StorageChassis", "raw_id")
+@g::groupable(["unified_running_status", "health_status", "logic_type", "cur_supply_mode_raw", "system_supply_mode_raw", "board_type_raw"])
 @domain::record_counts(["storage_chassis_count"])
-@domain::dataset("source_SYS_Chassis", "SYS_Chassis", ["source_id"])
+@domain::dataset("source_SYS_Chassis", "SYS_Chassis", ["raw_id"])
 @domain::relations(relations)
 @v::computed(
-    "source_SYS_Chassis__curSupplyMode",
-    "source_curSupplyMode",
+    "cur_supply_mode",
+    "cur_supply_mode",
     classes::PowerSupplyMode.type,
     [
         v::member(classes::PowerSupplyMode::Dual, ["双路供电"]),
@@ -32,8 +32,8 @@ type StorageChassisById = struct(ComponentId);
     classes::PowerSupplyMode::Unknown
 )
 @v::computed(
-    "source_SYS_Chassis__systemSupplyMode",
-    "source_systemSupplyMode",
+    "system_supply_mode",
+    "system_supply_mode",
     classes::PowerSupplyMode.type,
     [
         v::member(classes::PowerSupplyMode::Dual, ["双路供电"]),
@@ -42,8 +42,8 @@ type StorageChassisById = struct(ComponentId);
     classes::PowerSupplyMode::Unknown
 )
 @v::computed(
-    "source_SYS_Chassis__boardType",
-    "source_boardType",
+    "board_type",
+    "board_type",
     classes::BoardKind.type,
     [
         v::member(classes::BoardKind::Control, ["控制板"]),
@@ -54,71 +54,71 @@ type StorageChassisById = struct(ComponentId);
 )
 type SysChassis = struct {
     @m::column("tenantId")
-    @g::exact("source_SYS_Chassis__tenantId")
-    source_tenantId: domain::Reference(i::TenantById),
+    @g::exact("tenant_id")
+    raw_tenant_id: domain::Reference(i::TenantById),
     @m::column("id")
-    @g::exact("source_SYS_Chassis__id")
-    source_id: StorageChassisById,
+    @g::exact("id")
+    raw_id: StorageChassisById,
     @m::column("projectId")
-    @g::exact("source_SYS_Chassis__projectId")
-    source_projectId: String,
+    @g::exact("project_id")
+    raw_project_id: String,
     @m::column("name")
-    @g::search("source_SYS_Chassis__name")
+    @g::search("name")
     @edsl::field_role(edsl::FieldRole::Appellation)
-    source_name: String,
+    raw_name: String,
     @m::column("oriResId")
-    @g::exact("source_SYS_Chassis__oriResId")
-    source_oriResId: Option(String),
+    @g::exact("ori_res_id")
+    raw_ori_res_id: Option(String),
     @m::column("parentResId")
-    @g::exact("source_SYS_Chassis__parentResId")
-    source_parentResId: domain::Reference(storage::StorageById),
+    @g::exact("parent_res_id")
+    raw_parent_res_id: domain::Reference(storage::StorageById),
     @m::column("curSupplyMode")
-    @g::exact("source_SYS_Chassis__curSupplyMode_raw")
-    source_curSupplyMode: Option(String),
+    @g::exact("cur_supply_mode_raw")
+    cur_supply_mode: Option(String),
     @m::column("systemSupplyMode")
-    @g::exact("source_SYS_Chassis__systemSupplyMode_raw")
-    source_systemSupplyMode: Option(String),
+    @g::exact("system_supply_mode_raw")
+    system_supply_mode: Option(String),
     @m::column("macAddress")
-    @g::search("source_SYS_Chassis__macAddress")
-    source_macAddress: String,
+    @g::search_field
+    mac_address: String,
     @m::column("logicType")
-    @g::exact("source_SYS_Chassis__logicType")
-    source_logicType: StorageChassisLogicType,
+    @g::exact_field
+    logic_type: StorageChassisLogicType,
     @m::column("height")
-    @g::exact("source_SYS_Chassis__height")
-    source_height: String,
+    @g::exact_field
+    height: String,
     @m::column("model")
-    @g::search("source_SYS_Chassis__model")
-    source_model: String,
+    @g::search("model")
+    raw_model: String,
     @m::column("wwn")
-    @g::search("source_SYS_Chassis__wwn")
-    source_wwn: Option(String),
+    @g::search_field
+    wwn: Option(String),
     @m::column("temperature")
-    @g::exact("source_SYS_Chassis__temperature")
-    source_temperature: quantity::TextDegreesCelsius,
+    @g::exact_field
+    temperature: quantity::TextDegreesCelsius,
     @m::column("boardType")
-    @g::exact("source_SYS_Chassis__boardType_raw")
-    source_boardType: Option(String),
+    @g::exact("board_type_raw")
+    board_type: Option(String),
     @m::column("slot")
-    @g::exact("source_SYS_Chassis__slot")
-    source_slot: String,
+    @g::exact_field
+    slot: String,
     @m::column("chassisId")
-    @g::exact("source_SYS_Chassis__chassisId")
-    source_chassisId: String,
+    @g::exact_field
+    chassis_id: String,
     @m::column("sn")
-    @g::search("source_SYS_Chassis__sn")
-    source_sn: String,
+    @g::search_field
+    sn: String,
     @m::column("healthStatus")
-    @g::exact("source_SYS_Chassis__healthStatus")
-    source_healthStatus: StorageChassisHealthStatus,
+    @g::exact_field
+    health_status: StorageChassisHealthStatus,
     @m::column("unifiedRunningStatus")
-    @g::exact("SYS_Chassis_unifiedRunningStatus")
+    @g::exact("unified_running_status")
     unified_status: Option(health::ChassisRunningStatus),
 };
 
-def subject: r::Endpoint = domain::endpoint(SysChassis.type, "source_id");
-def tenant: r::Endpoint = domain::endpoint(SysChassis.type, "source_tenantId");
-def parent: r::Endpoint = domain::endpoint(SysChassis.type, "source_parentResId");
+def subject: r::Endpoint = domain::endpoint(SysChassis.type, "raw_id");
+def tenant: r::Endpoint = domain::endpoint(SysChassis.type, "raw_tenant_id");
+def parent: r::Endpoint = domain::endpoint(SysChassis.type, "raw_parent_res_id");
 
 @knowledge_policy::reverse_references(True)
 type StorageChassisLogicType = enum {

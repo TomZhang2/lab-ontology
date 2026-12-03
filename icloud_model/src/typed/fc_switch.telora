@@ -20,114 +20,114 @@ use ontology::quantity::{Ratio, Megabytes};
 type MeanPortCount = struct(count_quantity::MeanCount);
 @count_quantity::mean_result(MeanPortCount.type)
 type PortCount = struct(count_quantity::Count);
-@domain::subject("FcSwitch", "source_id")
+@domain::subject("FcSwitch", "raw_id")
 
 @domain::record_counts(["fc_switch_count"])
-@g::groupable(["FCSwitchDevice_unifiedStatus"])
-@domain::dataset("source_FCSwitchDevice", "FCSwitchDevice", ["source_id"])
+@g::groupable(["unified_status"])
+@domain::dataset("source_FCSwitchDevice", "FCSwitchDevice", ["raw_id"])
 @domain::relations(relations)
 @domain::alternatives(alternatives)
 type FCSwitchDevice = struct {
     @m::column("mac")
-    @g::exact("source_FCSwitchDevice__mac")
-    source_mac: Option(String),
+    @g::exact("mac")
+    raw_mac: Option(String),
     @m::column("neOsVersion")
-    @g::exact("source_FCSwitchDevice__neOsVersion")
-    source_neOsVersion: Option(String),
+    @g::exact_field
+    ne_os_version: Option(String),
     @m::column("usedCapacityRate")
-    @g::view("source_FCSwitchDevice__usedCapacityRate", True, g::numeric_filters)
-    source_usedCapacityRate: Ratio,
+    @g::view("used_capacity_rate", True, g::numeric_filters)
+    used_capacity_rate: Ratio,
     @m::column("totalStoragePoolCapacity")
-    @g::view("source_FCSwitchDevice__totalStoragePoolCapacity", True, g::numeric_filters)
-    source_totalStoragePoolCapacity: Megabytes,
+    @g::view("total_storage_pool_capacity", True, g::numeric_filters)
+    total_storage_pool_capacity: Megabytes,
     @m::column("unUsedCapacity")
-    @g::view("source_FCSwitchDevice__unUsedCapacity", True, g::numeric_filters)
-    source_unUsedCapacity: Megabytes,
+    @g::view("un_used_capacity", True, g::numeric_filters)
+    un_used_capacity: Megabytes,
     @m::column("nativeId")
-    @g::exact("source_FCSwitchDevice__nativeId")
-    source_nativeId: String,
+    @g::exact("native_id")
+    raw_native_id: String,
     @m::column("name")
-    @g::search("source_FCSwitchDevice__name")
+    @g::search("name")
     @edsl::field_role(edsl::FieldRole::Appellation)
-    source_name: String,
+    raw_name: String,
     @m::column("createTime")
     @g::field_view(
         g::dimension_group("utc_epoch", s::EpochMillis.type, True, g::numeric_filters),
-        "source_FCSwitchDevice__createTime",
+        "create_time",
         True,
         g::numeric_filters
     )
-    source_createTime: s::EpochMillis,
+    created_at: s::EpochMillis,
     @m::column("regionId")
-    @g::exact("source_FCSwitchDevice__regionId")
-    source_regionId: String,
+    @g::exact_field
+    region_id: String,
     @m::column("tenantId")
-    @g::exact("source_FCSwitchDevice__tenantId")
-    source_tenantId: domain::Reference(i::TenantById),
+    @g::exact("tenant_id")
+    raw_tenant_id: domain::Reference(i::TenantById),
     @m::column("id")
-    @g::exact("source_FCSwitchDevice__id")
-    source_id: FcSwitchById,
+    @g::exact("id")
+    raw_id: FcSwitchById,
     @m::column("belongSeries")
-    @g::search("source_FCSwitchDevice__belongSeries")
-    source_belongSeries: String,
+    @g::search_field
+    belong_series: String,
     @m::column("projectId")
-    @g::exact("source_FCSwitchDevice__projectId")
-    source_projectId: domain::Reference(site::SiteById),
+    @g::exact("project_id")
+    raw_project_id: domain::Reference(site::SiteById),
     @m::column("hotPatchVersion")
-    @g::search("source_FCSwitchDevice__hotPatchVersion")
-    source_hotPatchVersion: Option(String),
+    @g::search_field
+    hot_patch_version: Option(String),
     @m::column("parentResId")
-    @g::exact("source_FCSwitchDevice__parentResId")
-    source_parentResId: domain::Reference(site::SiteById),
+    @g::exact("parent_res_id")
+    raw_parent_res_id: domain::Reference(site::SiteById),
     @m::column("unifiedStatus")
-    @g::exact("FCSwitchDevice_unifiedStatus")
+    @g::exact_field
     unified_status: Option(i::DeviceStatus),
     @m::column("usedCapacity")
-    @g::view("source_FCSwitchDevice__usedCapacity", True, g::numeric_filters)
-    source_usedCapacity: Megabytes,
+    @g::view("used_capacity", True, g::numeric_filters)
+    used_capacity: Megabytes,
     @m::column("totalCapacity")
-    @g::view("source_FCSwitchDevice__totalCapacity", True, g::numeric_filters)
-    source_totalCapacity: Megabytes,
+    @g::view("total_capacity", True, g::numeric_filters)
+    total_capacity: Megabytes,
     @m::column("manufacturer")
-    @g::search("source_FCSwitchDevice__manufacturer")
-    source_manufacturer: String,
+    @g::search("manufacturer")
+    raw_manufacturer: String,
     @m::column("sn")
-    @g::search("source_FCSwitchDevice__sn")
-    source_sn: String,
+    @g::search_field
+    sn: String,
     @m::column("productmodel")
-    @g::search("source_FCSwitchDevice__productmodel")
-    source_productmodel: String,
+    @g::search_field
+    productmodel: String,
     @m::column("location")
-    @g::search("source_FCSwitchDevice__location")
-    source_location: String,
+    @g::search_field
+    location: String,
     @m::column("ipAddress")
-    @g::search("source_FCSwitchDevice__ipAddress")
-    @g::ipv4_view("source_FCSwitchDevice__ipAddress_ipv4")
-    source_ipAddress: String,
+    @g::search("ip_address")
+    @g::ipv4_view("ip_address_ipv4")
+    raw_ip_address: String,
     @m::column("version")
-    @g::search("source_FCSwitchDevice__version")
-    source_version: String,
+    @g::search_field
+    version: String,
     @m::column("virtualFabricId")
-    @g::exact("source_FCSwitchDevice__virtualFabricId")
-    source_virtualFabricId: String,
+    @g::exact_field
+    virtual_fabric_id: String,
     @m::column("portNum")
-    @g::view("source_FCSwitchDevice__portNum", True, g::numeric_filters)
-    source_portNum: PortCount,
+    @g::view("port_num", True, g::numeric_filters)
+    port_num: PortCount,
     @m::column("domainId")
-    @g::exact("source_FCSwitchDevice__domainId")
-    source_domainId: String,
+    @g::exact_field
+    domain_id: String,
     @m::column("fabricWwn")
-    @g::search("source_FCSwitchDevice__fabricWwn")
-    source_fabricWwn: String,
+    @g::search_field
+    fabric_wwn: String,
     @m::column("wwn")
-    @g::search("source_FCSwitchDevice__wwn")
-    source_wwn: String,
+    @g::search_field
+    wwn: String,
 };
 
-def subject: r::Endpoint = domain::endpoint(FCSwitchDevice.type, "source_id");
-def tenant: r::Endpoint = domain::endpoint(FCSwitchDevice.type, "source_tenantId");
-def parent_site: r::Endpoint = domain::endpoint(FCSwitchDevice.type, "source_parentResId");
-def project_site: r::Endpoint = domain::endpoint(FCSwitchDevice.type, "source_projectId");
+def subject: r::Endpoint = domain::endpoint(FCSwitchDevice.type, "raw_id");
+def tenant: r::Endpoint = domain::endpoint(FCSwitchDevice.type, "raw_tenant_id");
+def parent_site: r::Endpoint = domain::endpoint(FCSwitchDevice.type, "raw_parent_res_id");
+def project_site: r::Endpoint = domain::endpoint(FCSwitchDevice.type, "raw_project_id");
 def alarm_reference: r::Endpoint = domain::endpoint(alarm::TCurrentAlarm.type, "fc_alarm_reference");
 def a_reference: r::Endpoint = domain::endpoint(link::EnterprisePhysicalLink.type, "fc_a_reference");
 def z_reference: r::Endpoint = domain::endpoint(link::EnterprisePhysicalLink.type, "fc_z_reference");

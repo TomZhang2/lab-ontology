@@ -12,7 +12,7 @@ use ontology::relations as r;
 use ontology::ontology as edsl;
 use super::pon_device as p;
 @domain::subject("PonElement", "id")
-@g::groupable(["EntPonElement_unifiedStatus", "pon_onu_role__adminState"])
+@g::groupable(["unified_status", "admin_state"])
 @domain::dataset("pon_onu_role", "EntPonElement", ["id"])
 @domain::record_counts(["onu_count"])
 @edsl::dataset_description("ONU 角色清单", "仅包含 ONU，每个 ONU 身份一行；onu_count 是 ONU 台数，不是 KPI 采样条数")
@@ -40,21 +40,21 @@ type IEntPonElement = struct {
     @domain::scope_equal(PonOnuClass::Onu)
     classification: PonOnuClass,
     @m::column("version")
-    @g::search("pon_onu_role__version")
-    source_version: String,
+    @g::search_field
+    version: String,
     @m::column("ipAddress")
-    @g::search("pon_onu_role__ipAddress")
-    @g::ipv4_view("pon_onu_role__ipAddress_ipv4")
-    source_ipAddress: String,
+    @g::search("ip_address")
+    @g::ipv4_view("ip_address_ipv4")
+    raw_ip_address: String,
     @m::column("mac")
-    @g::search("pon_onu_role__mac")
-    source_mac: String,
+    @g::search("mac")
+    raw_mac: String,
     @m::column("sn")
-    @g::search("pon_onu_role__sn")
-    source_sn: String,
+    @g::search_field
+    sn: String,
     @m::column("manufacturer")
-    @g::search("pon_onu_role__manufacturer")
-    source_manufacturer: String,
+    @g::search("manufacturer")
+    raw_manufacturer: String,
     @m::column("manufactureDate")
     @g::field_view(
         g::dimension_group(
@@ -63,30 +63,30 @@ type IEntPonElement = struct {
             True,
             g::time_filters
         ),
-        "pon_onu_role__manufactureDate",
+        "manufacture_date",
         True,
         g::time_filters
     )
-    source_manufactureDate: s::Date,
+    manufacture_date: s::Date,
     @m::column("adminState")
-    @g::exact("pon_onu_role__adminState")
-    source_adminState: p::PonDeviceAdminState,
+    @g::exact("admin_state")
+    raw_admin_state: p::PonDeviceAdminState,
     @m::column("alias")
-    @g::search("pon_onu_role__alias")
+    @g::search("alias")
     @edsl::field_role(edsl::FieldRole::Appellation)
-    source_alias: Option(String),
+    raw_alias: Option(String),
     @m::column("productName")
-    @g::search("pon_onu_role__productName")
-    source_productName: String,
+    @g::search_field
+    product_name: String,
     @m::column("unifiedStatus")
-    @g::exact("EntPonElement_unifiedStatus")
+    @g::exact_field
     unified_status: Option(i::DeviceStatus),
     @m::column("refParentSubnet")
-    @g::exact("pon_onu_role__refParentSubnet")
-    source_refParentSubnet: i::SiteId,
+    @g::exact("ref_parent_subnet")
+    raw_ref_parent_subnet: i::SiteId,
     @m::column("tenantId")
-    @g::exact("pon_onu_role__tenantId")
-    source_tenantId: domain::Reference(i::TenantById),
+    @g::exact("tenant_id")
+    raw_tenant_id: domain::Reference(i::TenantById),
     @m::column("createTime")
     @g::field_view(
         g::dimension_group(
@@ -95,28 +95,28 @@ type IEntPonElement = struct {
             True,
             g::time_filters
         ),
-        "pon_onu_role__createTime",
+        "create_time",
         True,
         g::time_filters
     )
-    source_createTime: s::EpochMillis,
+    created_at: s::EpochMillis,
     @m::column("remark")
-    @g::search("pon_onu_role__remark")
-    source_remark: Option(String),
+    @g::search("remark")
+    raw_remark: Option(String),
     @m::column("nePatchVersion")
-    @g::search("pon_onu_role__nePatchVersion")
-    source_nePatchVersion: Option(String),
+    @g::search_field
+    ne_patch_version: Option(String),
     @m::column("neOsVersion")
-    @g::search("pon_onu_role__neOsVersion")
-    source_neOsVersion: String,
+    @g::search_field
+    ne_os_version: String,
     @m::column("esn")
-    @g::search("pon_onu_role__esn")
-    source_esn: Option(String),
+    @g::search_field
+    esn: Option(String),
     @m::column("projectId")
-    @g::exact("pon_onu_role__projectId")
-    source_projectId: String,
+    @g::exact("project_id")
+    raw_project_id: String,
 };
-def tenant: r::Endpoint = domain::endpoint(IEntPonElement.type, "source_tenantId");
+def tenant: r::Endpoint = domain::endpoint(IEntPonElement.type, "raw_tenant_id");
 def subject: r::Endpoint = domain::endpoint(IEntPonElement.type, "id");
 def parent: r::Endpoint = domain::endpoint(IEntPonElement.type, "parent_olt_res_id");
 @knowledge_policy::reverse_references(True)

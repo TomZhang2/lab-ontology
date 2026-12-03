@@ -15,18 +15,18 @@ use ontology::ontology as edsl;
 type ComponentId = struct(String);
 @domain::entity_by("ServerNetworkAdapter")
 type ServerNetworkAdapterById = struct(ComponentId);
-@domain::subject("ServerNetworkAdapter", "source_id")
-@g::groupable(["source_PhysicalServerNetworkAdapter__healthState"])
+@domain::subject("ServerNetworkAdapter", "raw_id")
+@g::groupable(["health_state"])
 @domain::record_counts(["server_network_adapter_count"])
 @domain::dataset(
     "source_PhysicalServerNetworkAdapter",
     "PhysicalServerNetworkAdapter",
-    ["source_id"]
+    ["raw_id"]
 )
 @domain::relations(relations)
 @v::computed(
     "server_network_adapter_health",
-    "source_healthState",
+    "health_state",
     health::ServerComponentHealth.type,
     [
         v::member(health::ServerComponentHealth::Normal, ["OK"]),
@@ -36,53 +36,53 @@ type ServerNetworkAdapterById = struct(ComponentId);
 )
 type PhysicalServerNetworkAdapter = struct {
     @m::column("name")
-    @g::search("source_PhysicalServerNetworkAdapter__name")
+    @g::search("name")
     @edsl::field_role(edsl::FieldRole::Appellation)
-    source_name: String,
+    raw_name: String,
     @m::column("tenantId")
-    @g::exact("source_PhysicalServerNetworkAdapter__tenantId")
-    source_tenantId: domain::Reference(i::TenantById),
+    @g::exact("tenant_id")
+    raw_tenant_id: domain::Reference(i::TenantById),
     @m::column("id")
-    @g::exact("source_PhysicalServerNetworkAdapter__id")
-    source_id: ServerNetworkAdapterById,
+    @g::exact("id")
+    raw_id: ServerNetworkAdapterById,
     @m::column("parentResId")
-    @g::exact("source_PhysicalServerNetworkAdapter__parentResId")
-    source_parentResId: domain::Reference(server::ServerByOriginId),
+    @g::exact("parent_res_id")
+    raw_parent_res_id: domain::Reference(server::ServerByOriginId),
     @m::column("position")
-    @g::search("source_PhysicalServerNetworkAdapter__position")
-    source_position: String,
+    @g::search_field
+    position: String,
     @m::column("cardModel")
-    @g::exact("source_PhysicalServerNetworkAdapter__cardModel")
-    source_cardModel: String,
+    @g::exact_field
+    card_model: String,
     @m::column("cardManufacturer")
-    @g::search("source_PhysicalServerNetworkAdapter__cardManufacturer")
-    source_cardManufacturer: String,
+    @g::search_field
+    card_manufacturer: String,
     @m::column("healthState")
-    @g::view("source_PhysicalServerNetworkAdapter__healthState", True, g::equality_filters)
-    source_healthState: ServerNetworkAdapterHealthState,
+    @g::view("health_state", True, g::equality_filters)
+    health_state: ServerNetworkAdapterHealthState,
     @m::column("driverVersion")
-    @g::search("source_PhysicalServerNetworkAdapter__driverVersion")
-    source_driverVersion: String,
+    @g::search_field
+    driver_version: String,
     @m::column("driverName")
-    @g::search("source_PhysicalServerNetworkAdapter__driverName")
-    source_driverName: String,
+    @g::search_field
+    driver_name: String,
     @m::column("createTime")
-    @g::view("source_PhysicalServerNetworkAdapter__createTime", True, g::numeric_filters)
-    source_createTime: s::EpochMillis,
+    @g::view("create_time", True, g::numeric_filters)
+    created_at: s::EpochMillis,
     @m::column("nativeId")
-    @g::exact("source_PhysicalServerNetworkAdapter__nativeId")
-    source_nativeId: String,
+    @g::exact("native_id")
+    raw_native_id: String,
     @m::column("projectId")
-    @g::exact("source_PhysicalServerNetworkAdapter__projectId")
-    source_projectId: domain::Reference(site::SiteById),
+    @g::exact("project_id")
+    raw_project_id: domain::Reference(site::SiteById),
     @m::column("model")
-    @g::search("source_PhysicalServerNetworkAdapter__model")
-    source_model: String,
+    @g::search("model")
+    raw_model: String,
 };
 
-def subject: r::Endpoint = domain::endpoint(PhysicalServerNetworkAdapter.type, "source_id");
-def tenant: r::Endpoint = domain::endpoint(PhysicalServerNetworkAdapter.type, "source_tenantId");
-def parent: r::Endpoint = domain::endpoint(PhysicalServerNetworkAdapter.type, "source_parentResId");
+def subject: r::Endpoint = domain::endpoint(PhysicalServerNetworkAdapter.type, "raw_id");
+def tenant: r::Endpoint = domain::endpoint(PhysicalServerNetworkAdapter.type, "raw_tenant_id");
+def parent: r::Endpoint = domain::endpoint(PhysicalServerNetworkAdapter.type, "raw_parent_res_id");
 
 @knowledge_policy::reverse_references(True)
 type ServerNetworkAdapterHealthState = enum {

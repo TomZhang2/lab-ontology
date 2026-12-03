@@ -22,65 +22,65 @@ type ReceivedOctets = struct(q::Bytes);
 type TransmittedOctets = struct(q::Bytes);
 type ReceiveUtilization = struct(q::Percent);
 type TransmitUtilization = struct(q::Percent);
-@domain::bind(PonEthernetPortById.type, "source_resId")
+@domain::bind(PonEthernetPortById.type, "raw_res_id")
 @domain::dataset(
     "source_PonDeviceEthernetPortKPI",
     "PonDeviceEthernetPortKPI",
-    ["source_resId", "source_ts"]
+    ["raw_res_id", "raw_ts"]
 )
-@domain::metric("source_ts")
+@domain::metric("raw_ts")
 @domain::relations(relations)
 type PonDeviceEthernetPortKPI = struct {
     @m::column("ifHCInOctetsSpeed")
-    @g::numeric("source_PonDeviceEthernetPortKPI__ifHCInOctetsSpeed")
-    source_ifHCInOctetsSpeed: Option(quantity::BytesPerSecond),
+    @g::numeric_field
+    if_hc_in_octets_speed: Option(quantity::BytesPerSecond),
     @m::column("ifHCOutOctetsSpeed")
-    @g::numeric("source_PonDeviceEthernetPortKPI__ifHCOutOctetsSpeed")
-    source_ifHCOutOctetsSpeed: Option(quantity::BytesPerSecond),
+    @g::numeric_field
+    if_hc_out_octets_speed: Option(quantity::BytesPerSecond),
     @m::column("ts")
-    @g::view("source_PonDeviceEthernetPortKPI__ts", True, g::numeric_filters)
-    @g::utc_bucket_view("source_PonDeviceEthernetPortKPI_utc_hour", qb::UtcBucketUnit::Hour)
-    @g::utc_bucket_view("source_PonDeviceEthernetPortKPI_utc_day", qb::UtcBucketUnit::Day)
-    @g::utc_bucket_view("source_PonDeviceEthernetPortKPI_utc_month", qb::UtcBucketUnit::Month)
+    @g::view("ts", True, g::numeric_filters)
+    @g::utc_bucket_view("utc_hour", qb::UtcBucketUnit::Hour)
+    @g::utc_bucket_view("utc_day", qb::UtcBucketUnit::Day)
+    @g::utc_bucket_view("utc_month", qb::UtcBucketUnit::Month)
     @domain::count("pon_ethernet_sample_count")
-    source_ts: s::DateTimeUtc,
+    raw_ts: s::DateTimeUtc,
     @m::column("resId")
-    @g::exact("source_PonDeviceEthernetPortKPI__resId")
-    source_resId: PonEthernetPortById,
+    @g::exact("res_id")
+    raw_res_id: PonEthernetPortById,
     @m::column("tenantId")
-    @g::exact("source_PonDeviceEthernetPortKPI__tenantId")
-    source_tenantId: i::TenantId,
+    @g::exact("tenant_id")
+    raw_tenant_id: i::TenantId,
     @m::column("parentId")
-    @g::exact("source_PonDeviceEthernetPortKPI__parentId")
-    @domain::attribute("source_parentId")
-    source_parentId: domain::Reference(pon::PonElementById),
+    @g::exact("parent_id")
+    @domain::attribute("raw_parent_id")
+    raw_parent_id: domain::Reference(pon::PonElementById),
     @m::column("projectId")
-    @g::exact("source_PonDeviceEthernetPortKPI__projectId")
-    source_projectId: String,
+    @g::exact("project_id")
+    raw_project_id: String,
     @m::column("portName")
-    @g::search("source_PonDeviceEthernetPortKPI__portName")
-    @domain::attribute("source_portName")
-    source_portName: String,
+    @g::search("port_name")
+    @domain::attribute("raw_port_name")
+    raw_port_name: String,
     @m::column("hwOpticsRxPower")
-    @g::view("source_PonDeviceEthernetPortKPI__hwOpticsRxPower", True, g::numeric_filters)
-    source_hwOpticsRxPower: RxOpticalPower,
+    @g::view("hw_optics_rx_power", True, g::numeric_filters)
+    hw_optics_rx_power: RxOpticalPower,
     @m::column("hwOpticsTxPower")
-    @g::view("source_PonDeviceEthernetPortKPI__hwOpticsTxPower", True, g::numeric_filters)
-    source_hwOpticsTxPower: TxOpticalPower,
+    @g::view("hw_optics_tx_power", True, g::numeric_filters)
+    hw_optics_tx_power: TxOpticalPower,
     @m::column("ifHCInOctets")
-    @g::view("source_PonDeviceEthernetPortKPI__ifHCInOctets", True, g::numeric_filters)
-    source_ifHCInOctets: ReceivedOctets,
+    @g::view("if_hc_in_octets", True, g::numeric_filters)
+    if_hc_in_octets: ReceivedOctets,
     @m::column("ifHCOutOctets")
-    @g::view("source_PonDeviceEthernetPortKPI__ifHCOutOctets", True, g::numeric_filters)
-    source_ifHCOutOctets: TransmittedOctets,
+    @g::view("if_hc_out_octets", True, g::numeric_filters)
+    if_hc_out_octets: TransmittedOctets,
     @m::column("ifInBandRate")
-    @g::view("source_PonDeviceEthernetPortKPI__ifInBandRate", True, g::numeric_filters)
-    source_ifInBandRate: ReceiveUtilization,
+    @g::view("if_in_band_rate", True, g::numeric_filters)
+    raw_if_in_band_rate: ReceiveUtilization,
     @m::column("ifOutBandRate")
-    @g::view("source_PonDeviceEthernetPortKPI__ifOutBandRate", True, g::numeric_filters)
-    source_ifOutBandRate: TransmitUtilization,
+    @g::view("if_out_band_rate", True, g::numeric_filters)
+    if_out_band_rate: TransmitUtilization,
 };
-def owner: r::Endpoint = domain::endpoint(PonDeviceEthernetPortKPI.type, "source_parentId");
+def owner: r::Endpoint = domain::endpoint(PonDeviceEthernetPortKPI.type, "raw_parent_id");
 
 def relations: Array(r::Relation) = [
     r::relation(
