@@ -227,13 +227,15 @@ def quoted: Fn(String) -> String = fn(identifier) {
 };
 
 # OneQuery rejects RFC3339 `YYYY-MM-DDTHH:MM:SS.sssZ` text as a datetime
-# literal.  Rendering itself never inlines time values (they always travel as
+# literal; it accepts `YYYY-MM-DD HH:MM:SS` with second precision only.
+# Rendering itself never inlines time values (they always travel as
 # positional `?` bindings); hosts that must inline a literal on the submission
-# side convert the canonical model value with this helper instead.  The output
-# keeps fixed millisecond precision and drops the `T`/`Z` marks.
+# side convert the canonical model value with this helper instead.  Fractional
+# milliseconds are truncated (not rounded) and the `T`/`Z` marks are dropped.
 pub def datetime_literal: Fn(String) -> String = fn(value) {
     let normalized = edsl::rfc3339_key(value);
-    string::replace(string::replace(normalized, "Z", ""), "T", " ")
+    let seconds = string::split(normalized, ".")[0];
+    string::replace(seconds, "T", " ")
 };
 
 def render_exprs: Fn(Array(qb::Expr), RenderCtx) -> Emitted = fn(exprs, ctx) {

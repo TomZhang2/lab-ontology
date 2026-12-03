@@ -1173,17 +1173,17 @@ pub def invalid_typed_projection_column_is_rejected: test::Test = test::should_f
     },
     "invalid typed projection column"
 );
-pub def onequery_datetime_literal_drops_rfc3339_marks: test::Test = test::should_ok(
+pub def onequery_datetime_literal_truncates_to_second_precision: test::Test = test::should_ok(
     fn() {
-        if uql::datetime_literal("2026-11-24T19:19:28.425Z") != "2026-11-24 19:19:28.425" {
+        if uql::datetime_literal("2026-11-24T19:19:28.425Z") != "2026-11-24 19:19:28" {
             fail!(
-                "fractional input must convert to the space-separated literal",
+                "fractional input truncates milliseconds to the second-precision literal",
                 uql::datetime_literal("2026-11-24T19:19:28.425Z")
             )
         } else { () };
-        if uql::datetime_literal("2026-11-24T19:19:28Z") != "2026-11-24 19:19:28.000" {
+        if uql::datetime_literal("2026-11-24T19:19:28Z") != "2026-11-24 19:19:28" {
             fail!(
-                "whole-second input keeps fixed millisecond precision",
+                "whole-second input renders the same second-precision literal",
                 uql::datetime_literal("2026-11-24T19:19:28Z")
             )
         } else { () }

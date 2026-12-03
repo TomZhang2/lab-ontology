@@ -39,7 +39,7 @@ def lower: Fn(Value) -> Value =
 - 排名键比较渲染为直接标量子查询，键在 SELECT 与 GROUP BY 中各自重述
 - 无 GROUP BY 的 HAVING 原生渲染；OFFSET 要求同层显式 LIMIT，外层结果选择独立应用
 - 结果选择（`ResultSelection`）在查询外包装 `SELECT <列> FROM (…) AS __q_result ORDER BY … LIMIT <take 字面量>`，take 经 `public_take` 限定在 1..500；带类型化投影时该层即最终结果层，ORDER BY 与 LIMIT 位于最外层，投影列以 `` `from` AS `to` `` 重命名输出
-- 时间值渲染永远使用 `?` 位置占位符；`uql::datetime_literal` 作为方言能力声明暴露，供内联场景把 RFC3339 文本转换为引擎接受的 `YYYY-MM-DD HH:MM:SS.mmm` 形态，拒绝非规范输入
+- 时间值渲染永远使用 `?` 位置占位符；`uql::datetime_literal` 作为方言能力声明暴露，供内联场景把 RFC3339 文本转换为引擎接受的 `YYYY-MM-DD HH:MM:SS` 秒精度形态（毫秒截断不进位），拒绝非规范输入
 
 ## 拒绝场景
 
