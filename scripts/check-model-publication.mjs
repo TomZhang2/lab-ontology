@@ -19,21 +19,24 @@ const knowledge = JSON.parse(new TextDecoder().decode(sections[0])).entries['ont
 assert.ok(knowledge, 'single artifact must publish knowledge');
 const { graph } = new Function('data', knowledge.program)(knowledge.data);
 const datasets = new Set(graph.facts.filter(f => f.key.startsWith('datasets/')).map(f => f.key.slice(9)));
+const generation = JSON.parse(readFileSync(new URL('../icloud_model/data/generation-contract.json', import.meta.url))).model;
 const host = await openModel(artifact);
 const database = new DatabaseSync(':memory:');
 let closed = false;
 try {
-  assert.equal(host.contract.datasets.length, 50);
+  assert.deepEqual(datasets, new Set(generation.datasets.map(d => d.id)));
   assert.deepEqual(new Set(host.contract.datasets.map(d => d.id)), datasets);
-  assert.equal(host.contract.relations.length, 104);
+  assert.deepEqual(new Set(host.contract.relations.map(r => r.id)), new Set(graph.relations.map(r => r.value.relation)));
   assert.ok(host.contract.codec_module.includes('createCodecs'));
   assert.ok(host.model.types['ic::AlarmSeverity']);
   assert.ok(host.model.types['ic::DeviceClass']);
-  const alarm=host.model.datasets['ic::current_alarm'];
+  const alarm=host.model.datasets['ic::CURRENT_ALARM'];
   assert(alarm.members.alarm_severity);
   assert(!alarm.members.alarm_severity_raw, 'Closed enums expose the typed field directly');
-  assert(host.model.datasets['ic::network_device'].members.device_class_raw);
-  assert(host.model.datasets['ic::network_device'].members.device_class, 'Open source keeps parallel raw and classification members');
+  const device = host.model.datasets['ic::NETWORK_DEVICE'];
+  assert(device.members.device_class_raw);
+  assert(device.members.device_class, 'Open source keeps parallel raw and classification members');
+  const datasetsById = new Map(Object.values(host.model.datasets).map(d => [d.id, d]));
   let plans = 0;
   function transform(dataset, member, predicate, orderMember) {
     const reference = { kind: 'member', node: 0, member };
@@ -65,7 +68,7 @@ try {
     const counters = fact.value.props.flatMap(prop => prop.counters);
     if (!counters.length) continue;
     const id = decodeURIComponent(counters[0].split('#measures/')[1]);
-    const dataset = host.model.datasets[`ic::${fact.key.slice(9)}`];
+    const dataset = datasetsById.get(fact.key.slice(9));
     const member = Object.values(dataset.members).find(member => member.id === id);
     assert(member, `${fact.key}: missing public counter ${id}`);
     const intent = {kind:'query',root:0,nodes:[{kind:'node',index:0,id:'a',dataset}],steps:[
@@ -79,7 +82,6 @@ try {
     assert.equal(result.element.fields.n.name, 'Int');
     plans++;
   }
-  const device = host.model.datasets['ic::network_device'];
   const id = device.members.device_id;
   assert.ok(id);
   const type = id.type.kind === 'option' ? id.type.inner : id.type;
@@ -91,7 +93,7 @@ try {
   const requests = host.stats.requests;
   await host.close(); closed = true;
   // 模型通道关闭后，同一计划仍可绑定不同值并执行。
-  database.exec('CREATE TABLE EntNetworkElement (id TEXT, classification TEXT); INSERT INTO EntNetworkElement VALUES (\'d1\',\'LSW\'), (\'d2\',\'future-device\'); CREATE TABLE T_CURRENT_ALARM(CSN INTEGER, SEVERITY INTEGER); INSERT INTO T_CURRENT_ALARM VALUES (1,4),(2,2),(3,1),(4,3)');
+  database.exec('CREATE TABLE EntNetworkElementView (id TEXT, classification TEXT); INSERT INTO EntNetworkElementView VALUES (\'d1\',\'LSW\'), (\'d2\',\'future-device\'); CREATE TABLE T_CURRENT_ALARM(CSN INTEGER, SEVERITY INTEGER); INSERT INTO T_CURRENT_ALARM VALUES (1,4),(2,2),(3,1),(4,3)');
   const run = (plan, parameters) => {
     const query = host.bind(plan, parameters);
     return database.prepare(query.sql).all(...query.bindings).map(row => ({ ...row }));
@@ -104,7 +106,7 @@ try {
   assert.deepEqual(run(classificationPlan,[]),[{value:'Lsw'},{value:'Unknown'}]);
   assert.deepEqual(run(rawClassPlan,[]),[{value:'LSW'},{value:'future-device'}]);
   assert.equal(host.stats.requests, requests, 'execution must not call the model');
-  console.log(`Passed: one artifact, 50 knowledge datasets, 104 canonical relations, codecs, ${plans} typed plans, receipts and execution after closing model`);
+  console.log(`Passed: one artifact, ${datasets.size} knowledge datasets, ${graph.relations.length} canonical relations, codecs, ${plans} typed plans, receipts and execution after closing model`);
 } finally {
   database.close();
   if (!closed) await host.close();

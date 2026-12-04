@@ -14,7 +14,7 @@ const cases = ns ? [['kpi-server-device', 'sede_sample_time', 'kpi_server_device
   ['server_kpi', 'server_kpi_ts_raw', 'ServerDeviceKPI'],
   ...['NetworkAPKPI', 'NetworkApRadioKPI', 'NetworkCellLinkQualityKPI',
     'NetworkCellLinkTrafficKPI', 'NetworkDeviceBoardKPI', 'NetworkDeviceOnlineKPI',
-    'PonDeviceEthernetPortKPI', 'PonDeviceKPI', 'PonDeviceOnlineKPI',
+    'PonDeviceEthernetPortKPI', 'PonDeviceKPI',
     'StorageDeviceKPI', 'StorageHardDriveKPI'].map(table =>
     [`source_${table}`, `source_${table}__ts`, table]),
 ];

@@ -10,8 +10,17 @@ const {graph} = new Function('data', publication.program)(publication.data);
 const facts = new Map([...graph.facts, ...graph.relations].map(f => [f.key, f.value]));
 const datasets = [...facts].filter(([key]) => key.startsWith('datasets/'));
 const generation = JSON.parse(readFileSync(new URL('../data/generation-contract.json', import.meta.url))).model;
+const catalog = JSON.parse(readFileSync(new URL('../data/source_catalog.json', import.meta.url)));
+const tables = new Set(datasets.map(([, dataset]) => dataset.source));
 assert.deepEqual(new Set(datasets.map(([key]) => key)),
   new Set(generation.datasets.map(({id}) => 'datasets/' + encodeURIComponent(id))));
+assert.deepEqual(tables, new Set(catalog.datasets.map(d => d.table)));
+for (const table of ['TBL_TERMINAL_INFO', 'PonDeviceOnlineKPI', 'LinkOnlineKPI']) {
+  assert(!tables.has(table), `Retired physical source is still published: ${table}`);
+}
+for (const table of ['EntTerminalElement', 'DeviceOnlineKPI', 'PonDeviceKPI']) {
+  assert(tables.has(table), `Missing active physical source: ${table}`);
+}
 const resolve = ref => {
   const [root, suffix] = ref.split('#');
   return suffix ? suffix.split('/').map(decodeURIComponent).reduce((value, key) => value?.[key], facts.get(root)) : facts.get(root);
@@ -45,7 +54,7 @@ for (const [id, dataset] of datasets) {
   }
 }
 assert.deepEqual(facts.get('datasets/source_EnterpriseOpticalModule').grain, ['id']);
-assert.deepEqual(facts.get('datasets/source_SYS_StorageDisk').grain, ['source_id']);
+assert.deepEqual(facts.get('datasets/source_SYS_StorageDisk').grain, ['raw_id']);
 assert.deepEqual(facts.get('datasets/onu_kpi').grain,['res_id','ts']);
 assert.equal(facts.get('datasets/network_device').dimensions.device_name.groupable, false);
 assert.equal(facts.get('datasets/network_device').dimensions.device_class.groupable, true);
@@ -80,6 +89,7 @@ const relationValues = graph.relations.map(r=>r.value);
 assert.deepEqual(new Set(relationValues.map(({relation}) => relation)),
   new Set([
     ...generation.relations.map(({id}) => id),
+    'pon_onu_belongs_to_tenant', 'pon_olt_belongs_to_tenant',
     'alarm_main_network_device', 'alarm_main_server_device', 'alarm_main_storage_device',
     'alarm_main_pon_device', 'alarm_main_fc_switch', 'alarm_main_collaboration_device'
   ]));
@@ -112,7 +122,7 @@ console.log('Passed: logical/storage type publication, role coverage, inherited 
 
 assert.deepEqual(device.measures.cpu_usage.origin, ['datasets/device_kpi#dimensions/device_cpu_sample']);
 assert.deepEqual(facts.get('datasets/interface_kpi').measures.interface_rx_rate.origin,
-  ['datasets/interface_kpi#dimensions/interface_kpi__ifHCInOctetsSpeed']);
+  ['datasets/interface_kpi#dimensions/if_hc_in_octets_speed']);
 assert.deepEqual(facts.get('datasets/network_device').dimensions.device_class.origin,
   ['datasets/network_device#dimensions/device_class_raw']);
 assert.deepEqual(facts.get('datasets/current_alarm').measures.weighted_severe_alarm_score.origin,
@@ -120,5 +130,5 @@ assert.deepEqual(facts.get('datasets/current_alarm').measures.weighted_severe_al
 assert.equal(device.dimensions.device_cpu_sample.origin, undefined);
 
 const alarms = facts.get('datasets/current_alarm');
-assert.equal(alarms.dimensions.current_alarm__res_id.groupable, true);
+assert.equal(alarms.dimensions.res_id.groupable, true);
 assert.equal(alarms.measures.alarm_device_reference_count.aggregate, 'CountDistinct');

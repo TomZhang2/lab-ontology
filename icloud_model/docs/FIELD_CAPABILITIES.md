@@ -17,7 +17,7 @@
 
 ## 资源角色与统计总体
 
-当前 49 个 Dataset 发布了计数，包括资源／事件清单计数与全部 17 张 KPI 表的采样记录计数。网络光模块、存储磁盘按当前 corpus 来源契约的 id 发布实体计数；机框缺少已证明的 grain，不发布实体计数。计数许可不从 Relation 自动推断，也不为获得计数许可补造 grain。
+当前 45 个 Dataset 发布了计数，包括资源／事件清单计数与全部 14 张 KPI 表的采样记录计数。网络光模块、存储磁盘按当前 corpus 来源契约的 id 发布实体计数；机框缺少已证明的 grain，不发布实体计数。计数许可不从 Relation 自动推断，也不为获得计数许可补造 grain。
 
 实体清单的 `record_counts` 依赖已有 grain；KPI 采样计数使用非空时间字段上的 `semantic::count`，统计采样记录而非去重设备数。业务身份说明如何指代实体，grain 说明如何唯一定位一行，Relation 说明连接键及匹配基数；查询计划结合这些事实推导 JOIN 后的 grain。
 
@@ -33,7 +33,7 @@ AP 关系统一引用 `inventory::ap_subject` 限定端点，由 `device_class =
 
 ## KPI 的实体身份
 
-17 张 KPI 表均保留资源与采集时间构成的记录 grain。16 张单一主体 KPI 通过 `semantic::bind` 声明被观测实体的身份；字段可以是该身份本身或 `Reference(Identity)`。`group_by_identity` 按实体跨时刻聚合；资源名称及明确的所属引用通过 `semantic::attribute` 声明身份依赖，不将采样时间、租户快照、分类快照或每次上报值自动视为身份属性。
+14 张 KPI 表均保留资源与采集时间构成的记录 grain。13 张单一主体 KPI 通过 `semantic::bind` 声明被观测实体的身份；字段可以是该身份本身或 `Reference(Identity)`。`group_by_identity` 按实体跨时刻聚合；资源名称及明确的所属引用通过 `semantic::attribute` 声明身份依赖，不将采样时间、租户快照、分类快照或每次上报值自动视为身份属性。
 
 SSID、AP 射频、PON 以太端口以及存储磁盘 KPI 各有独立身份类型。存储磁盘 KPI 与磁盘清单共享 StorageDisk 身份，通过 id = resId 关联。StorageDeviceKPI 同时覆盖 Storage 与 FcSwitch，保留带目标角色的多态 Reference；查询通过明确的资源关系选择实体总体，不把它绑定为单一资源类型。
 

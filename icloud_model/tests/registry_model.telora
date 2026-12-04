@@ -3,7 +3,8 @@ use std::array;
 use std::test;
 
 pub def all_declared_roots_are_published: test::Test = test::should_ok(fn() {
-    if array::length(model::roots) != 50 || array::length(model::payload.entities) != 50 || array::length(model::payload.relations) != 123 {
+    let roots = array::length(model::roots);
+    if roots != 46 || array::length(model::payload.entities) != roots || array::length(model::payload.relations) != 109 {
         fail!("IC root or relation coverage changed")
     } else { () }
 });

@@ -16,7 +16,6 @@ ic::device_kpi -> ic::NETWORK_DEVICE_KPI
 ic::current_alarm -> ic::CURRENT_ALARM
 ic::physical_link -> ic::PHYSICAL_LINK
 ic::source_EntTerminalElement -> ic::TERMINAL_DEVICE
-ic::terminal_info -> ic::TERMINAL_INFO
 ic::source_EnterpriseOpticalModule -> ic::NETWORK_OPTICAL_MODULE
 ic::source_NetworkAPKPI -> ic::NETWORK_AP_KPI
 ic::source_NetworkApRadioKPI -> ic::NETWORK_AP_RADIO_KPI
@@ -29,7 +28,6 @@ ic::source_PhysicalServerPort -> ic::SERVER_PORT
 ic::source_PhysicalServerProcessor -> ic::SERVER_PROCESSOR
 ic::source_PonDeviceEthernetPortKPI -> ic::PON_ETHERNET_PORT_KPI
 ic::source_PonDeviceKPI -> ic::PON_DEVICE_KPI
-ic::source_PonDeviceOnlineKPI -> ic::PON_ONLINE_KPI
 ic::source_SYS_BackupPower -> ic::STORAGE_BACKUP_POWER
 ic::source_SYS_Chassis -> ic::STORAGE_CHASSIS
 ic::source_SYS_Controller -> ic::STORAGE_CONTROLLER
@@ -535,13 +533,6 @@ ic::PON_DEVICE_KPI::source_PonDeviceKPI__projectId -> ic::PonDeviceKpi::project_
 ic::PON_DEVICE_KPI::source_PonDeviceKPI__resId -> ic::PonDeviceKpi::res_id
 ic::PON_DEVICE_KPI::source_PonDeviceKPI__tenantId -> ic::PonDeviceKpi::tenant_id
 ic::PON_DEVICE_KPI::source_PonDeviceKPI__ts -> ic::PonDeviceKpi::ts
-ic::PON_ONLINE_KPI::source_PonDeviceOnlineKPI__onlineRate -> ic::PonOnlineKpi::online_rate
-ic::PON_ONLINE_KPI::source_PonDeviceOnlineKPI__onlineRateEffcnt -> ic::PonOnlineKpi::online_rate_effcnt
-ic::PON_ONLINE_KPI::source_PonDeviceOnlineKPI__parentId -> ic::PonOnlineKpi::parent_id
-ic::PON_ONLINE_KPI::source_PonDeviceOnlineKPI__projectId -> ic::PonOnlineKpi::project_id
-ic::PON_ONLINE_KPI::source_PonDeviceOnlineKPI__resId -> ic::PonOnlineKpi::res_id
-ic::PON_ONLINE_KPI::source_PonDeviceOnlineKPI__tenantId -> ic::PonOnlineKpi::tenant_id
-ic::PON_ONLINE_KPI::source_PonDeviceOnlineKPI__ts -> ic::PonOnlineKpi::ts
 ic::STORAGE_BACKUP_POWER::source_SYS_BackupPower__backupPowerId -> ic::StorageBackupPower::backup_power_id
 ic::STORAGE_BACKUP_POWER::source_SYS_BackupPower__chargeTimes -> ic::StorageBackupPower::charge_times
 ic::STORAGE_BACKUP_POWER::source_SYS_BackupPower__controllerId -> ic::StorageBackupPower::controller_id
@@ -792,7 +783,6 @@ ic::relations::source_PhysicalServer_PhysicalServerProcessor -> ic::server_devic
 ic::relations::source_PhysicalServerProcessor_X_TENANT_VIEW -> ic::server_processor_belongs_to_tenant
 ic::relations::source_EntPonElementAssociationPonDeviceEthernetPortKPI -> ic::pon_device_has_pon_ethernet_port_kpi
 ic::relations::source_EntPonElementAssociationPonDeviceKPI -> ic::pon_device_has_kpi
-ic::relations::source_EntPonElementAssociationLinkOnlineKPI -> ic::pon_device_has_pon_online_kpi
 ic::relations::source_HuaweiStorageDeviceAssociationSYS_BackupPower -> ic::storage_device_has_storage_backup_power
 ic::relations::source_SYS_BackupPowerAssociationX_TENANT_VIEW -> ic::storage_backup_power_belongs_to_tenant
 ic::relations::source_HuaweiStorageDeviceCompositionSYS_Chassis -> ic::storage_device_has_storage_chassis
@@ -856,9 +846,6 @@ ic::PON_ETHERNET_PORT_KPI::source_PonDeviceEthernetPortKPI_utc_month -> ic::PonE
 ic::PON_DEVICE_KPI::source_PonDeviceKPI_utc_hour -> ic::PonDeviceKpi::utc_hour
 ic::PON_DEVICE_KPI::source_PonDeviceKPI_utc_day -> ic::PonDeviceKpi::utc_day
 ic::PON_DEVICE_KPI::source_PonDeviceKPI_utc_month -> ic::PonDeviceKpi::utc_month
-ic::PON_ONLINE_KPI::source_PonDeviceOnlineKPI_utc_hour -> ic::PonOnlineKpi::utc_hour
-ic::PON_ONLINE_KPI::source_PonDeviceOnlineKPI_utc_day -> ic::PonOnlineKpi::utc_day
-ic::PON_ONLINE_KPI::source_PonDeviceOnlineKPI_utc_month -> ic::PonOnlineKpi::utc_month
 ic::STORAGE_CHASSIS::SYS_Chassis_unifiedRunningStatus -> ic::StorageChassis::unified_running_status
 ic::STORAGE_FAN::SYS_Fan_unifiedHealthStatus -> ic::StorageFan::unified_health_status
 ic::STORAGE_POWER_SUPPLY::SYS_PowerSupply_unifiedHealthStatus -> ic::StoragePowerSupply::unified_health_status
@@ -1008,7 +995,6 @@ ic::icloud_model::typed::terminal::TerminalDevicePriority -> ic::TerminalDeviceP
 ic::icloud_model::typed::terminal::TerminalDeviceSource -> ic::TerminalDeviceSource
 ic::icloud_model::typed::terminal::TerminalDeviceStatus -> ic::TerminalDeviceStatus
 ic::icloud_model::typed::terminal::TerminalDeviceType -> ic::TerminalDeviceType
-ic::icloud_model::typed::terminal_info::TerminalInfoById -> ic::TerminalInfoById
 ic::icloud_model::typed::network_optical_module::NetworkOpticalModuleById -> ic::NetworkOpticalModuleById
 ic::icloud_model::typed::fc_switch::FcSwitchById -> ic::FcSwitchById
 ic::icloud_model::typed::fc_switch::PortCount -> ic::PortCount

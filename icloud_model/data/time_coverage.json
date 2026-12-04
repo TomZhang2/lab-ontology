@@ -1,14 +1,15 @@
 {
-  "model_revision": "icloud-source-v7",
-  "dataset_count": 49,
+  "model_revision": "icloud-typed-v1",
+  "dataset_count": 46,
   "field_counts": {
-    "PublishedWindow": 44,
+    "PublishedWindow": 39,
+    "Undeclared": 1,
     "RoleOnly": 2
   },
   "datasets": [
     {
-      "dataset": "device",
-      "table": "EntNetworkElement",
+      "dataset": "network_device",
+      "table": "EntNetworkElementView",
       "disposition": "TimeFields",
       "fields": [
         {
@@ -17,17 +18,13 @@
           "physical_type": "Int",
           "declaration": {
             "encoding": "EpochMillis",
-            "semantics": "Local"
+            "semantics": "Utc"
           },
           "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "device_create_ms"
-            ],
             "encoding": "EpochMillis",
             "field": "create_time",
             "logical_type": "EpochMillis",
-            "semantics": "Local"
+            "semantics": "Utc"
           },
           "disposition": "PublishedWindow",
           "reason": "Declared time role and authorized Ge/Lt dimension",
@@ -59,58 +56,13 @@
     },
     {
       "dataset": "tenant",
-      "table": "X_TENANT_VIEW",
-      "disposition": "TimeFields",
-      "fields": [
-        {
-          "field": "access_time",
-          "column": "TENANT_ACCESS_TIME",
-          "physical_type": "Int",
-          "declaration": {
-            "encoding": "EpochMillis",
-            "semantics": "Local"
-          },
-          "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "tenant_access_ms"
-            ],
-            "encoding": "EpochMillis",
-            "field": "access_time",
-            "logical_type": "EpochMillis",
-            "semantics": "Local"
-          },
-          "disposition": "PublishedWindow",
-          "reason": "Declared time role and authorized Ge/Lt dimension",
-          "basis": {
-            "kind": "ModelEpochMillisAssumption",
-            "requires_confirmation": true,
-            "evidence": "TODO: confirm Unix epoch millisecond representation and unit"
-          },
-          "dimensions": [
-            {
-              "id": "tenant_access_ms",
-              "filterable": true,
-              "ops": [
-                "Eq",
-                "Ne",
-                "Gt",
-                "Ge",
-                "Lt",
-                "Le"
-              ],
-              "input_kinds": [
-                "EpochMillis"
-              ],
-              "half_open": false
-            }
-          ]
-        }
-      ]
+      "table": "V_TENANT",
+      "disposition": "NoTimeColumns",
+      "fields": []
     },
     {
       "dataset": "site",
-      "table": "X_SITE_VIEW",
+      "table": "V_SITE",
       "disposition": "TimeFields",
       "fields": [
         {
@@ -122,10 +74,6 @@
             "semantics": "Utc"
           },
           "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "site__CREATE_TIME"
-            ],
             "encoding": "EpochMillis",
             "field": "raw_create_time",
             "logical_type": "EpochMillis",
@@ -140,7 +88,7 @@
           },
           "dimensions": [
             {
-              "id": "site__CREATE_TIME",
+              "id": "create_time",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -179,10 +127,6 @@
             "semantics": "Utc"
           },
           "published_role": {
-            "authoritative": true,
-            "dimension_ids": [
-              "interface_kpi_ts_raw"
-            ],
             "encoding": "Rfc3339Text",
             "field": "ts",
             "logical_type": "DateTimeUtc",
@@ -215,7 +159,7 @@
     },
     {
       "dataset": "server_device",
-      "table": "PhysicalServer",
+      "table": "PhysicalServerView",
       "disposition": "TimeFields",
       "fields": [
         {
@@ -227,10 +171,6 @@
             "semantics": "Utc"
           },
           "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "server_device__createTime"
-            ],
             "encoding": "EpochMillis",
             "field": "created_at",
             "logical_type": "EpochMillis",
@@ -239,13 +179,13 @@
           "disposition": "PublishedWindow",
           "reason": "Declared time role and authorized Ge/Lt dimension",
           "basis": {
-            "kind": "SourceMillisecondUnit",
-            "requires_confirmation": false,
-            "evidence": "UTC timestamp when an object is created in the system, in milliseconds. For example, 1672531199000."
+            "kind": "ModelEpochMillisAssumption",
+            "requires_confirmation": true,
+            "evidence": "TODO: confirm Unix epoch millisecond representation and unit"
           },
           "dimensions": [
             {
-              "id": "server_device__createTime",
+              "id": "create_time",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -257,6 +197,34 @@
               ],
               "input_kinds": [
                 "EpochMillis"
+              ],
+              "half_open": false
+            }
+          ]
+        },
+        {
+          "field": "service_start_time",
+          "column": "serviceStartTime",
+          "physical_type": "Int",
+          "declaration": null,
+          "published_role": null,
+          "disposition": "Undeclared",
+          "reason": "Time-related source field has no Model time declaration",
+          "basis": null,
+          "dimensions": [
+            {
+              "id": "service_start_time",
+              "filterable": true,
+              "ops": [
+                "Eq",
+                "Ne",
+                "Gt",
+                "Ge",
+                "Lt",
+                "Le"
+              ],
+              "input_kinds": [
+                "Int"
               ],
               "half_open": false
             }
@@ -278,10 +246,6 @@
             "semantics": "Utc"
           },
           "published_role": {
-            "authoritative": true,
-            "dimension_ids": [
-              "server_kpi_ts_raw"
-            ],
             "encoding": "Rfc3339Text",
             "field": "ts",
             "logical_type": "DateTimeUtc",
@@ -344,10 +308,6 @@
             "semantics": "Utc"
           },
           "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "storage_device__createTime"
-            ],
             "encoding": "EpochMillis",
             "field": "created_at",
             "logical_type": "EpochMillis",
@@ -362,7 +322,7 @@
           },
           "dimensions": [
             {
-              "id": "storage_device__createTime",
+              "id": "create_time",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -404,17 +364,13 @@
           "physical_type": "Int",
           "declaration": {
             "encoding": "EpochMillis",
-            "semantics": "Local"
+            "semantics": "Utc"
           },
           "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "pon_create_ms"
-            ],
             "encoding": "EpochMillis",
             "field": "create_time",
             "logical_type": "EpochMillis",
-            "semantics": "Local"
+            "semantics": "Utc"
           },
           "disposition": "PublishedWindow",
           "reason": "Declared time role and authorized Ge/Lt dimension",
@@ -451,10 +407,6 @@
             "semantics": "Date"
           },
           "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "pon_device__manufactureDate"
-            ],
             "encoding": "DateText",
             "field": "manufacture_date",
             "logical_type": "Date",
@@ -463,13 +415,13 @@
           "disposition": "PublishedWindow",
           "reason": "Declared time role and authorized Ge/Lt dimension",
           "basis": {
-            "kind": "SourceDatePattern",
-            "requires_confirmation": false,
-            "evidence": "dte.time.format.pattern=YYYY-MM-DD"
+            "kind": "ModelDeclaration",
+            "requires_confirmation": true,
+            "evidence": "Review the declared physical encoding against source evidence"
           },
           "dimensions": [
             {
-              "id": "pon_device__manufactureDate",
+              "id": "manufacture_date",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -499,17 +451,13 @@
           "physical_type": "Int",
           "declaration": {
             "encoding": "EpochMillis",
-            "semantics": "Local"
+            "semantics": "Utc"
           },
           "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "pon_onu_role__createTime"
-            ],
             "encoding": "EpochMillis",
             "field": "created_at",
             "logical_type": "EpochMillis",
-            "semantics": "Local"
+            "semantics": "Utc"
           },
           "disposition": "PublishedWindow",
           "reason": "Declared time role and authorized Ge/Lt dimension",
@@ -520,7 +468,7 @@
           },
           "dimensions": [
             {
-              "id": "pon_onu_role__createTime",
+              "id": "create_time",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -546,10 +494,6 @@
             "semantics": "Date"
           },
           "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "pon_onu_role__manufactureDate"
-            ],
             "encoding": "DateText",
             "field": "manufacture_date",
             "logical_type": "Date",
@@ -558,13 +502,13 @@
           "disposition": "PublishedWindow",
           "reason": "Declared time role and authorized Ge/Lt dimension",
           "basis": {
-            "kind": "SourceDatePattern",
-            "requires_confirmation": false,
-            "evidence": "dte.time.format.pattern=YYYY-MM-DD"
+            "kind": "ModelDeclaration",
+            "requires_confirmation": true,
+            "evidence": "Review the declared physical encoding against source evidence"
           },
           "dimensions": [
             {
-              "id": "pon_onu_role__manufactureDate",
+              "id": "manufacture_date",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -594,17 +538,13 @@
           "physical_type": "Int",
           "declaration": {
             "encoding": "EpochMillis",
-            "semantics": "Local"
+            "semantics": "Utc"
           },
           "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "pon_olt_role__createTime"
-            ],
             "encoding": "EpochMillis",
             "field": "created_at",
             "logical_type": "EpochMillis",
-            "semantics": "Local"
+            "semantics": "Utc"
           },
           "disposition": "PublishedWindow",
           "reason": "Declared time role and authorized Ge/Lt dimension",
@@ -615,7 +555,7 @@
           },
           "dimensions": [
             {
-              "id": "pon_olt_role__createTime",
+              "id": "create_time",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -641,10 +581,6 @@
             "semantics": "Date"
           },
           "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "pon_olt_role__manufactureDate"
-            ],
             "encoding": "DateText",
             "field": "manufacture_date",
             "logical_type": "Date",
@@ -653,13 +589,13 @@
           "disposition": "PublishedWindow",
           "reason": "Declared time role and authorized Ge/Lt dimension",
           "basis": {
-            "kind": "SourceDatePattern",
-            "requires_confirmation": false,
-            "evidence": "dte.time.format.pattern=YYYY-MM-DD"
+            "kind": "ModelDeclaration",
+            "requires_confirmation": true,
+            "evidence": "Review the declared physical encoding against source evidence"
           },
           "dimensions": [
             {
-              "id": "pon_olt_role__manufactureDate",
+              "id": "manufacture_date",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -692,10 +628,6 @@
             "semantics": "Utc"
           },
           "published_role": {
-            "authoritative": true,
-            "dimension_ids": [
-              "onu_kpi_ts"
-            ],
             "encoding": "Rfc3339Text",
             "field": "ts",
             "logical_type": "DateTimeUtc",
@@ -740,10 +672,6 @@
             "semantics": "Utc"
           },
           "published_role": {
-            "authoritative": true,
-            "dimension_ids": [
-              "pon_port_kpi_ts"
-            ],
             "encoding": "Rfc3339Text",
             "field": "ts",
             "logical_type": "DateTimeUtc",
@@ -788,10 +716,6 @@
             "semantics": "Utc"
           },
           "published_role": {
-            "authoritative": true,
-            "dimension_ids": [
-              "ap_ssid_sample_time"
-            ],
             "encoding": "Rfc3339Text",
             "field": "ts",
             "logical_type": "DateTimeUtc",
@@ -836,10 +760,6 @@
             "semantics": "Utc"
           },
           "published_role": {
-            "authoritative": true,
-            "dimension_ids": [
-              "device_kpi_ts_raw"
-            ],
             "encoding": "Rfc3339Text",
             "field": "ts",
             "logical_type": "DateTimeUtc",
@@ -884,8 +804,6 @@
             "semantics": "Utc"
           },
           "published_role": {
-            "authoritative": false,
-            "dimension_ids": [],
             "encoding": "EpochMillis",
             "field": "arrive_utc",
             "logical_type": "EpochMillis",
@@ -898,7 +816,17 @@
             "requires_confirmation": true,
             "evidence": "TODO: confirm Unix epoch millisecond representation and unit"
           },
-          "dimensions": []
+          "dimensions": [
+            {
+              "id": "arrive_utc",
+              "filterable": false,
+              "ops": [],
+              "input_kinds": [
+                "EpochMillis"
+              ],
+              "half_open": false
+            }
+          ]
         },
         {
           "field": "occur_time",
@@ -906,9 +834,14 @@
           "physical_type": "Int",
           "declaration": {
             "encoding": "EpochMillis",
-            "semantics": "Local"
+            "semantics": "Utc"
           },
-          "published_role": null,
+          "published_role": {
+            "encoding": "EpochMillis",
+            "field": "occur_time",
+            "logical_type": "EpochMillis",
+            "semantics": "Utc"
+          },
           "disposition": "RoleOnly",
           "reason": "Auxiliary NE-local clock has no authorized dimension; occurrence UTC is the published event clock",
           "basis": {
@@ -916,7 +849,17 @@
             "requires_confirmation": true,
             "evidence": "TODO: confirm Unix epoch millisecond representation and unit"
           },
-          "dimensions": []
+          "dimensions": [
+            {
+              "id": "occur_time",
+              "filterable": false,
+              "ops": [],
+              "input_kinds": [
+                "EpochMillis"
+              ],
+              "half_open": false
+            }
+          ]
         },
         {
           "field": "occur_utc",
@@ -927,10 +870,6 @@
             "semantics": "Utc"
           },
           "published_role": {
-            "authoritative": true,
-            "dimension_ids": [
-              "alarm_occur_utc_raw"
-            ],
             "encoding": "EpochMillis",
             "field": "occur_utc",
             "logical_type": "EpochMillis",
@@ -971,10 +910,6 @@
             "semantics": "Utc"
           },
           "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "current_alarm__ACKUTC"
-            ],
             "encoding": "EpochMillis",
             "field": "ackutc",
             "logical_type": "EpochMillis",
@@ -983,13 +918,13 @@
           "disposition": "PublishedWindow",
           "reason": "Declared time role and authorized Ge/Lt dimension",
           "basis": {
-            "kind": "SourceMillisecondUnit",
-            "requires_confirmation": false,
-            "evidence": "UTC time when an alarm is acknowledged or unacknowledged, in milliseconds."
+            "kind": "ModelEpochMillisAssumption",
+            "requires_confirmation": true,
+            "evidence": "TODO: confirm Unix epoch millisecond representation and unit"
           },
           "dimensions": [
             {
-              "id": "current_alarm__ACKUTC",
+              "id": "ackutc",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -1012,17 +947,13 @@
           "physical_type": "Int",
           "declaration": {
             "encoding": "EpochMillis",
-            "semantics": "Local"
+            "semantics": "Utc"
           },
           "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "current_alarm__CLEARTIME"
-            ],
             "encoding": "EpochMillis",
             "field": "cleartime",
             "logical_type": "EpochMillis",
-            "semantics": "Local"
+            "semantics": "Utc"
           },
           "disposition": "PublishedWindow",
           "reason": "Declared time role and authorized Ge/Lt dimension",
@@ -1033,7 +964,7 @@
           },
           "dimensions": [
             {
-              "id": "current_alarm__CLEARTIME",
+              "id": "cleartime",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -1059,10 +990,6 @@
             "semantics": "Utc"
           },
           "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "current_alarm__CLEARUTC"
-            ],
             "encoding": "EpochMillis",
             "field": "clearutc",
             "logical_type": "EpochMillis",
@@ -1077,7 +1004,7 @@
           },
           "dimensions": [
             {
-              "id": "current_alarm__CLEARUTC",
+              "id": "clearutc",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -1103,10 +1030,6 @@
             "semantics": "Utc"
           },
           "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "current_alarm__COMMENTUTC"
-            ],
             "encoding": "EpochMillis",
             "field": "commentutc",
             "logical_type": "EpochMillis",
@@ -1121,51 +1044,7 @@
           },
           "dimensions": [
             {
-              "id": "current_alarm__COMMENTUTC",
-              "filterable": true,
-              "ops": [
-                "Eq",
-                "Ne",
-                "Gt",
-                "Ge",
-                "Lt",
-                "Le"
-              ],
-              "input_kinds": [
-                "EpochMillis"
-              ],
-              "half_open": false
-            }
-          ]
-        },
-        {
-          "field": "source_ENDUTC",
-          "column": "ENDUTC",
-          "physical_type": "Int",
-          "declaration": {
-            "encoding": "EpochMillis",
-            "semantics": "Utc"
-          },
-          "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "current_alarm__ENDUTC"
-            ],
-            "encoding": "EpochMillis",
-            "field": "source_ENDUTC",
-            "logical_type": "EpochMillis",
-            "semantics": "Utc"
-          },
-          "disposition": "PublishedWindow",
-          "reason": "Declared time role and authorized Ge/Lt dimension",
-          "basis": {
-            "kind": "ModelEpochMillisAssumption",
-            "requires_confirmation": true,
-            "evidence": "TODO: confirm Unix epoch millisecond representation and unit"
-          },
-          "dimensions": [
-            {
-              "id": "current_alarm__ENDUTC",
+              "id": "commentutc",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -1188,17 +1067,13 @@
           "physical_type": "Int",
           "declaration": {
             "encoding": "EpochMillis",
-            "semantics": "Local"
+            "semantics": "Utc"
           },
           "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "current_alarm__LATESTOCCURTIME"
-            ],
             "encoding": "EpochMillis",
             "field": "latestoccurtime",
             "logical_type": "EpochMillis",
-            "semantics": "Local"
+            "semantics": "Utc"
           },
           "disposition": "PublishedWindow",
           "reason": "Declared time role and authorized Ge/Lt dimension",
@@ -1209,7 +1084,7 @@
           },
           "dimensions": [
             {
-              "id": "current_alarm__LATESTOCCURTIME",
+              "id": "latestoccurtime",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -1235,10 +1110,6 @@
             "semantics": "Utc"
           },
           "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "current_alarm__LATESTOCCURUTC"
-            ],
             "encoding": "EpochMillis",
             "field": "latestoccurutc",
             "logical_type": "EpochMillis",
@@ -1253,7 +1124,7 @@
           },
           "dimensions": [
             {
-              "id": "current_alarm__LATESTOCCURUTC",
+              "id": "latestoccurutc",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -1286,10 +1157,6 @@
             "semantics": "Utc"
           },
           "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "physical_link__createTime"
-            ],
             "encoding": "EpochMillis",
             "field": "created_at",
             "logical_type": "EpochMillis",
@@ -1304,7 +1171,7 @@
           },
           "dimensions": [
             {
-              "id": "physical_link__createTime",
+              "id": "create_time",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -1337,10 +1204,6 @@
             "semantics": "Utc"
           },
           "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "source_EntCollaborationElement__createTime"
-            ],
             "encoding": "EpochMillis",
             "field": "created_at",
             "logical_type": "EpochMillis",
@@ -1355,7 +1218,7 @@
           },
           "dimensions": [
             {
-              "id": "source_EntCollaborationElement__createTime",
+              "id": "create_time",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -1388,10 +1251,6 @@
             "semantics": "Utc"
           },
           "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "source_EntTerminalElement__blockTime"
-            ],
             "encoding": "EpochMillis",
             "field": "block_time",
             "logical_type": "EpochMillis",
@@ -1406,7 +1265,7 @@
           },
           "dimensions": [
             {
-              "id": "source_EntTerminalElement__blockTime",
+              "id": "block_time",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -1445,10 +1304,6 @@
             "semantics": "Utc"
           },
           "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "source_FCSwitchDevice__createTime"
-            ],
             "encoding": "EpochMillis",
             "field": "created_at",
             "logical_type": "EpochMillis",
@@ -1463,7 +1318,7 @@
           },
           "dimensions": [
             {
-              "id": "source_FCSwitchDevice__createTime",
+              "id": "create_time",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -1496,10 +1351,6 @@
             "semantics": "Utc"
           },
           "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "source_NetworkAPKPI__ts"
-            ],
             "encoding": "Rfc3339Text",
             "field": "raw_ts",
             "logical_type": "DateTimeUtc",
@@ -1514,7 +1365,7 @@
           },
           "dimensions": [
             {
-              "id": "source_NetworkAPKPI__ts",
+              "id": "ts",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -1547,10 +1398,6 @@
             "semantics": "Utc"
           },
           "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "source_NetworkApRadioKPI__ts"
-            ],
             "encoding": "Rfc3339Text",
             "field": "raw_ts",
             "logical_type": "DateTimeUtc",
@@ -1565,109 +1412,7 @@
           },
           "dimensions": [
             {
-              "id": "source_NetworkApRadioKPI__ts",
-              "filterable": true,
-              "ops": [
-                "Eq",
-                "Ne",
-                "Gt",
-                "Ge",
-                "Lt",
-                "Le"
-              ],
-              "input_kinds": [
-                "DateTimeUtc"
-              ],
-              "half_open": false
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "dataset": "source_NetworkCellLinkQualityKPI",
-      "table": "NetworkCellLinkQualityKPI",
-      "disposition": "TimeFields",
-      "fields": [
-        {
-          "field": "raw_ts",
-          "column": "ts",
-          "physical_type": "String",
-          "declaration": {
-            "encoding": "Rfc3339Text",
-            "semantics": "Utc"
-          },
-          "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "source_NetworkCellLinkQualityKPI__ts"
-            ],
-            "encoding": "Rfc3339Text",
-            "field": "raw_ts",
-            "logical_type": "DateTimeUtc",
-            "semantics": "Utc"
-          },
-          "disposition": "PublishedWindow",
-          "reason": "Declared time role and authorized Ge/Lt dimension",
-          "basis": {
-            "kind": "DateTimeUtcContract",
-            "requires_confirmation": false,
-            "evidence": "Source datetime; confirmed UTC semantics; SQLite contract YYYY-MM-DDTHH:MM:SSZ (#44)"
-          },
-          "dimensions": [
-            {
-              "id": "source_NetworkCellLinkQualityKPI__ts",
-              "filterable": true,
-              "ops": [
-                "Eq",
-                "Ne",
-                "Gt",
-                "Ge",
-                "Lt",
-                "Le"
-              ],
-              "input_kinds": [
-                "DateTimeUtc"
-              ],
-              "half_open": false
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "dataset": "source_NetworkCellLinkTrafficKPI",
-      "table": "NetworkCellLinkTrafficKPI",
-      "disposition": "TimeFields",
-      "fields": [
-        {
-          "field": "raw_ts",
-          "column": "ts",
-          "physical_type": "String",
-          "declaration": {
-            "encoding": "Rfc3339Text",
-            "semantics": "Utc"
-          },
-          "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "source_NetworkCellLinkTrafficKPI__ts"
-            ],
-            "encoding": "Rfc3339Text",
-            "field": "raw_ts",
-            "logical_type": "DateTimeUtc",
-            "semantics": "Utc"
-          },
-          "disposition": "PublishedWindow",
-          "reason": "Declared time role and authorized Ge/Lt dimension",
-          "basis": {
-            "kind": "DateTimeUtcContract",
-            "requires_confirmation": false,
-            "evidence": "Source datetime; confirmed UTC semantics; SQLite contract YYYY-MM-DDTHH:MM:SSZ (#44)"
-          },
-          "dimensions": [
-            {
-              "id": "source_NetworkCellLinkTrafficKPI__ts",
+              "id": "ts",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -1700,10 +1445,6 @@
             "semantics": "Utc"
           },
           "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "source_NetworkDeviceBoardKPI__ts"
-            ],
             "encoding": "Rfc3339Text",
             "field": "raw_ts",
             "logical_type": "DateTimeUtc",
@@ -1718,7 +1459,7 @@
           },
           "dimensions": [
             {
-              "id": "source_NetworkDeviceBoardKPI__ts",
+              "id": "ts",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -1739,7 +1480,7 @@
     },
     {
       "dataset": "source_NetworkDeviceOnlineKPI",
-      "table": "NetworkDeviceOnlineKPI",
+      "table": "DeviceOnlineKPI",
       "disposition": "TimeFields",
       "fields": [
         {
@@ -1751,10 +1492,6 @@
             "semantics": "Utc"
           },
           "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "source_NetworkDeviceOnlineKPI__ts"
-            ],
             "encoding": "Rfc3339Text",
             "field": "raw_ts",
             "logical_type": "DateTimeUtc",
@@ -1769,7 +1506,7 @@
           },
           "dimensions": [
             {
-              "id": "source_NetworkDeviceOnlineKPI__ts",
+              "id": "ts",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -1808,10 +1545,6 @@
             "semantics": "Utc"
           },
           "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "source_PhysicalServerNetworkAdapter__createTime"
-            ],
             "encoding": "EpochMillis",
             "field": "created_at",
             "logical_type": "EpochMillis",
@@ -1820,13 +1553,13 @@
           "disposition": "PublishedWindow",
           "reason": "Declared time role and authorized Ge/Lt dimension",
           "basis": {
-            "kind": "SourceMillisecondUnit",
-            "requires_confirmation": false,
-            "evidence": "UTC timestamp when an object is created in the system, in milliseconds. For example, 1672531199000."
+            "kind": "ModelEpochMillisAssumption",
+            "requires_confirmation": true,
+            "evidence": "TODO: confirm Unix epoch millisecond representation and unit"
           },
           "dimensions": [
             {
-              "id": "source_PhysicalServerNetworkAdapter__createTime",
+              "id": "create_time",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -1877,10 +1610,6 @@
             "semantics": "Utc"
           },
           "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "source_PonDeviceEthernetPortKPI__ts"
-            ],
             "encoding": "Rfc3339Text",
             "field": "raw_ts",
             "logical_type": "DateTimeUtc",
@@ -1895,7 +1624,7 @@
           },
           "dimensions": [
             {
-              "id": "source_PonDeviceEthernetPortKPI__ts",
+              "id": "ts",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -1928,10 +1657,6 @@
             "semantics": "Utc"
           },
           "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "source_PonDeviceKPI__ts"
-            ],
             "encoding": "Rfc3339Text",
             "field": "raw_ts",
             "logical_type": "DateTimeUtc",
@@ -1946,58 +1671,7 @@
           },
           "dimensions": [
             {
-              "id": "source_PonDeviceKPI__ts",
-              "filterable": true,
-              "ops": [
-                "Eq",
-                "Ne",
-                "Gt",
-                "Ge",
-                "Lt",
-                "Le"
-              ],
-              "input_kinds": [
-                "DateTimeUtc"
-              ],
-              "half_open": false
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "dataset": "source_PonDeviceOnlineKPI",
-      "table": "PonDeviceOnlineKPI",
-      "disposition": "TimeFields",
-      "fields": [
-        {
-          "field": "raw_ts",
-          "column": "ts",
-          "physical_type": "String",
-          "declaration": {
-            "encoding": "Rfc3339Text",
-            "semantics": "Utc"
-          },
-          "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "source_PonDeviceOnlineKPI__ts"
-            ],
-            "encoding": "Rfc3339Text",
-            "field": "raw_ts",
-            "logical_type": "DateTimeUtc",
-            "semantics": "Utc"
-          },
-          "disposition": "PublishedWindow",
-          "reason": "Declared time role and authorized Ge/Lt dimension",
-          "basis": {
-            "kind": "DateTimeUtcContract",
-            "requires_confirmation": false,
-            "evidence": "Source datetime; confirmed UTC semantics; SQLite contract YYYY-MM-DDTHH:MM:SSZ (#44)"
-          },
-          "dimensions": [
-            {
-              "id": "source_PonDeviceOnlineKPI__ts",
+              "id": "ts",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -2030,10 +1704,6 @@
             "semantics": "Date"
           },
           "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "source_SYS_BackupPower__manufacturedDate"
-            ],
             "encoding": "DateText",
             "field": "manufactured_date",
             "logical_type": "Date",
@@ -2042,13 +1712,13 @@
           "disposition": "PublishedWindow",
           "reason": "Declared time role and authorized Ge/Lt dimension",
           "basis": {
-            "kind": "SourceDatePattern",
-            "requires_confirmation": false,
-            "evidence": "dte.time.format.pattern=YYYY-MM-DD"
+            "kind": "ModelDeclaration",
+            "requires_confirmation": true,
+            "evidence": "Review the declared physical encoding against source evidence"
           },
           "dimensions": [
             {
-              "id": "source_SYS_BackupPower__manufacturedDate",
+              "id": "manufactured_date",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -2087,10 +1757,6 @@
             "semantics": "Utc"
           },
           "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "source_SYS_Controller__createTime"
-            ],
             "encoding": "EpochMillis",
             "field": "created_at",
             "logical_type": "EpochMillis",
@@ -2105,7 +1771,7 @@
           },
           "dimensions": [
             {
-              "id": "source_SYS_Controller__createTime",
+              "id": "create_time",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -2144,10 +1810,6 @@
             "semantics": "Date"
           },
           "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "source_SYS_PowerSupply__produceDate"
-            ],
             "encoding": "DateText",
             "field": "produce_date",
             "logical_type": "Date",
@@ -2156,13 +1818,13 @@
           "disposition": "PublishedWindow",
           "reason": "Declared time role and authorized Ge/Lt dimension",
           "basis": {
-            "kind": "SourceDatePattern",
-            "requires_confirmation": false,
-            "evidence": "dte.time.format.pattern=YYYY-MM-DD"
+            "kind": "ModelDeclaration",
+            "requires_confirmation": true,
+            "evidence": "Review the declared physical encoding against source evidence"
           },
           "dimensions": [
             {
-              "id": "source_SYS_PowerSupply__produceDate",
+              "id": "produce_date",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -2207,10 +1869,6 @@
             "semantics": "Utc"
           },
           "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "source_StorageDeviceKPI__ts"
-            ],
             "encoding": "Rfc3339Text",
             "field": "raw_ts",
             "logical_type": "DateTimeUtc",
@@ -2225,7 +1883,7 @@
           },
           "dimensions": [
             {
-              "id": "source_StorageDeviceKPI__ts",
+              "id": "ts",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -2258,10 +1916,6 @@
             "semantics": "Utc"
           },
           "published_role": {
-            "authoritative": false,
-            "dimension_ids": [
-              "source_StorageHardDriveKPI__ts"
-            ],
             "encoding": "Rfc3339Text",
             "field": "raw_ts",
             "logical_type": "DateTimeUtc",
@@ -2276,7 +1930,7 @@
           },
           "dimensions": [
             {
-              "id": "source_StorageHardDriveKPI__ts",
+              "id": "ts",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -2296,5 +1950,7 @@
       ]
     }
   ],
-  "errors": []
+  "errors": [
+    "undeclared source time: server_device.service_start_time"
+  ]
 }

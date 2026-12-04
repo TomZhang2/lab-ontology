@@ -27,7 +27,6 @@ pub mod current_alarm;
 pub mod physical_link;
 pub mod collaboration;
 pub mod terminal;
-pub mod terminal_info;
 pub mod network_optical_module;
 pub mod fc_switch;
 mod ap_quantities;
@@ -42,7 +41,6 @@ pub mod server_port;
 pub mod server_processor;
 pub mod pon_ethernet_kpi;
 pub mod pon_device_kpi;
-pub mod pon_online_kpi;
 pub mod storage_backup_power;
 pub mod storage_chassis;
 pub mod storage_controller;
@@ -86,7 +84,6 @@ def roots: Array(Type) = [
     physical_link::EnterprisePhysicalLink.type,
     collaboration::IEntCollaborationElement.type,
     terminal::EntTerminalElement.type,
-    terminal_info::TerminalInfo.type,
     network_optical_module::IEnterpriseOpticalModule.type,
     fc_switch::FCSwitchDevice.type,
     ap_kpi::NetworkAPKPI.type,
@@ -100,7 +97,6 @@ def roots: Array(Type) = [
     server_processor::PhysicalServerProcessor.type,
     pon_ethernet_kpi::PonDeviceEthernetPortKPI.type,
     pon_device_kpi::PonDeviceKPI.type,
-    pon_online_kpi::PonDeviceOnlineKPI.type,
     storage_backup_power::SysBackupPower.type,
     storage_chassis::SysChassis.type,
     storage_controller::SysController.type,

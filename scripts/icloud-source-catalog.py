@@ -14,6 +14,9 @@ from pathlib import Path
 import yaml
 
 
+RETIRED_ENTITIES = {"TBL_TERMINAL_INFO", "PonDeviceOnlineKPI", "LinkOnlineKPI"}
+
+
 def field_metadata(field):
     properties = field.get("properties") or {}
     selected = {key: field.get(key) for key in (
@@ -44,6 +47,8 @@ def catalog(directory):
         }
         if path.name.endswith(".logical.yaml"):
             name = data["name"]
+            if name in RETIRED_ENTITIES:
+                continue
             properties = data.get("properties") or {}
             datasets.append({
                 **provenance,
@@ -57,6 +62,8 @@ def catalog(directory):
                 "fields": [field_metadata(field) for field in data["schema"]["fields"]],
             })
         else:
+            if data["sourceEntityName"] in RETIRED_ENTITIES or data["targetEntityName"] in RETIRED_ENTITIES:
+                continue
             relations.append({
                 **provenance,
                 "name": data["name"],

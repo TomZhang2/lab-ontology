@@ -11,27 +11,49 @@ catalog = runpy.run_path(str(SCRIPTS / "icloud-source-catalog.py"))["catalog"]
 
 
 class SourceTableNames(unittest.TestCase):
-    def test_import_resolves_only_the_configured_twin_aliases(self):
-        renamed = (
+    def test_retired_entities_and_their_relations_stay_out_of_the_catalog(self):
+        active = ("EntTerminalElement", "PonDeviceKPI", "DeviceOnlineKPI")
+        retired = ("TBL_TERMINAL_INFO", "PonDeviceOnlineKPI", "LinkOnlineKPI")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in (*active, *retired):
+                (root / f"{name}.logical.yaml").write_text(json.dumps({
+                    "name": name, "schema": {"fields": []},
+                }))
+            pairs = [(active[0], active[1])]
+            for name in retired:
+                pairs.extend([(name, active[0]), (active[0], name)])
+            for source, target in pairs:
+                name = f"{source}_{target}"
+                (root / f"{name}.relation.yaml").write_text(json.dumps({
+                    "name": name, "sourceEntityName": source, "targetEntityName": target,
+                    "cardinality": "1-n",
+                }))
+            result = catalog(root)
+        self.assertEqual({row["name"] for row in result["datasets"]}, set(active))
+        self.assertEqual([(r["source"], r["target"]) for r in result["relations"]], [pairs[0]])
+
+    def test_import_uses_entity_name_and_preserves_source_alias(self):
+        legacy_aliases = (
             "EntCollaborationElement", "EntNetworkElement", "EntPonElement", "EnterpriseFrame",
             "EnterpriseNetworkLTP", "EnterpriseOpticalModule", "EnterpriseSlot",
         )
-        cases = [(name, f"I_{name}", name) for name in renamed] + [
-            ("EntPonElement", "EntPonElement", "EntPonElement"),
-            ("EnterpriseSlot", "OtherSlot", "OtherSlot"),
-            ("OtherResource", "I_OtherResource", "I_OtherResource"),
+        cases = [(name, f"I_{name}") for name in legacy_aliases] + [
+            ("EntPonElement", "EntPonElement"),
+            ("EnterpriseSlot", "OtherSlot"),
+            ("OtherResource", "I_OtherResource"),
         ]
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             fixture = root / "sample.logical.yaml"
-            for name, table, expected in cases:
+            for name, table in cases:
                 with self.subTest(name=name, table=table):
                     source = {"name": name, "properties": {"dte.twin.tableName": table}, "schema": {"fields": []}}
                     raw = json.dumps(source).encode("utf-8")
                     fixture.write_bytes(raw)
                     entry, = catalog(root)["datasets"]
-                    self.assertEqual(entry["table"], expected)
-                    self.assertEqual(entry["properties"]["dte.twin.tableName"], expected)
+                    self.assertEqual(entry["table"], name)
+                    self.assertEqual(entry["properties"]["dte.twin.tableName"], table)
                     self.assertEqual(entry["sha256"], hashlib.sha256(raw).hexdigest())
 
 

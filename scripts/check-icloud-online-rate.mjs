@@ -8,7 +8,6 @@ const cases = [
   ['device_kpi', 'network_device', 'network_device_kpi_belongs_to_network_device', true, 'device_name', 'device_kpi_ts_raw', 'device_online_rate_avg', 'NetworkDeviceKPI'],
   ['source_NetworkDeviceOnlineKPI', 'network_device', 'source_EntNetworkElement_NetworkDeviceOnlineKPI', false, 'device_name', 'source_NetworkDeviceOnlineKPI__ts', 'network_online_rate_avg', 'NetworkDeviceOnlineKPI'],
   ['source_PonDeviceKPI', 'pon_device', 'source_EntPonElementAssociationPonDeviceKPI', false, 'pon_name', 'source_PonDeviceKPI__ts', 'pon_online_rate_avg', 'PonDeviceKPI'],
-  ['source_PonDeviceOnlineKPI', 'pon_device', 'source_EntPonElement_PonDeviceOnlineKPI', false, 'pon_name', 'source_PonDeviceOnlineKPI__ts', 'pon_online_table_rate_avg', 'PonDeviceOnlineKPI'],
 ];
 const child = spawn('bin/telora-run', [artifact, '--serve', 'stdio+jsonl://',
   '--request-fuel', '100000', '--with-memory-limit', '1024']);
@@ -64,8 +63,7 @@ try {
     assert.ok(node.description.aliases.length > 0);
     assert.ok(node.links.some(link => link.type === 'Related' && link.key.startsWith('Dimension/')));
   }
-  for (const index of [0, 1, 2, 3]) {
-    const spec = cases[index];
+  for (const [index, spec] of cases.entries()) {
     const measure = spec[6].replace(/_avg$/, '_max');
     const original = intents[index];
     const intent = { ...original, measures: [{ node: 'k', measure }],
@@ -108,7 +106,7 @@ try {
   console.log(JSON.stringify({ status: 'passed', populations: cases.length,
     verified: ['identity groups', 'mean versus peak', 'NULL handling', 'no effective-count weighting',
       'exclusive end', 'mean threshold and ranking', 'knowledge aliases and raw links',
-      'four distinct sample maxima and minima with Avg discovery links'] }));
+      'distinct sample maxima and minima with Avg discovery links'] }));
 } finally {
   clearTimeout(deadline);
   db.close();
