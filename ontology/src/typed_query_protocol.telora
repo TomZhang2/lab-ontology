@@ -1703,7 +1703,31 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
                 array::any(casts, fn(mapping) { mapping.symbol == branch.0 })
             });
             let alignment_target = match first.1.1 { Some(mapping) => Some(mapping.target), None => None };
-            if (cross_source && device_source) || array::any(inputs, fn(branch) { branch.1.1 != None }) {
+            # A common relationship endpoint and its exact members prove alignment
+            # independently of the root device types. Each branch still goes through check_leaf.
+            let endpoint_projection = fn(plan: Intent) {
+                let project = array::find(plan.steps, fn(step) { step.kind == "project" });
+                match project {
+                    None => None,
+                    Some(step) => {
+                        let fields = codec::decode@[Record](step.body).unwrap!().fields;
+                        let members = array::flat_map(fields, fn(field) {
+                            if wire_kind(field.value) != "member" { [] } else {
+                                let member = codec::decode@[Member](field.value).unwrap!();
+                                match array::find(plan.nodes, fn(node) { node.id == member.node && node.id != plan.root }) {
+                                    None => [],
+                                    Some(node) => [(field.name, node.dataset, member.member)],
+                                }
+                            }
+                        });
+                        if fields == [] || array::length(members) != array::length(fields) { None } else { Some(members) }
+                    },
+                }
+            };
+            let common_endpoint = endpoint_projection(first.2);
+            let aligned_endpoint = common_endpoint != None &&
+                array::all(inputs, fn(branch) { endpoint_projection(branch.2) == common_endpoint });
+            if (cross_source && device_source && !aligned_endpoint) || array::any(inputs, fn(branch) { branch.1.1 != None }) {
                 array::map(array::enumerate(inputs), fn(entry) {
                     match entry.1.1.1 {
                         Some(mapping) => if alignment_target == Some(mapping.target) { () } else {
@@ -1829,7 +1853,8 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
                 };
                 let groups = codec::decode@[Record](request.steps[0].body).unwrap!().fields;
                 let fields = codec::decode@[Record](request.steps[1].body).unwrap!().fields;
-                if groups == [] || fields == [] { fail!("grouped union_all requires keys and output columns") } else { () };
+                if fields == [] { fail!("grouped union_all requires output columns") } else { () };
+                let published = typed::collect(payload, "").types;
                 let keys = array::map(groups, fn(field) { quote(source(field.value).name) });
                 let output = array::map(fields, fn(field: Field) {
                     if !qb::is_sql_identifier(field.name) ||
@@ -1859,14 +1884,40 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
                                 fail!("union_all sum requires Int or Float", field.value)
                             } else { () };
                             (`SUM(\{quote(column.name)}) AS \{target}`, column <~ {name: field.name})
+                        } else if agg.kind == "call" && agg.name == "avg" && array::length(agg.args) == 1 &&
+                            array::any(payload.profile.allowed_aggregates, fn(op) { op == qb::AggregateFunction::Avg }) {
+                            let column = source(agg.args[0]);
+                            let logical = if column.logical == "Int" || column.logical == "Float" { "Float" } else {
+                                let declared = match array::find(published, fn(t) { t.logical == column.logical }) {
+                                    Some(t) => t,
+                                    None => fail!("union_all avg requires a published numeric type", field.value)
+                                };
+                                match quantity::calculation_policy(declared.ty) {
+                                    Some(ops) => if array::any(ops, fn(op) { op == quantity::Calculation::Mean }) { () }
+                                        else { fail!("union_all avg requires Mean", field.value) },
+                                    None => fail!("union_all avg requires Mean", field.value)
+                                };
+                                if !(declared.storage == intent::ResultType::Int) && !(declared.storage == intent::ResultType::Float) {
+                                    fail!("union_all avg requires numeric storage", field.value)
+                                } else { () };
+                                match quantity::mean_result_type(declared.ty) {
+                                    Some(ty) => typed::type_ref(ty, intent::ResultType::Float).logical,
+                                    None => if declared.storage == intent::ResultType::Float { column.logical }
+                                        else { fail!("union_all avg requires a declared mean result type", field.value) },
+                                }
+                            };
+                            let average = `AVG(\{quote(column.name)})`;
+                            let expression = if postgres { `CAST(\{average} AS DOUBLE PRECISION)` } else { average };
+                            (`\{expression} AS \{target}`, {name: field.name, type: intent::ResultType::Float,
+                                logical, nullable: True}.ty!(UnionColumn))
                         } else {
-                            fail!("union_all grouping supports count() and sum(member)", field.value)
+                            fail!("union_all grouping supports count(), device_count(), sum(member), and avg(member)", field.value)
                         }
                     }
                 });
                 let projection = string::join(array::map(output, fn(item) { item.0 }), ", ");
-                let grouping = string::join(keys, ", ");
-                (`SELECT \{projection} FROM (\{input_sql}) AS __dari_union_input GROUP BY \{grouping}`,
+                let grouping = if keys == [] { "" } else { ` GROUP BY \{string::join(keys, ", ")}` };
+                (`SELECT \{projection} FROM (\{input_sql}) AS __dari_union_input\{grouping}`,
                     array::map(output, fn(item) { item.1 }))
             } else { (input_sql, columns) };
             let columns = population.1;
@@ -1874,17 +1925,20 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
                 consumedStepIds: array::map(request.steps, fn(step) { step.id })}.ty!(Receipt);
             if bare_group {
                 let keys = codec::decode@[Record](request.steps[0].body).unwrap!().fields;
-                let key = if array::length(keys) == 1 { codec::decode@[Output](keys[0].value).unwrap!() }
-                    else { fail!("unlimited union grouping requires one closed variant key", request.steps[0].body) };
-                let column = match array::find(checked[0].columns, fn(c) { c.name == key.name }) {
-                    Some(c) => c,
-                    None => fail!("unknown union grouping key", keys[0].value),
+                let bound = if keys == [] { 1 } else {
+                    let key = if array::length(keys) == 1 { codec::decode@[Output](keys[0].value).unwrap!() }
+                        else { fail!("unlimited union grouping requires one closed variant key", request.steps[0].body) };
+                    let column = match array::find(checked[0].columns, fn(c) { c.name == key.name }) {
+                        Some(c) => c,
+                        None => fail!("unknown union grouping key", keys[0].value),
+                    };
+                    let cast = match array::find(casts, fn(c) { c.variant_type == column.logical && !column.nullable }) {
+                        Some(c) => c,
+                        None => fail!("unlimited union grouping requires a closed variant key", keys[0].value),
+                    };
+                    array::length(types::describe(cast.variant_enum).variants)
                 };
-                let cast = match array::find(casts, fn(c) { c.variant_type == column.logical && !column.nullable }) {
-                    Some(c) => c,
-                    None => fail!("unlimited union grouping requires a closed variant key", keys[0].value),
-                };
-                codec::encode({container: "table", receipt, columns, max_rows: array::length(types::describe(cast.variant_enum).variants),
+                codec::encode({container: "table", receipt, columns, max_rows: bound,
                     union_branches: checked, sql: population.0, total_sql: None}.ty!(UnionTemplate))
             } else if distinct {
                 let step = request.steps[size - 1];
