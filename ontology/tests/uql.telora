@@ -333,11 +333,21 @@ pub def symbolic_parameter_is_a_host_bound_token: test::Test = test::should_ok(
             qb::scalar(qb::ScalarFunction::IsNotNull, [qb::Expr::Parameter(3)]),
             cap.0
         );
-        if !string::contains(query.sql, ":__dari_3 IS NOT NULL") {
+        if !string::contains(query.sql, "(:__dari_3) IS NOT NULL") {
             fail!("a symbolic parameter must render its host-bound token", query.sql)
         } else { () };
         if placeholder_count(query.sql) != 0 || query.bindings != [] {
             fail!("a symbolic parameter must not add an occurrence binding", query.sql, query.bindings)
+        } else { () }
+    }
+);
+pub def null_test_parenthesizes_comparison_in_case: test::Test = test::should_ok(
+    fn() {
+        let condition = qb::scalar(qb::ScalarFunction::IsNotNull, [predicate]);
+        let result = scalar_query(qb::ScalarFunction::If, [condition, predicate, qb::Expr::Parameter(3)]);
+        let expected = "CASE WHEN (`select`.`kind` = ?) IS NOT NULL THEN `select`.`kind` = ? ELSE :__dari_3 END";
+        if result.sql != expected || result.bindings != [qb::Val::String("active"), qb::Val::String("active")] {
+            fail!("the null test must apply to the comparison without changing bindings", result)
         } else { () }
     }
 );

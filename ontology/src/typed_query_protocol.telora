@@ -68,7 +68,8 @@ type Parameter = struct {
     index: Int,
     input_type: intent::ResultType,
     nullable: Bool,
-    logical: Option(String)
+    logical: Option(String),
+    literal_false: Option(Bool)
 };
 type BoundMember = struct {
     node: String,
@@ -341,13 +342,16 @@ def row_expression: Fn(Value, Fn(Value) -> BoundMember, Bool) -> Value = fn(
             } else {
                 ()
             };
-            codec::encode(
-                {
-                    kind: "default",
-                    value: row_expression(call.args[0], member, True),
-                    parameter: fallback.index
-                }.ty!(DefaultPredicate)
-            )
+            let predicate = row_expression(call.args[0], member, True);
+            # In a positive row filter, both NULL and FALSE discard the row.
+            # Inside another default, the distinction can affect its result.
+            if !accepts_null && fallback.literal_false == Some(True) {
+                predicate
+            } else {
+                codec::encode(
+                    {kind: "default", value: predicate, parameter: fallback.index}.ty!(DefaultPredicate)
+                )
+            }
         } else if call.name == "is_some" || call.name == "is_none" {
             if array::length(call.args) != 1 {
                 fail!("null filter requires one optional dimension member")

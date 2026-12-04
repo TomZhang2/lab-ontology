@@ -24,6 +24,7 @@ type Contract = struct {
     cast_targets: Array(protocol::CastContract),
     contract_id: String,
     abi_version: String,
+    supports_literal_false: Bool,
     datasets: Array(typed_query::Dataset),
     relations: Array(typed_query::Relation),
     types: Array(InputType),
@@ -31,6 +32,7 @@ type Contract = struct {
 };
 type ContractBody = struct {
     abi_version: String,
+    supports_literal_false: Bool,
     datasets: Array(typed_query::Dataset),
     relations: Array(typed_query::Relation),
     types: Array(InputType),
@@ -196,6 +198,7 @@ def prepare_with_casts: Fn(edsl::PreparedPayload, String, Array((String, typed_q
             codec::encode(
                 {
                     abi_version: "dari-model/v3",
+                    supports_literal_false: True,
                     datasets: catalog,
                     relations,
                     types: public_types,
@@ -212,6 +215,7 @@ def prepare_with_casts: Fn(edsl::PreparedPayload, String, Array((String, typed_q
                 contract_id,
                 cast_targets: array::map(casts, fn(cast) { protocol::cast_contract(cast, public_types) }),
                 abi_version: "dari-model/v3",
+                supports_literal_false: True,
                 datasets: catalog,
                 relations,
                 types: public_types,
