@@ -1703,7 +1703,7 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
                     size != order_index + 2 || request.steps[order_index].kind != "order_by" ||
                         request.steps[order_index + 1].kind != "take"
                 }) {
-                fail!("remote union_all requires terminal count_distinct or global order_by and top or take", envelope.intent)
+                fail!("remote union_all requires a bounded result. For an overall aggregate, use group_by({}) followed by a terminal project and omit top or take. Other supported forms include terminal count_distinct, bounded group_by and project, or global order_by followed by top or take", envelope.intent)
             } else { () };
             let inputs = array::map(branches, fn(branch) {
                 let original = codec::decode@[Intent](branch).unwrap!();
