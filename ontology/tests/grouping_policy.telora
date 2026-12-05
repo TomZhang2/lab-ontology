@@ -316,7 +316,6 @@ def multiplied_names: String = r#"{"op":"Graph","root":"o","nodes":[{"id":"s","e
 def multiplied_names_plan: q::QueryAst = intent::query_intent_ast_factory(linked_payload)(json::parse(multiplied_names).unwrap!());
 pub def identity_grouping_collapses_join_fanout: test::Test = test::should_ok(fn() {multiplied_names_plan});
 
-# Verify the public two-stage protocol, not only the internal Graph request.
 def catalog: Array(typed::Dataset) = [{id:"samples",symbol:"demo::Samples",members:[
     {id:"samples__name",symbol:"label",kind:"dimension",logical:"String",storage:intent::ResultType::String,nullable:False}.ty!(typed::Member)
 ]}.ty!(typed::Dataset)];

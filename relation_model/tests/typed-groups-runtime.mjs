@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
-// 输入来自 typed_groups 的 runtime_cases 或 graph_runtime_cases，执行实际生成的 SQL。
 const cases = JSON.parse(readFileSync(process.argv[2] ?? 0, 'utf8'));
 const graph = process.argv[3] === '--graph';
 assert.equal(cases.length, graph ? 5 : 4);

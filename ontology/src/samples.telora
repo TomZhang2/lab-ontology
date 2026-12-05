@@ -407,5 +407,3 @@ def lower: Fn(Array(BindingFacts)) -> Array(edsl::SampleMeasureEntry) = fn(bindi
 };
 
 pub use self::{Statistic, Group, Name, Binding, BindingFacts, group, bind, binding_facts, lower};
-
-# 显式严格构造，用于诊断和检查需要立即拒绝的调用方。

@@ -4,7 +4,6 @@ use super::classifications as classes;
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
 use ontology::knowledge_policy as knowledge_policy;
-# ServerMemory独立声明，部件主身份与来源父资源角色分开
 use super::inventory as i;
 use super::server as server;
 use ontology::model as m;
@@ -15,7 +14,7 @@ use ontology::ontology as edsl;
 type ComponentId = struct(String);
 @domain::entity_by("ServerMemory")
 type ServerMemoryById = struct(ComponentId);
-# 保留源MB编码，不自动转换为Bytes或推断二进制倍率
+# 使用源 MB 编码，不自动转换为 Bytes 或推断二进制倍率
 use ontology::quantity::{IntegerMegabytes};
 use ontology::samples as samples;
 def capacity_statistics: samples::Group(IntegerMegabytes) = samples::group(
@@ -50,46 +49,46 @@ type PhysicalServerMemory = struct {
     @edsl::field_role(edsl::FieldRole::Appellation)
     name: String,
     @m::column("parentResId")
-    parent_res_id: domain::Reference(server::ServerByOriginId),
+    parent_res_id: Option(domain::Reference(server::ServerByOriginId)),
     @m::column("tenantId")
-    tenant_id: domain::Reference(i::TenantById),
+    tenant_id: Option(domain::Reference(i::TenantById)),
     @m::column("partNumber")
     @g::search_field
-    part_number: String,
+    part_number: Option(String),
     @m::column("manufacturer")
     @g::search("manufacturer")
-    raw_manufacturer: String,
+    raw_manufacturer: Option(String),
     @m::column("type")
     @g::exact("type_raw")
-    type: String,
+    type: Option(String),
     @m::column("serialNumber")
     @g::search_field
-    serial_number: String,
+    serial_number: Option(String),
     @m::column("bitWidth")
     @g::view("bit_width", True, g::numeric_filters)
-    bit_width: Int,
+    bit_width: Option(Int),
     @m::column("frequency")
     @g::view("frequency", True, g::numeric_filters)
-    frequency: Int,
+    frequency: Option(Int),
     @m::column("capacity")
     @g::view("capacity", True, g::numeric_filters)
     @samples::field(
         capacity_statistics,
         [{statistic: samples::Statistic::Sum, publish: "server_memory_total_capacity"}]
     )
-    capacity: IntegerMegabytes,
+    capacity: Option(IntegerMegabytes),
     @m::column("model")
     @g::search("model")
-    raw_model: String,
+    raw_model: Option(String),
     @m::column("healthStatus")
     @g::view("health_status", True, g::equality_filters)
-    health_status: ServerMemoryHealthStatus,
+    health_status: Option(ServerMemoryHealthStatus),
     @m::column("dn")
     @g::exact_field
-    dn: String,
+    dn: Option(String),
     @m::column("projectId")
     @g::exact("project_id")
-    raw_project_id: domain::Reference(site::SiteById),
+    raw_project_id: Option(domain::Reference(site::SiteById)),
 };
 
 def subject: r::Endpoint = domain::endpoint(PhysicalServerMemory.type, "id");

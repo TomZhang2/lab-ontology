@@ -3,7 +3,6 @@ use ontology::quantity as q;
 use super::metric_values as metric;
 use ontology::quantity as presentation;
 use ontology::semantic as domain;
-# 保留旧来源的 grain、时钟和公开运算，不从 KPI 名称补造统计能力。
 use super::inventory as i;
 use super::pon_device as pon;
 use ontology::relations as r;
@@ -71,7 +70,7 @@ type PonDeviceKPI = struct {
         ]
     )
     @domain::count("pon_cpu_usage_observation_count")
-    raw_cpu_usage: metric::CpuUtilization,
+    raw_cpu_usage: Option(metric::CpuUtilization),
     @m::column("memUsage")
     @g::view("mem_usage", True, g::numeric_filters)
     @samples::field(
@@ -79,17 +78,17 @@ type PonDeviceKPI = struct {
         [{statistic: samples::Statistic::Mean, publish: "pon_memory_usage"}]
     )
     @domain::count("pon_memory_usage_observation_count")
-    raw_mem_usage: MemoryUsage,
+    raw_mem_usage: Option(MemoryUsage),
     @m::column("neContrlableRate")
     @g::view("ne_contrlable_rate", True, g::numeric_filters)
-    ne_contrlable_rate: Controllability,
+    ne_contrlable_rate: Option(Controllability),
     @m::column("nePingRespTime")
     @g::view("ne_ping_resp_time", True, g::numeric_filters)
     @samples::field(
         ping_statistics,
         [{statistic: samples::Statistic::Mean, publish: "pon_device_ping_response_avg"}]
     )
-    ne_ping_resp_time: PingResponseTime,
+    ne_ping_resp_time: Option(PingResponseTime),
 };
 def owner: r::Endpoint = domain::endpoint(PonDeviceKPI.type, "raw_res_id");
 

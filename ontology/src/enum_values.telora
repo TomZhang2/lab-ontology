@@ -1,4 +1,3 @@
-# 领域枚举成员直接携带源编码；排序是领域类型的显式属性。
 use std::prelude as prelude;
 use std::type_property as property;
 use std::type_desc as td;
@@ -29,7 +28,6 @@ def itag: Fn(Int) -> Fn(property::VariantPropertyCtx, Option(Tags)) -> Tags = fn
         {values: [edsl::FilterInput::Int(value)], id: ctx.name, itag: Some(value)}
     }
 };
-# 字符串源表示使用重命名；多个源表示通过 alias 补充。
 def rename: Fn(String) -> Fn(property::VariantPropertyCtx, Option(Tags)) -> Tags = fn(value) {
     fn(ctx, previous) {
         match previous {

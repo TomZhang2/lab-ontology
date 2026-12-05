@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
-// 执行 property 模型导出的查询，校验固定 SQLite 数据上的业务结果。
 const cases = JSON.parse(readFileSync(process.argv[2] ?? 0, 'utf8'));
 const db = new DatabaseSync(':memory:');
 db.exec(`CREATE TABLE tenants (id TEXT);

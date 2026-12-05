@@ -2,7 +2,6 @@ use ontology::quantity as statistic_quantity;
 use super::metric_values as metric;
 use ontology::quantity as presentation;
 use ontology::semantic as domain;
-# 独立 transform 声明；单位、grain 与关系只采用既有公开契约。
 use super::inventory as i;
 use super::pon_quantities as p;
 use ontology::model as m;
@@ -65,7 +64,7 @@ type StorageDeviceKPI = struct {
         ]
     )
     @domain::count("storage_cpu_usage_observation_count")
-    cpuusage: metric::CpuUtilization,
+    cpuusage: Option(metric::CpuUtilization),
     @m::column("memoryusage")
     @g::view("memoryusage", True, g::numeric_filters)
     @samples::field(
@@ -77,7 +76,7 @@ type StorageDeviceKPI = struct {
         ]
     )
     @domain::count("storage_memory_usage_observation_count")
-    memoryusage: metric::MemoryUtilization,
+    memoryusage: Option(metric::MemoryUtilization),
 };
 def storage_owner: r::Endpoint = domain::endpoint(StorageDeviceKPI.type, "storage_owner");
 def fc_owner: r::Endpoint = domain::endpoint(StorageDeviceKPI.type, "fc_owner");

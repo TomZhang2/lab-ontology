@@ -3,7 +3,6 @@ use ontology::quantity as statistic_quantity;
 use super::metric_values as metric;
 use ontology::quantity as presentation;
 use ontology::semantic as domain;
-# 网络设备样本：保留来源尺度、最新整行选择和端口存量的样本均值、峰值。
 use super::inventory as i;
 use ontology::model as m;
 use ontology::groups as g;
@@ -15,8 +14,6 @@ use ontology::relations as r;
 use ontology::ontology as edsl;
 use ontology::query as qb;
 use ontology::quantity::{Percent};
-# 来源在线率暂按百分比；不确认生产尺度或与其他在线率总体互换。
-# 来源定义为设备端口在线比例，百分比尺度。
 @presentation::unit("ms", "time", 0.001)
 @presentation::calculations([presentation::Calculation::Compare, presentation::Calculation::Mean,
     presentation::Calculation::Min, presentation::Calculation::Max, presentation::Calculation::Round])
@@ -61,7 +58,7 @@ type NetworkDeviceKPI = struct {
         ]
     )
     @domain::count("cpu_usage_observation_count")
-    cpu_usage: metric::CpuUtilization,
+    cpu_usage: Option(metric::CpuUtilization),
     @m::column("memUsage")
     @g::view("device_memory_sample", True, g::numeric_filters)
     @samples::field(
@@ -74,7 +71,7 @@ type NetworkDeviceKPI = struct {
         ]
     )
     @domain::count("memory_usage_observation_count")
-    mem_usage: metric::MemoryUtilization,
+    mem_usage: Option(metric::MemoryUtilization),
     @m::column("parentId")
     @g::exact("parent_id")
     raw_parent_id: String,

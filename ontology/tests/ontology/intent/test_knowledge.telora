@@ -1,12 +1,8 @@
-# Fictional EnterpriseKnowledge used only by ontology regression tests.
-#
-# Shared by test roots within the test module tree.
-# It is deliberately domain-neutral and publishes a prepared payload consumed by
-# the ontology and intent regression suites.
+# Domain-neutral EnterpriseKnowledge fixture shared by ontology and intent regression tests.
 use crate::query as qb;
 use crate::ontology as edsl;
 
-# --- Pre-bound decorator arguments (decorator calls do not re-type literals). --
+# Pre-bound decorator arguments (decorator calls do not re-type literals).
 def sum_agg: qb::AggregateFunction = qb::AggregateFunction::Sum;
 def count_agg: qb::AggregateFunction = qb::AggregateFunction::Count;
 def add_op: qb::ComputedOp = qb::ComputedOp::Add;
@@ -43,8 +39,6 @@ def head_scope: Array(edsl::ScopePredicate) = [
     {field: "kind", op: edsl::FilterOp::Eq, input: edsl::FilterInput::Text("run")}
 ];
 
-# Inherent predicates of the filtered measures: mutually exclusive conditions
-# over the closed TraceKind domain (kind = "run" / kind = "skip").
 def run_predicate: edsl::ScopePredicate = {
     field: "kind",
     op: edsl::FilterOp::Eq,
@@ -70,17 +64,14 @@ def rejected_predicate: edsl::ScopePredicate = {
     input: edsl::FilterInput::Text("rejected")
 };
 
-# Canonical computed dimension: Substr(created_at, 1, 7). The literals are
-# lowered to bound values at plan-build time; no pre-rendered SQL is stored.
+# Literals are lowered to bound values at plan-build time; no pre-rendered SQL is stored.
 def week_builder: Fn(qb::BuildCtx, qb::Expr) -> (qb::BuildCtx, qb::Expr) = fn(ctx, col) {
     let start = qb::bind(ctx, qb::Val::Int(1));
     let length = qb::bind(start.0, qb::Val::Int(7));
     (length.0, qb::substr([col, start.1, length.1]))
 };
 
-# Computed dimension built from the closed query scalars qb.ScalarFunction.Instr, qb.ScalarFunction.If, edsl.FilterOp.Gt,
-# qb.ScalarFunction.Sub and qb.ScalarFunction.Substr: the first whitespace-delimited segment of a text column.
-# All constants stay parameterized binds; the same expression is stable across
+# First whitespace-delimited segment; all constants stay parameterized binds across
 # projection, grouping and ordering.
 def head_builder: Fn(qb::BuildCtx, qb::Expr) -> (qb::BuildCtx, qb::Expr) = fn(ctx, col) {
     let sep = qb::bind(ctx, qb::Val::String(" "));
@@ -92,11 +83,6 @@ def head_builder: Fn(qb::BuildCtx, qb::Expr) -> (qb::BuildCtx, qb::Expr) = fn(ct
     (one.0, qb::scalar_if(found, qb::substr([col, one.1, rest]), col))
 };
 
-# --- Entity declarations -----------------------------------------------------
-# Orders are the base grain for the order measures.
-# Canonical (alphabetical) field order: 0: amount (measure),
-# 1: created_at (computed dimension base), 2: customer_id (relation FK),
-# 3: order_id (key), 4: region (dimension).
 @edsl::entity_id("orders")
 @edsl::entity_source("orders", "o")
 @edsl::typed_relation(
@@ -135,17 +121,7 @@ type Order = struct {
     created_at: String,
 };
 
-# Customers hold the tier/name/contact dimensions reachable from orders.
-# Canonical (alphabetical) field order: 0: contact (known, not authorized),
-# 1: id (key), 2: name (dimension, groupable only), 3: tier (closed enum
-# dimension). CustomerCount is a measure on the customer grain that requires
-# Order; the Customer->Order path is fan-out-only, so requesting it fails
-# atomically.
-#
-# CustomerTier is a closed enum value domain: its variants declare stable
-# physical values and display labels; the physical "tier" column stores the
-# stable values. Filters on the CustomerTier dimension accept only members of
-# this domain (Eq) and unknown values fail atomically.
+# CustomerCount requires Order across a fan-out-only Customer->Order edge, so requesting it fails atomically.
 @edsl::value_type("CustomerTier", String.type, [])
 type CustomerTier = enum {
     @edsl::enum_value("gold", "Gold customer")
@@ -190,8 +166,6 @@ type Customer = struct {
 
 # Items are an item-grain entity whose measures carry Order (and Customer)
 # as required entities, forcing grain-safe joins even without dimensions.
-# Canonical (alphabetical) field order: 0: amount (measure), 1: id (key),
-# 2: order_id (relation FK).
 @edsl::entity_id("items")
 @edsl::entity_source("items", "i")
 @edsl::typed_relation(
@@ -215,12 +189,7 @@ type Item = struct {
     order_id: Int,
 };
 
-# Traces are a standalone grain demonstrating the closed computed-expression
-# and scope mechanisms: TraceHead is a computed dimension over `label` whose
-# inherent scope restricts rows to kind=run. Callers selecting TraceHead get
-# the scope for free; a contradictory user filter fails atomically.
-# Canonical (alphabetical) field order: 0: id (key), 1: kind (enum dimension),
-# 2: label (computed dimension base), 3: owner (dimension).
+# TraceHead carries an inherent kind=run scope; contradictory user filters fail atomically.
 @edsl::value_type("TraceKind", String.type, [])
 type TraceKind = enum {
     @edsl::enum_value("run", "Run event")
@@ -260,12 +229,6 @@ type Trace = struct {
     owner: String,
 };
 
-# Approvals demonstrate the conditional-count / computed-net capability in a
-# non-Timeline domain (approval status), proving it is not hardcoded to
-# Trace/EventType names or shapes. Both qb.ScalarFunction.Add and qb.ScalarFunction.Sub go through the public
-# filtered/computed lowering path.
-# Canonical (alphabetical) field order: 0: id (key), 1: status (enum
-# dimension), 2: subject (dimension).
 @edsl::value_type("ApprovalStatus", String.type, [])
 type ApprovalStatus = enum {
     @edsl::enum_value("approved", "Approved")
@@ -298,7 +261,7 @@ type Approval = struct {
     subject: String,
 };
 
-# Device remains a plain entity used by non-JSON model checks.
+# Plain entity used by non-JSON model checks.
 @edsl::entity_id("devices")
 @edsl::entity_source("devices", "d")
 type Device = struct {
@@ -315,7 +278,6 @@ type Device = struct {
 # foreign key are declared (Parent -> Child fan-out and Child -> Parent safe) to
 # prove build_root is cycle-safe; existence filters never join the fan-out edge,
 # so subject counts are not amplified by child rows.
-# Canonical (alphabetical) field order: 0: id (key/measure).
 @edsl::entity_id("parents")
 @edsl::entity_source("parents", "p")
 @edsl::typed_relation(
@@ -334,8 +296,6 @@ type Parent = struct {
     id: Int,
 };
 
-# Canonical (alphabetical) field order: 0: id (key/measure), 1: name
-# (dimension), 2: parent_id (FK to Parent).
 @edsl::entity_id("children")
 @edsl::entity_source("children", "k")
 @edsl::typed_relation(
@@ -412,7 +372,6 @@ type MergedItem = struct {
 
 # Sites are the stable owner of Components, and a Site may carry many Alarms.
 # Component -> Site -> Alarm existence uses explicit named graph edges.
-# Canonical (alphabetical) field order: 0: id (key/measure).
 @edsl::entity_id("sites")
 @edsl::entity_source("sites", "s")
 @edsl::named_typed_relation_key(
@@ -434,7 +393,6 @@ type Site = struct {
     id: Int,
 };
 
-# Canonical (alphabetical) field order: 0: id (key/measure), 1: site_id (FK).
 @edsl::entity_id("components")
 @edsl::entity_source("components", "m")
 @edsl::named_typed_relation_key(
@@ -458,8 +416,7 @@ type Component = struct {
     site_id: Int,
 };
 
-# Canonical (alphabetical) field order: 0: id (key/measure), 1: level (enum-free
-# Int dimension usable as an inner existence filter), 2: site_id (FK to Site).
+# Alarm.level is an enum-free Int dimension usable as an inner existence filter.
 @edsl::entity_id("alarms")
 @edsl::entity_source("alarms", "al")
 type Alarm = struct {
@@ -478,8 +435,6 @@ type Alarm = struct {
 # a Pair row binds two Member endpoints through its left/right role columns, and
 # a hub row is kept when either endpoint matches a Member key.  Member fields
 # also carry a kind attribute usable as a participant filter on the hub query.
-# Canonical (alphabetical) field order: 0: id (key/measure), 1: kind
-# (dimension).
 @edsl::entity_id("members")
 @edsl::entity_source("members", "mb")
 type Member = struct {
@@ -492,14 +447,10 @@ type Member = struct {
     kind: String,
 };
 
-# Pairs are the dual-endpoint hub and the base grain of hub queries: fields 2
-# (left_member_id) and 3 (right_member_id) both reference Member's key (field 0);
-# field 1 is a hub attribute.  A hub row is counted when either endpoint matches
-# a Member (participant filter target); the base row is one hub, so it is never
-# counted twice.  This layer provides the base->(participant) dual-end union
-# slice via a correlated union EXISTS.
-# Canonical (alphabetical) field order: 0: id (key/measure), 1: kind
-# (dimension), 2: left_member_id, 3: right_member_id.
+# Pairs are the dual-endpoint hub and the base grain of hub queries:
+# left_member_id and right_member_id both reference Member's key (id); kind is
+# a hub attribute.  A hub row is counted once when either endpoint matches a
+# Member (participant filter target) via a correlated union EXISTS.
 @edsl::entity_id("pairs")
 @edsl::entity_source("pairs", "pr")
 type Pair = struct {
@@ -516,7 +467,6 @@ type Pair = struct {
     right_member_id: Int,
 };
 
-# --- PlanProfile accepted by this knowledge ----------------------------------
 def requires_none: Array(Type) = [];
 def requires_order: Array(Type) = [Order.type];
 def requires_order_customer: Array(Type) = [Order.type, Customer.type];
@@ -568,7 +518,6 @@ def profile: qb::PlanProfile = {
     allow_distinct: True,
 };
 
-# --- Prepared payload (computed once at module load) -------------------------
 def payload: edsl::PreparedPayload = do {
     let entity_types: Array(Type) = [
         Order.type,

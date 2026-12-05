@@ -1,13 +1,4 @@
 use std::seq as seq;
-# EnterpriseKnowledge eDSL core (domain-independent).
-#
-# Provides:
-#   - typed-property carriers for declaring enterprise knowledge on nominal
-#     entity structs (physical columns, keys, measures, dimensions, computed
-#     dimensions, entity sources, relations);
-#   - graph lowering (lower_graph) over explicitly named nodes and relations.
-#
-# All Plan/PlanProfile/Query types come from this crate's query module.
 use crate::query as qb;
 use crate::property_contract as contract;
 use std::array as array;
@@ -95,10 +86,6 @@ type OutputType = enum {
     Boolean
 };
 
-# ---------------------------------------------------------------------------
-# Property carriers (declared on entity structs and their fields).
-# ---------------------------------------------------------------------------
-# Member-level: physical column mapping for a field.
 @prelude::property(PropertyTarget::Field)
 type ColumnMap = struct {
     column: String
@@ -456,7 +443,6 @@ type RelationKey = enum {
     Prefer((RelationKey, RelationKey)),
 };
 
-# One member of a logical value type, including its physical representations.
 type CanonicalValueSpec = struct {
     id: String,
     label: String,
@@ -512,9 +498,6 @@ type NativePairEntry = struct {
     second: String
 };
 
-# ---------------------------------------------------------------------------
-# Public request vocabulary.
-# ---------------------------------------------------------------------------
 # Each endpoint counts matches on that side for one instance on the other side.
 type Cardinality = enum {
     One,
@@ -635,10 +618,7 @@ type GraphRequest = struct {
     take: Option(Int),
 };
 
-# Filter operations. Comparison ops map to the closed query scalars
-# (FilterOp.Eq/FilterOp.Ne/FilterOp.Gt/FilterOp.Ge/FilterOp.Lt/FilterOp.Le); text ops (FilterOp.Contains/FilterOp.NotContains/FilterOp.StartsWith/
-# FilterOp.EndsWith) lower through the closed qb.ScalarFunction.Instr/qb.ScalarFunction.Lower/qb.ScalarFunction.Length/qb.ScalarFunction.Substr/qb.ComputedOp.Add/qb.ComputedOp.Sub
-# vocabulary and always keep the runtime value in a parameterized Bind.
+# Filter operations lower through closed query scalars with parameterized bindings.
 type FilterOp = enum {
     Eq,
     Ne,
@@ -750,9 +730,6 @@ type FilterRequest = struct {
     input: FilterInput,
 };
 
-# ---------------------------------------------------------------------------
-# Prepared payload types.
-# ---------------------------------------------------------------------------
 type FieldEntry = struct {
     time: Option(TimeField),
     nullable: Bool,
@@ -905,9 +882,6 @@ type PreparedPayload = struct {
     profile: qb::PlanProfile,
 };
 
-# ---------------------------------------------------------------------------
-# Provider factories (used as decorators by the knowledge author).
-# ---------------------------------------------------------------------------
 def column: Fn(String) -> Fn(property::FieldPropertyCtx, Option(ColumnMap)) -> ColumnMap = fn(
     column
 ) {
@@ -1040,8 +1014,6 @@ def measure_alias: Fn(
     member_alias(MemberAliasKind::Measure, id, label)
 };
 
-# A measure whose stable vocabulary id denotes DISTINCT aggregate semantics.
-# The input mode is model knowledge, not a per-query caller choice.
 def dataset_description: Fn(
     String,
     String
@@ -1339,7 +1311,6 @@ def dimension_output_type: Fn(PreparedPayload, String) -> OutputType = fn(payloa
     }
 };
 
-# Follow the computed-measure dependency graph; a revisit means a cycle.
 def exists_pairs: Fn(RelationKey) -> Array(RelationPair) = fn(key) {
     match key {
         RelationKey::Eq(pair) => [pair],
@@ -1963,7 +1934,6 @@ def validate_time_filter: Fn(PreparedPayload, DimensionEntry, FilterInput) -> Bo
     }
 };
 
-# True for the text-search operations (starts-with/contains/ends-with families).
 def is_text_op: Fn(FilterOp) -> Bool = fn(op) {
     match op {
         FilterOp::Contains => True,
@@ -1981,13 +1951,6 @@ def is_text_op: Fn(FilterOp) -> Bool = fn(op) {
     }
 };
 
-# Build the closed query expression for an open (non-enum) dimension filter.
-# The caller has already validated operation support and the input kind/value.
-# Comparison ops map to the closed query scalars; text ops lower through the
-# closed qb.ScalarFunction.Instr/qb.ScalarFunction.Lower/qb.ScalarFunction.Length/qb.ScalarFunction.Substr/qb.ScalarFunction.Add/qb.ScalarFunction.Sub vocabulary. All runtime values
-# remain parameterized binds.
-# Convert a runtime filter value into the query ScalarValue used at codec
-# boundaries and by HAVING thresholds.
 def to_val: Fn(FilterInput) -> qb::Val = fn(input) {
     # Tagged domain inputs must be lowered through canonical_compare_with_context.
     match input {
@@ -2013,11 +1976,8 @@ def to_val: Fn(FilterInput) -> qb::Val = fn(input) {
     }
 };
 
-# Enum closed-domain filter resolution. A legal stable value keeps producing a
-# parameterized binding; unknown values fail atomically with the the
-# dimension id and the dynamic JSON input value as evidence.
-# Construction-time variant: validation precedes allocation for each request,
-# and each generated predicate carries handles registered in the returned ctx.
+# Closed-domain enum filter resolution: validation precedes binding allocation
+# in ctx, and unknown values fail with the dimension id and input value.
 def canonical_compare_with_context: Fn(
     qb::BuildCtx,
     DimensionEntry,
@@ -2471,13 +2431,6 @@ def combine_filters: Fn(Array(qb::Expr)) -> Option(qb::Expr) = fn(exprs) {
     }
 };
 
-# ---------------------------------------------------------------------------
-# Closed OR-group (AnyOf) over one dimension.
-# ---------------------------------------------------------------------------
-# Left-associative Or over Eq(base, bind(value)) in request order.
-# Value-level check for one AnyOf member against a resolved dimension entry:
-# closed enum domains require a Text stable value; open dimensions require an
-# allowed input kind.
 def append_filter_terms: Fn(Option(qb::Expr), Array(qb::Expr)) -> Option(qb::Expr) = fn(base, extra) {
     array::fold(
         extra,
@@ -4139,7 +4092,7 @@ def graph_existence: Fn(
 };
 
 # Counting a subject is safe only if every joined instance is functionally
-# determined by it. Walk the declared tree from the independently of
+# determined by it. Walk the declared tree from the subject, independently of
 # the root-first order used to construct the SQL joins.
 def graph_unsafe_edges: Fn(
     PreparedPayload,
@@ -6789,9 +6742,6 @@ def lower_graph: Fn(qb::BuildCtx, PreparedPayload, GraphRequest) -> (qb::BuildCt
     }
 };
 
-# ---------------------------------------------------------------------------
-# Public exports.
-# ---------------------------------------------------------------------------
 pub use self::{
     graph_pair_identity,
     canonical_ipv4,

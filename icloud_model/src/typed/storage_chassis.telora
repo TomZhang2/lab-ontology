@@ -4,7 +4,6 @@ use super::classifications as classes;
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
 use ontology::knowledge_policy as knowledge_policy;
-# 存储组件来源：parent 使用存储设备身份；原始文本不按单位说明隐式解析。
 use super::inventory as i;
 use super::storage as storage;
 use ontology::model as m;
@@ -55,13 +54,13 @@ type StorageChassisById = struct(ComponentId);
 type SysChassis = struct {
     @m::column("tenantId")
     @g::exact("tenant_id")
-    raw_tenant_id: domain::Reference(i::TenantById),
+    raw_tenant_id: Option(domain::Reference(i::TenantById)),
     @m::column("id")
     @g::exact("id")
     raw_id: StorageChassisById,
     @m::column("projectId")
     @g::exact("project_id")
-    raw_project_id: String,
+    raw_project_id: Option(String),
     @m::column("name")
     @g::search("name")
     @edsl::field_role(edsl::FieldRole::Appellation)
@@ -71,7 +70,7 @@ type SysChassis = struct {
     raw_ori_res_id: Option(String),
     @m::column("parentResId")
     @g::exact("parent_res_id")
-    raw_parent_res_id: domain::Reference(storage::StorageById),
+    raw_parent_res_id: Option(domain::Reference(storage::StorageById)),
     @m::column("curSupplyMode")
     @g::exact("cur_supply_mode_raw")
     cur_supply_mode: Option(String),
@@ -80,37 +79,37 @@ type SysChassis = struct {
     system_supply_mode: Option(String),
     @m::column("macAddress")
     @g::search_field
-    mac_address: String,
+    mac_address: Option(String),
     @m::column("logicType")
     @g::exact_field
-    logic_type: StorageChassisLogicType,
+    logic_type: Option(StorageChassisLogicType),
     @m::column("height")
     @g::exact_field
-    height: String,
+    height: Option(String),
     @m::column("model")
     @g::search("model")
-    raw_model: String,
+    raw_model: Option(String),
     @m::column("wwn")
     @g::search_field
     wwn: Option(String),
     @m::column("temperature")
     @g::exact_field
-    temperature: quantity::TextDegreesCelsius,
+    temperature: Option(quantity::TextDegreesCelsius),
     @m::column("boardType")
     @g::exact("board_type_raw")
     board_type: Option(String),
     @m::column("slot")
     @g::exact_field
-    slot: String,
+    slot: Option(String),
     @m::column("chassisId")
     @g::exact_field
-    chassis_id: String,
+    chassis_id: Option(String),
     @m::column("sn")
     @g::search_field
-    sn: String,
+    sn: Option(String),
     @m::column("healthStatus")
     @g::exact_field
-    health_status: StorageChassisHealthStatus,
+    health_status: Option(StorageChassisHealthStatus),
     @m::column("unifiedRunningStatus")
     @g::exact("unified_running_status")
     unified_status: Option(health::ChassisRunningStatus),

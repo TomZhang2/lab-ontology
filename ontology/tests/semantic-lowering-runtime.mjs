@@ -2,8 +2,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
-// telora -C ontology eval @test/semantic_lowering:runtime_cases > "$TMPDIR/cases.json"
-// node ontology/tests/semantic-lowering-runtime.mjs "$TMPDIR/cases.json"
 const cases = JSON.parse(readFileSync(process.argv[2] ?? 0, 'utf8'));
 const db = new DatabaseSync(':memory:');
 db.exec(`

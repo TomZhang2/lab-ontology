@@ -4,7 +4,7 @@ use ontology::ontology as edsl;
 use super::port as port;
 use ontology::semantic as domain;
 use ontology::groups as g;
-# 网络光模块按 corpus MD-2 的 id 标识；设备与端口名仍仅用于关联。
+# 网络光模块以 id 为唯一标识；设备与端口名仅用于关联
 use super::inventory as i;
 use ontology::model as m;
 @domain::entity_by("NetworkOpticalModule")
@@ -27,25 +27,25 @@ type IEnterpriseOpticalModule = struct {
     raw_tenant_id: Option(domain::Reference(i::TenantById)),
     @m::column("neResId")
     @g::exact_field
-    ne_res_id: domain::Reference(i::NetworkDeviceById),
+    ne_res_id: Option(domain::Reference(i::NetworkDeviceById)),
     @m::column("version")
     @g::search_field
-    version: String,
+    version: Option(String),
     @m::column("vendorPn")
     @g::search_field
-    vendor_pn: String,
+    vendor_pn: Option(String),
     @m::column("vendorName")
     @g::search_field
-    vendor_name: String,
+    vendor_name: Option(String),
     @m::column("vendorSn")
     @g::search_field
-    vendor_sn: String,
+    vendor_sn: Option(String),
     @m::column("ifName")
     @g::search_field
-    if_name: String,
+    if_name: Option(String),
     @m::column("projectId")
     @g::exact("project_id")
-    raw_project_id: domain::Reference(site::SiteById),
+    raw_project_id: Option(domain::Reference(site::SiteById)),
 };
 
 pub use self::{IEnterpriseOpticalModule};

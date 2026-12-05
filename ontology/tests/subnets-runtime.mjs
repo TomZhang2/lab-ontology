@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
 // Execute generated queries, not hand-written equivalents, against boundary data.
-// Input is the JSON export from: telora -C ontology eval @test/subnets:runtime_cases
 const cases = JSON.parse(readFileSync(process.argv[2] ?? 0, 'utf8'));
 const number = (address) => address.split('.').reduce((n, octet) => n * 256 + Number(octet), 0);
 const address = (n) => [24, 16, 8, 0].map((bits) => Math.floor(n / 2 ** bits) % 256).join('.');

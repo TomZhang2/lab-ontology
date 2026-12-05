@@ -1,4 +1,4 @@
-# 业务指标保留独立代数身份；比例运算能力由 inner type 继承。
+# 业务指标保持独立名义类型；比例运算能力由 inner type 继承
 use ontology::quantity as q;
 use ontology::samples as samples;
 type CpuUtilization = struct(q::Percent);

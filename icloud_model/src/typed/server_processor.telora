@@ -4,7 +4,6 @@ use super::classifications as classes;
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
 use ontology::knowledge_policy as knowledge_policy;
-# 服务器组件来源：parent 使用服务器原始身份，不以服务 ID 替代。
 use super::inventory as i;
 use super::server as server;
 use ontology::model as m;
@@ -42,48 +41,48 @@ type SlotId = struct(Int);
 type PhysicalServerProcessor = struct {
     @m::column("tenantId")
     @g::exact("tenant_id")
-    raw_tenant_id: domain::Reference(i::TenantById),
+    raw_tenant_id: Option(domain::Reference(i::TenantById)),
     @m::column("id")
     @g::exact("id")
     raw_id: ServerProcessorById,
     @m::column("slotId")
     @g::view("slot_id", True, g::numeric_filters)
-    slot_id: SlotId,
+    slot_id: Option(SlotId),
     @m::column("frequency")
     @g::exact("frequency_raw")
     @g::null_if_view("server_processor_frequency", Int.type, -1)
     frequency: Option(Int),
     @m::column("model")
     @g::search("model")
-    raw_model: String,
+    raw_model: Option(String),
     @m::column("manufacturer")
     @g::search("manufacturer")
-    raw_manufacturer: String,
+    raw_manufacturer: Option(String),
     @m::column("processorType")
     @g::exact("processor_type_raw")
     processor_type: Option(String),
     @m::column("processorId")
     @g::exact_field
-    processor_id: String,
+    processor_id: Option(String),
     @m::column("parentResId")
     @g::exact("parent_res_id")
-    raw_parent_res_id: domain::Reference(server::ServerByOriginId),
+    raw_parent_res_id: Option(domain::Reference(server::ServerByOriginId)),
     @m::column("operStatus")
     @g::exact("oper_status")
-    raw_oper_status: ServerProcessorOperStatus,
+    raw_oper_status: Option(ServerProcessorOperStatus),
     @m::column("adminStatus")
     @g::exact_field
-    admin_status: ServerProcessorAdminStatus,
+    admin_status: Option(ServerProcessorAdminStatus),
     @m::column("name")
     @g::search("name")
     @edsl::field_role(edsl::FieldRole::Appellation)
-    raw_name: String,
+    raw_name: Option(String),
     @m::column("projectId")
     @g::exact("project_id")
-    raw_project_id: domain::Reference(site::SiteById),
+    raw_project_id: Option(domain::Reference(site::SiteById)),
     @m::column("serialNumber")
     @g::search_field
-    serial_number: String,
+    serial_number: Option(String),
 };
 
 def subject: r::Endpoint = domain::endpoint(PhysicalServerProcessor.type, "raw_id");

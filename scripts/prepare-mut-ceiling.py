@@ -117,7 +117,7 @@ def main():
             '    pipeline::oracle_discover(referenced_types(seeds), type_id, fn(ty) { root_info(ty).types })', 1)
     if args.variant in ['object', 'all', 'literal', 'best', 'dense', 'sealed']:
         fk, nf = objects(fk, args.variant in ['literal', 'best', 'dense', 'sealed'])
-        # Legacy graph publication is not part of the active build; touch only the raw publication path.
+        # Only the raw publication path is active; touch only that path.
         a = k.index('def raw_capabilities:')
         raw, nk = objects(k[a:], args.variant in ['literal', 'best', 'dense', 'sealed'])
         k = k[:a] + raw

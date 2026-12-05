@@ -1,7 +1,6 @@
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
 use ontology::knowledge_policy as knowledge_policy;
-# 存储组件来源：parent 使用存储设备身份；原始文本不按单位说明隐式解析。
 use super::inventory as i;
 use super::storage as storage;
 use ontology::model as m;
@@ -42,28 +41,28 @@ type SysBackupPower = struct {
     raw_id: StorageBackupPowerById,
     @m::column("tenantId")
     @g::exact("tenant_id")
-    raw_tenant_id: domain::Reference(i::TenantById),
+    raw_tenant_id: Option(domain::Reference(i::TenantById)),
     @m::column("elecLabel")
     @g::search_field
-    elec_label: String,
+    elec_label: Option(String),
     @m::column("sn")
     @g::search_field
-    sn: String,
+    sn: Option(String),
     @m::column("backupPowerType")
     @g::exact_field
-    backup_power_type: StorageBackupPowerType,
+    backup_power_type: Option(StorageBackupPowerType),
     @m::column("parentResId")
     @g::exact("parent_res_id")
-    raw_parent_res_id: domain::Reference(storage::StorageById),
+    raw_parent_res_id: Option(domain::Reference(storage::StorageById)),
     @m::column("projectId")
     @g::exact("project_id")
-    raw_project_id: String,
+    raw_project_id: Option(String),
     @m::column("location")
     @g::search_field
-    location: String,
+    location: Option(String),
     @m::column("chargeTimes")
     @g::exact_field
-    charge_times: String,
+    charge_times: Option(String),
     @m::column("parentId")
     @g::exact("parent_id")
     raw_parent_id: Option(String),
@@ -72,22 +71,22 @@ type SysBackupPower = struct {
     controller_id: Option(String),
     @m::column("firmwareVer")
     @g::search_field
-    firmware_ver: String,
+    firmware_ver: Option(String),
     @m::column("runningStatus")
     @g::exact_field
-    running_status: StorageBackupPowerRunningStatus,
+    running_status: Option(StorageBackupPowerRunningStatus),
     @m::column("healthStatus")
     @g::exact_field
-    health_status: StorageBackupPowerHealthStatus,
+    health_status: Option(StorageBackupPowerHealthStatus),
     @m::column("manufacturedDate")
     @g::view("manufactured_date", True, g::numeric_filters)
-    manufactured_date: s::Date,
+    manufactured_date: Option(s::Date),
     @m::column("backupPowerId")
     @g::exact_field
-    backup_power_id: String,
+    backup_power_id: Option(String),
     @m::column("remainLifeDays")
     @g::exact("remain_life_days_raw")
-    remain_life_days: String,
+    remain_life_days: Option(String),
 };
 
 def subject: r::Endpoint = domain::endpoint(SysBackupPower.type, "raw_id");

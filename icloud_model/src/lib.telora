@@ -1,4 +1,3 @@
-# IC 统一模型发布入口
 pub mod typed;
 use ontology::publication;
 use ontology::typed_query;
@@ -12,7 +11,7 @@ type DeviceById = struct(String);
 type DeviceBase = struct {
     device_id: DeviceById,
     name: String,
-    ip: String,
+    ip: Option(String),
     _kind: DeviceKind
 };
 def identity_ref: typed_query::TypeRef = typed_query::type_ref(DeviceById.type, intent::ResultType::String);

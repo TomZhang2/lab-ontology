@@ -1,4 +1,3 @@
-# RFC 0006：仅适配模型契约，不提供另一套查询表达式。
 use crate::semantic_model as s;
 use crate::ontology as edsl;
 use crate::query as qb;
@@ -726,7 +725,6 @@ def local_definition: Fn(Mapping) -> transform::LocalDefinition = fn(mapping) {
         }
     )
 };
-# 外置 Relation 按新模型字段寻址，不读取旧 registry role 声明。
 def relation_endpoint: Fn(Mapping, String) -> relations::Endpoint = fn(mapping, name) {
     let dataset = local_definition(mapping).declaration.dataset;
     let binding = require(

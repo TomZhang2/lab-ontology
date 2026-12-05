@@ -63,22 +63,22 @@ type PonDeviceEthernetPortKPI = struct {
     raw_port_name: String,
     @m::column("hwOpticsRxPower")
     @g::view("hw_optics_rx_power", True, g::numeric_filters)
-    hw_optics_rx_power: RxOpticalPower,
+    hw_optics_rx_power: Option(RxOpticalPower),
     @m::column("hwOpticsTxPower")
     @g::view("hw_optics_tx_power", True, g::numeric_filters)
-    hw_optics_tx_power: TxOpticalPower,
+    hw_optics_tx_power: Option(TxOpticalPower),
     @m::column("ifHCInOctets")
     @g::view("if_hc_in_octets", True, g::numeric_filters)
-    if_hc_in_octets: ReceivedOctets,
+    if_hc_in_octets: Option(ReceivedOctets),
     @m::column("ifHCOutOctets")
     @g::view("if_hc_out_octets", True, g::numeric_filters)
-    if_hc_out_octets: TransmittedOctets,
+    if_hc_out_octets: Option(TransmittedOctets),
     @m::column("ifInBandRate")
     @g::view("if_in_band_rate", True, g::numeric_filters)
-    raw_if_in_band_rate: ReceiveUtilization,
+    raw_if_in_band_rate: Option(ReceiveUtilization),
     @m::column("ifOutBandRate")
     @g::view("if_out_band_rate", True, g::numeric_filters)
-    if_out_band_rate: TransmitUtilization,
+    if_out_band_rate: Option(TransmitUtilization),
 };
 def owner: r::Endpoint = domain::endpoint(PonDeviceEthernetPortKPI.type, "raw_parent_id");
 

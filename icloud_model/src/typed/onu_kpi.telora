@@ -2,7 +2,7 @@ use ontology::quantity as statistic_quantity;
 use super::metric_values as metric;
 use ontology::quantity as presentation;
 use ontology::semantic as domain;
-# ONU KPI 独立声明；保持原始样本尺度，不引入加总或有效次数加权。
+# 使用原始样本尺度，不引入加总或有效次数加权
 use super::inventory as i;
 use super::pon_quantities as q;
 use super::pon_device as p;
@@ -46,7 +46,7 @@ type PonDeviceOnuKPI = struct {
         ]
     )
     @domain::count("onu_receive_usage_observation_count")
-    if_in_band_rate: metric::InboundBandwidthUtilization,
+    if_in_band_rate: Option(metric::InboundBandwidthUtilization),
     @m::column("parentId")
     @g::exact("parent_id")
     raw_parent_id: String,
@@ -64,7 +64,7 @@ type PonDeviceOnuKPI = struct {
         ]
     )
     @domain::count("onu_rx_power_observation_count")
-    onu_hw_optics_rx_power: q::Dbm,
+    onu_hw_optics_rx_power: Option(q::Dbm),
     @m::column("onuHwOpticsTxPower")
     @g::view("onu_hw_optics_tx_power", True, g::numeric_filters)
     @samples::field(
@@ -76,7 +76,7 @@ type PonDeviceOnuKPI = struct {
         ]
     )
     @domain::count("onu_tx_power_observation_count")
-    onu_hw_optics_tx_power: q::Dbm,
+    onu_hw_optics_tx_power: Option(q::Dbm),
     @m::column("hwGponOntOpticsOltRxOntPower")
     @g::view("hw_gpon_ont_optics_olt_rx_ont_power", True, g::numeric_filters)
     @samples::field(
@@ -88,7 +88,7 @@ type PonDeviceOnuKPI = struct {
         ]
     )
     @domain::count("onu_olt_rx_observation_count")
-    hw_gpon_ont_optics_olt_rx_ont_power: q::Dbm,
+    hw_gpon_ont_optics_olt_rx_ont_power: Option(q::Dbm),
     @m::column("onuhwOpticsTemperature")
     @g::view("onuhw_optics_temperature", True, g::numeric_filters)
     @samples::field(
@@ -101,7 +101,7 @@ type PonDeviceOnuKPI = struct {
         ]
     )
     @domain::count("onu_opt_temp_observation_count")
-    onuhw_optics_temperature: q::DegreesCelsius,
+    onuhw_optics_temperature: Option(q::DegreesCelsius),
     @m::column("temperature")
     @g::view("temperature", True, g::numeric_filters)
     @samples::field(
@@ -113,7 +113,7 @@ type PonDeviceOnuKPI = struct {
         ]
     )
     @domain::count("onu_temp_observation_count")
-    temperature: q::DegreesCelsius,
+    temperature: Option(q::DegreesCelsius),
     @m::column("memUsage")
     @g::view("mem_usage", True, g::numeric_filters)
     @samples::field(
@@ -125,7 +125,7 @@ type PonDeviceOnuKPI = struct {
         ]
     )
     @domain::count("onu_mem_observation_count")
-    raw_mem_usage: metric::MemoryUtilization,
+    raw_mem_usage: Option(metric::MemoryUtilization),
     @m::column("cpuUsage")
     @g::view("cpu_usage", True, g::numeric_filters)
     @samples::field(
@@ -137,7 +137,7 @@ type PonDeviceOnuKPI = struct {
         ]
     )
     @domain::count("onu_cpu_observation_count")
-    raw_cpu_usage: metric::CpuUtilization,
+    raw_cpu_usage: Option(metric::CpuUtilization),
     @m::column("ifHCInOctetsSpeed")
     @g::view("if_hc_in_octets_speed", True, g::numeric_filters)
     @samples::field(
@@ -149,7 +149,7 @@ type PonDeviceOnuKPI = struct {
         ]
     )
     @domain::count("onu_rx_observation_count")
-    if_hc_in_octets_speed: q::BitsPerSecond,
+    if_hc_in_octets_speed: Option(q::BitsPerSecond),
     @m::column("ifHCOutOctetsSpeed")
     @g::view("if_hc_out_octets_speed", True, g::numeric_filters)
     @samples::field(
@@ -161,7 +161,7 @@ type PonDeviceOnuKPI = struct {
         ]
     )
     @domain::count("onu_tx_observation_count")
-    if_hc_out_octets_speed: q::BitsPerSecond,
+    if_hc_out_octets_speed: Option(q::BitsPerSecond),
     @m::column("ifOutBandRate")
     @g::view("if_out_band_rate", True, g::numeric_filters)
     @samples::field(
@@ -173,10 +173,10 @@ type PonDeviceOnuKPI = struct {
         ]
     )
     @domain::count("onu_tx_usage_observation_count")
-    if_out_band_rate: metric::OutboundBandwidthUtilization,
+    if_out_band_rate: Option(metric::OutboundBandwidthUtilization),
     @m::column("downBipError")
     @g::view("down_bip_error", True, g::numeric_filters)
-    down_bip_error: metric::DownstreamBipErrors,
+    down_bip_error: Option(metric::DownstreamBipErrors),
 };
 def device: r::Endpoint = domain::endpoint(PonDeviceOnuKPI.type, "res_id");
 def relations: Array(r::Relation) = [

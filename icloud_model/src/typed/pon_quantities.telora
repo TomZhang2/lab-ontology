@@ -1,4 +1,3 @@
-# PON 样本的公共量类型与统计模板，不准备模型或知识。
 use ontology::samples as samples;
 use ontology::quantity::{Percent};
 use ontology::quantity::{Dbm, DegreesCelsius};

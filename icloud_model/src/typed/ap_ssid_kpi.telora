@@ -1,7 +1,7 @@
 use super::site as site;
 use ontology::quantity as statistic_quantity;
 use ontology::semantic as domain;
-# SSID 样本独立声明：显式保留连接终端原始样本之和，不解释为去重终端数。
+# 连接终端数为原始样本之和，非去重终端数
 use super::inventory as i;
 use ontology::model as m;
 use ontology::groups as g;
@@ -13,7 +13,7 @@ use ontology::ontology as edsl;
 use ontology::query as qb;
 @domain::entity_by("Ssid")
 type SsidById = struct(String);
-# 来源字节数保留 Int，不能直接用 Float 表示的通用 Bytes 改变公开类型或精度。
+# 字节数使用 Int，避免 Float 改变精度
 type ByteCount = struct(q::IntegerBytes);
 @domain::bind(SsidById.type, "res_id")
 @g::groupable(["ssid_name"])
@@ -51,7 +51,7 @@ type NetworkApRadioSsidKPI = struct {
         ]
     )
     @domain::count("ap_ssid_connected_terminals_sample_avg_observation_count")
-    connected_terminals: q::Count,
+    connected_terminals: Option(q::Count),
     @m::column("projectId")
     @g::exact("project_id")
     raw_project_id: domain::Reference(site::SiteById),
@@ -71,7 +71,7 @@ type NetworkApRadioSsidKPI = struct {
         ]
     )
     @domain::count("ap_ssid_receive_bytes_observation_count")
-    hw_ssid_airport_recv_bytes: ByteCount,
+    hw_ssid_airport_recv_bytes: Option(ByteCount),
     @m::column("hwSsidAirportTransmitBytes")
     @g::view("hw_ssid_airport_transmit_bytes", True, g::numeric_filters)
     @samples::field(
@@ -83,7 +83,7 @@ type NetworkApRadioSsidKPI = struct {
         ]
     )
     @domain::count("ap_ssid_transmit_bytes_observation_count")
-    hw_ssid_airport_transmit_bytes: ByteCount,
+    hw_ssid_airport_transmit_bytes: Option(ByteCount),
 };
 def device: r::Endpoint = domain::endpoint(NetworkApRadioSsidKPI.type, "parent_id");
 def terminal_statistics: samples::Group(q::Count) = samples::group(

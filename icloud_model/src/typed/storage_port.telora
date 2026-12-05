@@ -2,7 +2,6 @@ use ontology::quantity as quantity;
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
 use ontology::knowledge_policy as knowledge_policy;
-# 存储磁盘／端口：保留来源 grain、原始文本与明确单位，不推断额外身份或关系。
 use super::inventory as i;
 use super::storage as storage;
 use super::fc_switch as fc;
@@ -14,7 +13,7 @@ use ontology::ontology as edsl;
 type PortId = struct(String);
 @domain::entity_by("StoragePort")
 type StoragePortById = struct(PortId);
-# 来源 speed 为整数 Mbit/s，不把文本 maxSpeed (Gbit/s) 隐式转换为同一量。
+# speed 为整数 Mbit/s，不与文本 maxSpeed (Gbit/s) 隐式转换为同一量
 use ontology::quantity::{IntegerMegabitsPerSecond};
 @domain::subject("StoragePort", "raw_id")
 @g::groupable(
@@ -38,7 +37,7 @@ type SysStoragePort = struct {
     raw_id: StoragePortById,
     @m::column("tenantId")
     @g::exact("tenant_id")
-    raw_tenant_id: domain::Reference(i::TenantById),
+    raw_tenant_id: Option(domain::Reference(i::TenantById)),
     @m::column("name")
     @g::search("name")
     @edsl::field_role(edsl::FieldRole::Appellation)
@@ -54,7 +53,7 @@ type SysStoragePort = struct {
     remote_node_wwn: Option(String),
     @m::column("lostSync")
     @g::exact_field
-    lost_sync: String,
+    lost_sync: Option(String),
     @m::column("ipv6Mask")
     @g::search_field
     ipv6_mask: Option(String),
@@ -63,7 +62,7 @@ type SysStoragePort = struct {
     ipv4_mask: Option(String),
     @m::column("firmwareVersion")
     @g::search_field
-    firmware_version: String,
+    firmware_version: Option(String),
     @m::column("parentResId")
     @g::exact("parent_res_id")
     @domain::targets(
@@ -81,22 +80,22 @@ type SysStoragePort = struct {
     @m::column("ipv4Gateway")
     @g::search_field
     @g::ipv4_view("ipv4_gateway_ipv4")
-    ipv4_gateway: String,
+    ipv4_gateway: Option(String),
     @m::column("logicType")
     @g::exact_field
-    logic_type: StorageStoragePortLogicType,
+    logic_type: Option(StorageStoragePortLogicType),
     @m::column("maxSpeed")
     @g::exact_field
-    max_speed: quantity::TextGigabitsPerSecond,
+    max_speed: Option(quantity::TextGigabitsPerSecond),
     @m::column("phySlotNum")
     @g::exact_field
-    phy_slot_num: String,
+    phy_slot_num: Option(String),
     @m::column("location")
     @g::search_field
-    location: String,
+    location: Option(String),
     @m::column("speed")
     @g::view("speed", True, g::numeric_filters)
-    speed: IntegerMegabitsPerSecond,
+    speed: Option(IntegerMegabitsPerSecond),
     @m::column("bondName")
     @g::search_field
     bond_name: Option(String),
@@ -106,28 +105,28 @@ type SysStoragePort = struct {
     @m::column("mgmtIp")
     @g::search_field
     @g::ipv4_view("mgmt_ip_ipv4")
-    mgmt_ip: String,
+    mgmt_ip: Option(String),
     @m::column("mac")
     @g::search("mac")
-    raw_mac: String,
+    raw_mac: Option(String),
     @m::column("wwn")
     @g::search_field
     wwn: Option(String),
     @m::column("portType")
     @g::exact_field
-    port_type: StorageStoragePortType,
+    port_type: Option(StorageStoragePortType),
     @m::column("healthStatus")
     @g::exact_field
-    health_status: StorageStoragePortHealthStatus,
+    health_status: Option(StorageStoragePortHealthStatus),
     @m::column("runningStatus")
     @g::exact_field
-    running_status: StorageStoragePortRunningStatus,
+    running_status: Option(StorageStoragePortRunningStatus),
     @m::column("connectStatus")
     @g::exact_field
-    connect_status: StorageStoragePortConnectStatus,
+    connect_status: Option(StorageStoragePortConnectStatus),
     @m::column("portId")
     @g::exact_field
-    port_id: String,
+    port_id: Option(String),
 };
 
 def subject: r::Endpoint = domain::endpoint(SysStoragePort.type, "raw_id");

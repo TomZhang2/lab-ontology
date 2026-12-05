@@ -1,4 +1,3 @@
-# 独立 transform 的后端能力，保留现有 IC 查询能力上限。
 use ontology::query as qb;
 def profile: qb::PlanProfile = {
     allowed_operators: [

@@ -1,4 +1,3 @@
-# RFC 0002 阶段 B：封闭表达式、可复用模板和显式绑定。
 use crate::model as model;
 use crate::property_contract as property_contract;
 use crate::quantity as quantity;
@@ -446,7 +445,6 @@ def dimension: for(Row, Value) Fn(
     }
 };
 
-# 先实验有明确输入签名的流量模板；绑定没有修改聚合算子的入口。
 type TransferMember = enum {
     AmountTotal,
     RatePeak,
@@ -994,7 +992,6 @@ def search: Fn(String) -> Fn(property::FieldPropertyCtx, Option(FieldDimensions)
 ) {
     field_dimension(id, "search", text_search_filters)
 };
-# Publish the model field name as the searchable dimension.
 pub def search_field: Fn(property::FieldPropertyCtx, Option(FieldDimensions)) -> FieldDimensions = fn(ctx, previous) {
     search(ctx.name)(ctx, previous)
 };
@@ -1140,8 +1137,6 @@ def dimension_of: for(Row, Value) Fn(
 };
 pub use self::{dimension_of};
 
-# 组合声明通过发布名引用同一字段维度，不重复定义。
-# 复用显式模板的直接字段视图，保留组能力上限与绑定能力。
 def field_view: for(V) Fn(
     DimensionGroup(V),
     String,
@@ -1206,7 +1201,6 @@ def field_view: for(V) Fn(
     }
 };
 
-# A direct view derives nominal type and nullability from the field.
 def view: Fn(
     String,
     Bool,

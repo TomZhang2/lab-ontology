@@ -1,6 +1,5 @@
 pub mod classifications;
 pub mod metric_values;
-# IC 类型声明与模型准备配置
 pub mod inventory;
 pub mod component_health;
 mod profile;
@@ -57,7 +56,7 @@ use self::profile as profile;
 use ontology::relations as r;
 use ontology::ontology as edsl;
 use ontology::semantic as domain;
-# 独立根静态登记；成员字段和内嵌结构无需另列。
+# 仅登记独立根类型；成员字段和内嵌结构无需另列。
 def revision: String = "icloud-typed-v1";
 def roots: Array(Type) = [
     inventory::IEntNetworkElement.type,

@@ -3,7 +3,6 @@ pub use super::classifications::{DeviceClass, device_class_domain};
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
 use ontology::knowledge_policy as knowledge_policy;
-# 首批独立声明：Tenant 与 EntNetworkElement，保留现有 transform 名称和源编码。
 use ontology::model as m;
 use ontology::groups as g;
 use ontology::scalars as s;
@@ -46,10 +45,10 @@ type DeviceStatus = enum {
 type IEntNetworkElement = struct {
     @edsl::field_role(edsl::FieldRole::Appellation)
     @g::search("device_alias")
-    alias: String,
+    alias: Option(String),
     @edsl::field_role(edsl::FieldRole::Classification)
     @g::exact("device_class_raw")
-    classification: String,
+    classification: Option(String),
     @m::column("unifiedStatus")
     @g::exact_field
     unified_status: Option(DeviceStatus),
@@ -57,53 +56,53 @@ type IEntNetworkElement = struct {
     id: NetworkDeviceById,
     @m::column("tenantId")
     @g::exact("device_tenant_id")
-    tenant_id: domain::Reference(TenantById),
+    tenant_id: Option(domain::Reference(TenantById)),
     @m::column("projectId")
-    project_id: domain::Reference(site::SiteById),
+    project_id: Option(domain::Reference(site::SiteById)),
     @m::column("refParentSubnet")
-    ref_parent_subnet: domain::Reference(site::SiteById),
+    ref_parent_subnet: Option(domain::Reference(site::SiteById)),
     @edsl::field_role(edsl::FieldRole::Appellation)
     @g::search("device_name")
     name: String,
-    # 沿用现有 Local 毫秒假定，未在本次迁移中确认生产时钟单位。
+    # 时钟单位暂按 Local 毫秒，待生产确认
     @m::column("createTime")
     @g::epoch_millis("device_create_ms")
-    create_time: s::EpochMillis,
+    create_time: Option(s::EpochMillis),
     @g::search("device_mac")
-    mac: String,
+    mac: Option(String),
     @m::column("ipAddress")
     @g::search("device_ip_address")
     @g::ipv4_view("device_ip_address_ipv4")
     @edsl::dimension_alias("device_ip_address", "设备台账 IP")
     @edsl::localized_dimension("device_ip_address", "zh-CN", "网络设备台账 IP", "设备台账登记的网络设备 IP 地址。")
     @edsl::localized_dimension("device_ip_address_ipv4", "zh-CN", "网络设备台账 IP（IPv4）", "设备台账登记的网络设备 IP 地址。")
-    ip_address: String,
+    ip_address: Option(String),
     @edsl::field_role(edsl::FieldRole::Classification)
     @g::search("device_manufacturer")
-    manufacturer: String,
+    manufacturer: Option(String),
     @m::column("location")
     @g::search_field
-    location: String,
+    location: Option(String),
     @m::column("typeId")
     @g::exact_field
     type_id: String,
     @m::column("version")
     @g::search_field
-    version: String,
+    version: Option(String),
     @m::column("timeZone")
     @g::exact_field
-    time_zone: s::TimeZone,
+    time_zone: Option(s::TimeZone),
     @m::column("sn")
     @g::search_field
-    sn: String,
+    sn: Option(String),
     @m::column("sn")
-    serial_identity: DeviceBySerial,
+    serial_identity: Option(DeviceBySerial),
     @m::column("productName")
     @g::search_field
-    product_name: String,
+    product_name: Option(String),
     @m::column("language")
     @g::exact_field
-    language: String,
+    language: Option(String),
     @m::column("remark")
     @g::search("remark")
     raw_remark: Option(String),
@@ -112,7 +111,7 @@ type IEntNetworkElement = struct {
     raw_ref_parent_ne: Option(domain::Reference(NetworkDeviceById)),
     @m::column("neOsVersion")
     @g::search_field
-    ne_os_version: String,
+    ne_os_version: Option(String),
     @m::column("nePatchVersion")
     @g::search_field
     ne_patch_version: Option(String),
@@ -133,7 +132,7 @@ type XTenantView = struct {
     @m::column("TENANT_NAME")
     @g::search("tenant_name")
     @edsl::field_role(edsl::FieldRole::Appellation)
-    name: String,
+    name: Option(String),
 };
 
 def tenant_subject: r::Endpoint = domain::endpoint(XTenantView.type, "id");

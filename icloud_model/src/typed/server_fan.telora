@@ -4,7 +4,6 @@ use super::component_health as health;
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
 use ontology::knowledge_policy as knowledge_policy;
-# ServerFan独立声明，部件主身份与来源父资源角色分开
 use super::inventory as i;
 use super::server as server;
 use ontology::model as m;
@@ -39,23 +38,23 @@ type PhysicalServerFan = struct {
     @edsl::field_role(edsl::FieldRole::Appellation)
     name: String,
     @m::column("parentResId")
-    parent_res_id: domain::Reference(server::ServerByOriginId),
+    parent_res_id: Option(domain::Reference(server::ServerByOriginId)),
     @m::column("tenantId")
-    tenant_id: domain::Reference(i::TenantById),
+    tenant_id: Option(domain::Reference(i::TenantById)),
     @g::search("server_fan_manufacturer")
-    manufacturer: String,
+    manufacturer: Option(String),
     @m::column("sn")
     @g::search_field
-    sn: String,
+    sn: Option(String),
     @m::column("slotId")
     @g::view("slot_id", True, g::numeric_filters)
-    slot_id: Int,
+    slot_id: Option(Int),
     @m::column("unifiedHealthStatus")
     @g::view("unified_health_status", True, g::equality_filters)
     unified_status: Option(health::FanHealthStatus),
     @m::column("projectId")
     @g::exact("project_id")
-    raw_project_id: domain::Reference(site::SiteById),
+    raw_project_id: Option(domain::Reference(site::SiteById)),
 };
 
 def subject: r::Endpoint = domain::endpoint(PhysicalServerFan.type, "id");

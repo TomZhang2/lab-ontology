@@ -2,7 +2,6 @@ use super::site as site;
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
 use ontology::knowledge_policy as knowledge_policy;
-# 服务器组件来源：parent 使用服务器原始身份，不以服务 ID 替代。
 use super::inventory as i;
 use super::server as server;
 use super::server_network_adapter as adapter;
@@ -26,28 +25,28 @@ type PhysicalServerPort = struct {
     raw_name: String,
     @m::column("tenantId")
     @g::exact("tenant_id")
-    raw_tenant_id: domain::Reference(i::TenantById),
+    raw_tenant_id: Option(domain::Reference(i::TenantById)),
     @m::column("id")
     @g::exact("id")
     raw_id: ServerPortById,
     @m::column("portType")
     @g::exact_field
-    port_type: ServerPortType,
+    port_type: Option(ServerPortType),
     @m::column("linkStatus")
     @g::exact_field
-    link_status: ServerPortLinkStatus,
+    link_status: Option(ServerPortLinkStatus),
     @m::column("cardResId")
     @g::exact_field
     card_res_id: Option(domain::Reference(adapter::ServerNetworkAdapterById)),
     @m::column("macAddress")
     @g::search_field
-    mac_address: String,
+    mac_address: Option(String),
     @m::column("projectId")
     @g::exact("project_id")
-    raw_project_id: domain::Reference(site::SiteById),
+    raw_project_id: Option(domain::Reference(site::SiteById)),
     @m::column("parentResId")
     @g::exact("parent_res_id")
-    raw_parent_res_id: domain::Reference(server::ServerByOriginId),
+    raw_parent_res_id: Option(domain::Reference(server::ServerByOriginId)),
 };
 
 def subject: r::Endpoint = domain::endpoint(PhysicalServerPort.type, "raw_id");

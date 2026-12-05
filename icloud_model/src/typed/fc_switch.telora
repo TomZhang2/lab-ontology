@@ -3,7 +3,7 @@ use ontology::quantity as presentation;
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
 use ontology::knowledge_policy as knowledge_policy;
-# FC 交换机来源：分类不隐含范围过滤，容量字段不作未声明的单位换算。
+# 分类不隐含范围过滤，容量字段不提供隐式单位换算
 use super::inventory as i;
 use super::site as site;
 use super::current_alarm as alarm;
@@ -36,16 +36,16 @@ type FCSwitchDevice = struct {
     ne_os_version: Option(String),
     @m::column("usedCapacityRate")
     @g::view("used_capacity_rate", True, g::numeric_filters)
-    used_capacity_rate: Ratio,
+    used_capacity_rate: Option(Ratio),
     @m::column("totalStoragePoolCapacity")
     @g::view("total_storage_pool_capacity", True, g::numeric_filters)
-    total_storage_pool_capacity: Megabytes,
+    total_storage_pool_capacity: Option(Megabytes),
     @m::column("unUsedCapacity")
     @g::view("un_used_capacity", True, g::numeric_filters)
-    un_used_capacity: Megabytes,
+    un_used_capacity: Option(Megabytes),
     @m::column("nativeId")
     @g::exact("native_id")
-    raw_native_id: String,
+    raw_native_id: Option(String),
     @m::column("name")
     @g::search("name")
     @edsl::field_role(edsl::FieldRole::Appellation)
@@ -57,71 +57,71 @@ type FCSwitchDevice = struct {
         True,
         g::numeric_filters
     )
-    created_at: s::EpochMillis,
+    created_at: Option(s::EpochMillis),
     @m::column("regionId")
     @g::exact_field
-    region_id: String,
+    region_id: Option(String),
     @m::column("tenantId")
     @g::exact("tenant_id")
-    raw_tenant_id: domain::Reference(i::TenantById),
+    raw_tenant_id: Option(domain::Reference(i::TenantById)),
     @m::column("id")
     @g::exact("id")
     raw_id: FcSwitchById,
     @m::column("belongSeries")
     @g::search_field
-    belong_series: String,
+    belong_series: Option(String),
     @m::column("projectId")
     @g::exact("project_id")
-    raw_project_id: domain::Reference(site::SiteById),
+    raw_project_id: Option(domain::Reference(site::SiteById)),
     @m::column("hotPatchVersion")
     @g::search_field
     hot_patch_version: Option(String),
     @m::column("parentResId")
     @g::exact("parent_res_id")
-    raw_parent_res_id: domain::Reference(site::SiteById),
+    raw_parent_res_id: Option(domain::Reference(site::SiteById)),
     @m::column("unifiedStatus")
     @g::exact_field
     unified_status: Option(i::DeviceStatus),
     @m::column("usedCapacity")
     @g::view("used_capacity", True, g::numeric_filters)
-    used_capacity: Megabytes,
+    used_capacity: Option(Megabytes),
     @m::column("totalCapacity")
     @g::view("total_capacity", True, g::numeric_filters)
-    total_capacity: Megabytes,
+    total_capacity: Option(Megabytes),
     @m::column("manufacturer")
     @g::search("manufacturer")
-    raw_manufacturer: String,
+    raw_manufacturer: Option(String),
     @m::column("sn")
     @g::search_field
-    sn: String,
+    sn: Option(String),
     @m::column("productmodel")
     @g::search_field
-    productmodel: String,
+    productmodel: Option(String),
     @m::column("location")
     @g::search_field
-    location: String,
+    location: Option(String),
     @m::column("ipAddress")
     @g::search("ip_address")
     @g::ipv4_view("ip_address_ipv4")
-    raw_ip_address: String,
+    raw_ip_address: Option(String),
     @m::column("version")
     @g::search_field
-    version: String,
+    version: Option(String),
     @m::column("virtualFabricId")
     @g::exact_field
-    virtual_fabric_id: String,
+    virtual_fabric_id: Option(String),
     @m::column("portNum")
     @g::view("port_num", True, g::numeric_filters)
-    port_num: PortCount,
+    port_num: Option(PortCount),
     @m::column("domainId")
     @g::exact_field
-    domain_id: String,
+    domain_id: Option(String),
     @m::column("fabricWwn")
     @g::search_field
-    fabric_wwn: String,
+    fabric_wwn: Option(String),
     @m::column("wwn")
     @g::search_field
-    wwn: String,
+    wwn: Option(String),
 };
 
 def subject: r::Endpoint = domain::endpoint(FCSwitchDevice.type, "raw_id");

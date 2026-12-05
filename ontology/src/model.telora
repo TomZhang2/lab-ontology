@@ -1,5 +1,3 @@
-# RFC 0002 阶段 A：独立的对象身份、记录粒度和角色映射。
-# 此入口只准备声明，不连接数据库，不授予查询或图遍历能力。
 use std::array as array;
 use std::dict as dict;
 use std::pipeline as pipeline;

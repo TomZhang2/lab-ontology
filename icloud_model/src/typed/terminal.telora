@@ -1,7 +1,6 @@
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
 use ontology::knowledge_policy as knowledge_policy;
-# 终端来源独立声明：时间单位仍待生产确认。
 use super::inventory as i;
 use super::site as sites;
 use super::pon_device as pons;
@@ -33,51 +32,51 @@ type EntTerminalElement = struct {
     raw_tenant_id: domain::Reference(i::TenantById),
     @m::column("projectId")
     @g::exact("project_id")
-    raw_project_id: domain::Reference(sites::SiteById),
+    raw_project_id: Option(domain::Reference(sites::SiteById)),
     @m::column("resId")
     @g::exact("res_id")
     raw_res_id: TerminalById,
     @m::column("mac")
     @g::search("mac")
-    raw_mac: String,
+    raw_mac: Option(String),
     @m::column("name")
     @g::search("name")
     @edsl::field_role(edsl::FieldRole::Appellation)
-    raw_name: String,
+    raw_name: Option(String),
     @m::column("ip")
     @g::search_field
     @g::ipv4_view("ip_ipv4")
-    ip: String,
+    ip: Option(String),
     @m::column("ipv6")
     @g::search_field
-    ipv6: String,
+    ipv6: Option(String),
     @m::column("status")
     @g::exact_field
-    status: TerminalDeviceStatus,
+    status: Option(TerminalDeviceStatus),
     @m::column("type")
     @g::exact_field
-    type: TerminalDeviceType,
+    type: Option(TerminalDeviceType),
     @m::column("vendor")
     @g::search_field
-    vendor: String,
+    vendor: Option(String),
     @m::column("model")
     @g::search("model")
-    raw_model: String,
+    raw_model: Option(String),
     @m::column("serialNumber")
     @g::search_field
-    serial_number: String,
+    serial_number: Option(String),
     @m::column("osName")
     @g::search_field
-    os_name: String,
+    os_name: Option(String),
     @m::column("priority")
     @g::exact_field
-    priority: TerminalDevicePriority,
+    priority: Option(TerminalDevicePriority),
     @m::column("source")
     @g::exact_field
-    source: TerminalDeviceSource,
+    source: Option(TerminalDeviceSource),
     @m::column("remark")
     @g::search("remark")
-    raw_remark: String,
+    raw_remark: Option(String),
     @m::column("accessDeviceId")
     @g::exact("access_device_id")
     @domain::targets(
@@ -86,10 +85,10 @@ type EntTerminalElement = struct {
             {name: "pon", identity: pons::PonElementById.type}.ty!(domain::ReferenceTarget)
         ]
     )
-    access_device_id: domain::Reference(String),
+    access_device_id: Option(domain::Reference(String)),
     @m::column("accessIfName")
     @g::search_field
-    access_if_name: String,
+    access_if_name: Option(String),
     @m::column("vlanId")
     @g::field_view(
         g::dimension_group("integer", Int.type, True, g::numeric_filters),
@@ -97,10 +96,10 @@ type EntTerminalElement = struct {
         True,
         g::numeric_filters
     )
-    vlan_id: Int,
+    vlan_id: Option(Int),
     @m::column("siteId")
     @g::exact("site_id")
-    raw_site_id: domain::Reference(sites::SiteById),
+    raw_site_id: Option(domain::Reference(sites::SiteById)),
     @m::column("unauthorized")
     @g::field_view(
         g::dimension_group("integer", Int.type, True, g::numeric_filters),
@@ -108,7 +107,7 @@ type EntTerminalElement = struct {
         True,
         g::numeric_filters
     )
-    unauthorized: Int,
+    unauthorized: Option(Int),
     @m::column("isBlocked")
     @g::field_view(
         g::dimension_group("integer", Int.type, True, g::numeric_filters),
@@ -116,11 +115,11 @@ type EntTerminalElement = struct {
         True,
         g::numeric_filters
     )
-    is_blocked: Int,
+    is_blocked: Option(Int),
     @m::column("blockStatus")
     @g::exact_field
-    block_status: TerminalDeviceBlockStatus,
-    # 沿用旧 UTC 毫秒假定；来源整数时钟单位尚待确认。
+    block_status: Option(TerminalDeviceBlockStatus),
+    # 时钟单位暂按 UTC 毫秒，待生产确认
     @m::column("blockTime")
     @g::field_view(
         g::dimension_group("utc_epoch", s::EpochMillis.type, True, g::numeric_filters),
@@ -128,7 +127,7 @@ type EntTerminalElement = struct {
         True,
         g::numeric_filters
     )
-    block_time: s::EpochMillis,
+    block_time: Option(s::EpochMillis),
 };
 
 def subject: r::Endpoint = domain::endpoint(EntTerminalElement.type, "raw_res_id");

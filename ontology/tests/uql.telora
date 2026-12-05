@@ -7,7 +7,6 @@ use std::string as string;
 use std::test as test;
 use std::value::{Value};
 
-# Same context is reused across every renderer clause and nested query.
 def source: (qb::BuildCtx, qb::Source) = qb::source_with_hint(
     qb::build_context(),
     "events",
@@ -175,7 +174,7 @@ pub def documented_string_functions_and_direct_lower: test::Test = test::should_
         if scalar(qb::ScalarFunction::RegexMatch, [id, needle.1]) != "(regexp_count(`select`.`id`, ?) > 0)" {
             fail!("regex match lost its regexp_count form", scalar(qb::ScalarFunction::RegexMatch, [id, needle.1]))
         } else { () };
-        # OQ-5: the engine's lower() folds A-Z only, matching the AST contract.
+        # The engine's lower() folds A-Z only, matching the AST contract.
         if scalar(qb::ScalarFunction::Lower, [needle.1]) != "lower(?)" {
             fail!("lower must render the engine function directly", scalar(qb::ScalarFunction::Lower, [needle.1]))
         } else { () }
@@ -429,8 +428,6 @@ pub def invalid_final_take_is_rejected: test::Test = test::should_fail_with(
     "final take must be an integer in 1..500"
 );
 
-# Runtime cases exercise every top-level QueryPlan variant, nested comparisons,
-# scopes, CASE aggregate semantics, latest staging and partitioned Top-N.
 def scoped: qb::Plan = {...plan, sources: [{...source.1, scope: Some(predicate)}]};
 def correlated: qb::Exists = qb::exists(
     peer.1,
@@ -1024,9 +1021,9 @@ pub def ranked_keys_use_direct_scalar_subquery: test::Test = test::should_ok(
         } else { () }
     }
 );
-# The §6.1 count shape: the aggregate argument is a constant binding allocated
-# BEFORE the predicate's binding, but the CASE text places the predicate first,
-# so the expansion must follow text order, not allocation order.
+# The aggregate argument is a constant binding allocated BEFORE the predicate's
+# binding, but the CASE text places the predicate first, so the expansion must
+# follow text order, not allocation order.
 def agg_order_arg: (qb::BuildCtx, qb::Expr) = qb::bind(qb::build_context(), qb::Val::Int(1));
 def agg_order_filter: (qb::BuildCtx, qb::Expr) = qb::bind(agg_order_arg.0, qb::Val::String("active"));
 def agg_order_predicate: qb::Expr = qb::scalar(

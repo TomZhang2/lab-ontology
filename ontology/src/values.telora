@@ -1,4 +1,3 @@
-# 可复用业务值域与源编码映射；只准备 transform 所需的离散值语义。
 use crate::model as m;
 use crate::property_contract as contract;
 use crate::enum_values as ev;
@@ -455,7 +454,6 @@ pub use self::{
     binding_facts
 };
 
-# 显式严格构造，用于诊断和检查需要立即拒绝的调用方。
 # 编码来自 variant property；Domain 只是 transform 的准备描述。
 def from_enum: for(Business, Wire) Fn(
     String,

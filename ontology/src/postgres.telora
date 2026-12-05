@@ -104,7 +104,6 @@ type Arguments = struct {
     ctx: RenderCtx
 };
 
-# The build context owns placeholder assignments; rendering only resolves handles.
 pub def emit_expr: Fn(qb::Expr, RenderCtx) -> Emitted = fn(expr, ctx) {
     match expr {
         qb::Expr::Parameter(index) => if index >= 0 {
@@ -1317,10 +1316,6 @@ def emit_joined_groups: Fn(qb::JoinedGroups, Bool, RenderCtx) -> Emitted = fn(jo
     }
 };
 
-# The single PG AST boundary remains a candidate until the dialect contract
-# (notably set projection types) is proven by cross-dialect execution.
-# A nonempty typed projection merges the final result renaming into the
-# selection layer so the outermost SELECT carries ordering and LIMIT.
 pub def build_query_projected: Fn(qb::QueryAst, Array(String), Array((String, String))) -> qb::Query = fn(ast, columns, typed_projection) {
     let raw = ast.plan;
     let builder = ast.ctx;

@@ -2,8 +2,6 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 
-// telora -C ontology eval @test/grouping_policy:runtime_cases > "$TMPDIR/grouping.json"
-// node ontology/tests/grouping-policy-runtime.mjs "$TMPDIR/grouping.json"
 const cases=JSON.parse(readFileSync(process.argv[2]??0,'utf8'));
 const db=new DatabaseSync(':memory:');
 try {

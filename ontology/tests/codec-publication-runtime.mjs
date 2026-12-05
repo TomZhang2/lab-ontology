@@ -1,5 +1,3 @@
-// bin/telora -C ontology eval @test/publication:runtime_contract > "$TMPDIR/contract.json"
-// node ontology/tests/codec-publication-runtime.mjs "$TMPDIR/contract.json" /path/to/telora-model.ts
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';

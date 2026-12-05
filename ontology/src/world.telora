@@ -1,4 +1,3 @@
-# World 定义模型边界；引用类型与内嵌知识由统一路径自动收集。
 use crate::model as m;
 use crate::transform as t;
 use crate::relations as r;
@@ -28,7 +27,6 @@ type World = struct {
     links: Array(r::Link),
     profile: qb::PlanProfile,
 };
-# 索引构造同时检查名称；发现出的内容无需再证明覆盖。
 def from_definitions_with_entities: Fn(
     String,
     Array(t::LocalDefinition),

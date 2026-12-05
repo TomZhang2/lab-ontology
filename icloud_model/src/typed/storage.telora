@@ -3,7 +3,6 @@ use ontology::semantic as domain;
 use ontology::samples as samples;
 use ontology::enum_values as ev;
 use ontology::knowledge_policy as knowledge_policy;
-# 存储资源独立声明，只准备transform所需契约
 use super::inventory as i;
 use super::site as site;
 use ontology::model as m;
@@ -49,80 +48,80 @@ type HuaweiStorageDevice = struct {
     @domain::count("storage_device_named_count")
     name: String,
     @m::column("tenantId")
-    tenant_id: domain::Reference(i::TenantById),
+    tenant_id: Option(domain::Reference(i::TenantById)),
     @m::column("parentResId")
-    parent_res_id: domain::Reference(site::SiteById),
+    parent_res_id: Option(domain::Reference(site::SiteById)),
     @m::column("projectId")
-    project_id: domain::Reference(site::SiteById),
+    project_id: Option(domain::Reference(site::SiteById)),
     @m::column("subClassName")
     @g::exact("storage_device_subclass")
     @edsl::field_role(edsl::FieldRole::Appellation)
-    sub_class_name: StorageDeviceSubclass,
+    sub_class_name: Option(StorageDeviceSubclass),
     @m::column("usedCapacityRate")
     @g::view("used_capacity_rate", True, g::numeric_filters)
-    used_capacity_rate: Ratio,
+    used_capacity_rate: Option(Ratio),
     @m::column("totalStoragePoolCapacity")
     @g::view("total_storage_pool_capacity", True, g::numeric_filters)
-    total_storage_pool_capacity: Megabytes,
+    total_storage_pool_capacity: Option(Megabytes),
     @m::column("unUsedCapacity")
     @g::view("un_used_capacity", True, g::numeric_filters)
-    un_used_capacity: Megabytes,
+    un_used_capacity: Option(Megabytes),
     @m::column("nativeId")
     @g::exact("native_id")
-    raw_native_id: String,
+    raw_native_id: Option(String),
     @m::column("createTime")
     @g::view("create_time", True, g::numeric_filters)
-    created_at: s::EpochMillis,
+    created_at: Option(s::EpochMillis),
     @m::column("regionId")
     @g::exact_field
-    region_id: String,
+    region_id: Option(String),
     @m::column("belongSeries")
     @g::search_field
-    belong_series: String,
+    belong_series: Option(String),
     @m::column("hotPatchVersion")
     @g::search_field
     hot_patch_version: Option(String),
     @m::column("deviceType")
     @g::exact_field
-    device_type: StorageDeviceDeviceType,
+    device_type: Option(StorageDeviceDeviceType),
     @m::column("unifiedStatus")
     @g::exact_field
     unified_status: Option(i::DeviceStatus),
     @m::column("usedCapacity")
     @g::view("used_capacity", True, g::numeric_filters)
-    used_capacity: Megabytes,
+    used_capacity: Option(Megabytes),
     @m::column("totalCapacity")
     @g::view("total_capacity", True, g::numeric_filters)
     @samples::field(
         capacity_statistics,
         [{statistic: samples::Statistic::Sum, publish: "storage_total_capacity"}]
     )
-    total_capacity: Megabytes,
+    total_capacity: Option(Megabytes),
     @m::column("manufacturer")
     @g::search("manufacturer")
     @edsl::field_role(edsl::FieldRole::Classification)
-    raw_manufacturer: String,
+    raw_manufacturer: Option(String),
     @m::column("sn")
     @g::search_field
-    sn: String,
+    sn: Option(String),
     @m::column("sn")
-    serial_identity: StorageBySerial,
+    serial_identity: Option(StorageBySerial),
     @m::column("productmodel")
     @g::search_field
-    productmodel: String,
+    productmodel: Option(String),
     @m::column("location")
     @g::search_field
-    location: String,
+    location: Option(String),
     @m::column("ipAddress")
     @g::search("ip_address")
     @g::ipv4_view("ip_address_ipv4")
     @edsl::dimension_alias("ip_address", "设备台账 IP")
     @edsl::localized_dimension("ip_address", "zh-CN", "存储设备台账 IP", "设备台账登记的存储设备 IP 地址。")
     @edsl::localized_dimension("ip_address_ipv4", "zh-CN", "存储设备台账 IP（IPv4）", "设备台账登记的存储设备 IP 地址。")
-    raw_ip_address: String,
+    raw_ip_address: Option(String),
     @m::column("version")
     @g::search_field
-    version: String,
+    version: Option(String),
 };
 
 def subject: r::Endpoint = domain::endpoint(HuaweiStorageDevice.type, "id");

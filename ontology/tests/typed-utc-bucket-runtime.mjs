@@ -12,7 +12,6 @@ const insert=db.prepare('INSERT INTO samples VALUES(?,?,?,?)');
 for(const [i,[ts,value]]of samples.entries())insert.run(i,new Date(ts).toISOString(),Date.parse(ts),value);
 insert.run(samples.length,'2026-05-03T00:00:00.000Z',null,7);
 const rows=db.prepare('SELECT ts,epoch,value FROM samples').all();
-// Pass the independent DARI checkout as the second argument.
 const dariRoot=process.argv[3];
 if(!dariRoot)throw Error('Usage: node typed-utc-bucket-runtime.mjs <cases.json> <dari-checkout>');
 const {utcBucket,calendarBucket,registerCalendarFunctions}=await import(pathToFileURL(resolve(dariRoot,'packages/dari-core/src/calendar.ts')).href);

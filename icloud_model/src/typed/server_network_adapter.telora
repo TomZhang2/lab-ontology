@@ -4,7 +4,6 @@ use super::site as site;
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
 use ontology::knowledge_policy as knowledge_policy;
-# 服务器组件来源：parent 使用服务器原始身份，不以服务 ID 替代。
 use super::inventory as i;
 use super::server as server;
 use ontology::model as m;
@@ -41,43 +40,43 @@ type PhysicalServerNetworkAdapter = struct {
     raw_name: String,
     @m::column("tenantId")
     @g::exact("tenant_id")
-    raw_tenant_id: domain::Reference(i::TenantById),
+    raw_tenant_id: Option(domain::Reference(i::TenantById)),
     @m::column("id")
     @g::exact("id")
     raw_id: ServerNetworkAdapterById,
     @m::column("parentResId")
     @g::exact("parent_res_id")
-    raw_parent_res_id: domain::Reference(server::ServerByOriginId),
+    raw_parent_res_id: Option(domain::Reference(server::ServerByOriginId)),
     @m::column("position")
     @g::search_field
-    position: String,
+    position: Option(String),
     @m::column("cardModel")
     @g::exact_field
-    card_model: String,
+    card_model: Option(String),
     @m::column("cardManufacturer")
     @g::search_field
-    card_manufacturer: String,
+    card_manufacturer: Option(String),
     @m::column("healthState")
     @g::view("health_state", True, g::equality_filters)
-    health_state: ServerNetworkAdapterHealthState,
+    health_state: Option(ServerNetworkAdapterHealthState),
     @m::column("driverVersion")
     @g::search_field
-    driver_version: String,
+    driver_version: Option(String),
     @m::column("driverName")
     @g::search_field
-    driver_name: String,
+    driver_name: Option(String),
     @m::column("createTime")
     @g::view("create_time", True, g::numeric_filters)
-    created_at: s::EpochMillis,
+    created_at: Option(s::EpochMillis),
     @m::column("nativeId")
     @g::exact("native_id")
-    raw_native_id: String,
+    raw_native_id: Option(String),
     @m::column("projectId")
     @g::exact("project_id")
-    raw_project_id: domain::Reference(site::SiteById),
+    raw_project_id: Option(domain::Reference(site::SiteById)),
     @m::column("model")
     @g::search("model")
-    raw_model: String,
+    raw_model: Option(String),
 };
 
 def subject: r::Endpoint = domain::endpoint(PhysicalServerNetworkAdapter.type, "raw_id");

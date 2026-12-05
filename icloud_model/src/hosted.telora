@@ -1,3 +1,1 @@
-# 显式 hosted 入口复用默认服务；当前只挂载 typed transform。
-# 知识发现延后，不在此入口初始化或发布。
 pub use crate::{MainService};

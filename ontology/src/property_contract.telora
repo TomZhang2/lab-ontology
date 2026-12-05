@@ -1,4 +1,3 @@
-# 声明入口与局部发布边界共用的名称约束。
 use crate::query as q;
 use std::pipeline as pipeline;
 

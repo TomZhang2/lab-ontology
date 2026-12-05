@@ -1,56 +1,19 @@
 use std::seq as seq;
-# ontology/src/query.telora
-#
-# QueryBuilder: a domain-neutral Plan vocabulary and immutable construction
-# context. This package knows nothing about ontologies, enterprises,
-# metrics, dimensions or question phrasing. External dependents import the
-# public module as `ontology/query`; package-internal code uses `@src/query`.
 use std::array as array;
 use std::string as string;
 use std::regex as regex;
 use std::value::{ScalarValue as Val};
 
-# ---------------------------------------------------------------------------
-# Public value type: dynamic values flowing into bindings.
-#
-# `Val` re-exports the standard closed `ScalarValue` enum. Its JSON codec
-# representation lets runtime values cross the
-# JSON boundary as native scalar JSON: Val.Int(3) <-> 3, Val.Float(3.5) <-> 3.5,
-# Val.String("abc") <-> "abc", Val.Bool(true) <-> true, Val.None <-> null. Query.bindings therefore
-# encodes as a native JSON scalar array (e.g. [3, "abc"]) with no variant
-# wrapper such as {"Int": 3} or {"String": "abc"}.  This property only
-# affects the codec boundary; inside Telora `Val` variants are unchanged and
-# SQL placeholder/binding-order/lowering semantics are unaffected.
-# ---------------------------------------------------------------------------
-# ---------------------------------------------------------------------------
-# Dialect-independent materialization result: SQL text and scalar bindings.
-# ---------------------------------------------------------------------------
 type Query = struct {
     sql: String,
     bindings: Array(Val),
 };
 
-# ---------------------------------------------------------------------------
-# Expressions.
-# ---------------------------------------------------------------------------
 type ColumnRef = struct {
     source: String,
     column: String,
 };
 
-# ScalarFunction is the closed scalar vocabulary.  `Substr` is the required
-# SQLite scalar (`substr(value, start[, length])`); `Instr` finds the first
-# occurrence of a needle (`instr(haystack, needle)`, 1-based, 0 when absent);
-# `If` is the conditional (`CASE WHEN cond THEN t ELSE e END`); `Add`/`Sub`
-# are the necessary integer arithmetic primitives; `Lower` is the case
-# normalizer (`lower(value)`), which in the default SQLite build folds ASCII
-# A-Z only, so `lower(a) = lower(b)` is the closed way to do case-insensitive
-# comparison; `Length` (`length(value)`) is the character count of a text
-# value.
-# The remaining variants are operator-style scalar predicates/logic rendered
-# with SQLite operator syntax.  The AST is closed: no raw SQL fragment, no
-# arbitrary function name/operator and no identifier can escape through this
-# vocabulary.  Semantics never change with the profile or the caller.
 type UtcBucketUnit = enum {
     Year,
     Quarter,
@@ -82,6 +45,7 @@ type ScalarFunction = enum {
     Sub,
     # SQL division; pair ranking casts to double precision and guards zero.
     Div,
+    # Folds ASCII A-Z only.
     Lower,
     Length,
     UtcDaysAgo,
@@ -142,10 +106,7 @@ type LatestOrder = struct {
     ties: Array(ColumnRef)
 };
 
-# `filter` is the aggregate-local row predicate (SQLite
-# `FILTER (WHERE ...)`).  It only narrows this aggregate's input rows and is
-# never merged into the global WHERE.  The predicate reuses the closed Expr,
-# profile, arity, identifier and binding boundaries.
+# Aggregate-local row filter; narrows only this aggregate's input rows.
 type AggregateCall = struct {
     function: AggregateFunction,
     arg: Expr,
@@ -155,9 +116,6 @@ type AggregateCall = struct {
     latest: Option(LatestOrder),
 };
 
-# A restricted arithmetic combination of declared aggregates. Operands resolve
-# to projected measures or validated internal dependencies; only projected
-# items become result columns. Dependencies must be acyclic.
 type ComputedOp = enum {
     Add,
     Sub,
@@ -182,7 +140,6 @@ type NamedExprItem = struct {
     alias: String
 };
 
-# Comparison operators for aggregate-result (HAVING) predicates.
 type HavingOp = enum {
     Eq,
     Ne,
@@ -192,35 +149,23 @@ type HavingOp = enum {
     Ge,
 };
 
-# The measure of an aggregate-result predicate.
-#   HavingMeasure.Ref(AggregateRef)   names a projected aggregate/computed aggregate alias
-#                        (the top-level HAVING case);
-#   HavingMeasure.Call(AggregateCall) is a direct aggregate expression such as
-#                        count(child.id) used inside a nested aggregate body
-#                        (grouped EXISTS or the inner relation of count_groups).
 type HavingMeasure = enum {
     Ref(AggregateRef),
     Call(AggregateCall),
 };
 
-# One aggregate-result predicate: `<measure> <op> <threshold>`.
-# `threshold` is a dynamic scalar that always enters SQL as a `?` binding.
 type Having = struct {
     op: HavingOp,
     measure: HavingMeasure,
     threshold: Expr,
 };
 
-# ---------------------------------------------------------------------------
-# Relations and plan structure.
-# ---------------------------------------------------------------------------
 type Source = struct {
     alias: String,
     table: String,
     scope: Option(Expr),
 };
 
-# Construction-time identifiers are stable across all dialect renderers.
 type BuildCtx = struct {
     source_aliases: Array(String),
     projection_aliases: Array(String),
@@ -349,19 +294,11 @@ type JoinKind = enum {
     Left,
 };
 
-# A single equality between two source-qualified columns.  It is the atom of
-# `JoinCondition` and of a correlated `Exists` predicate; the two sides are
-# distinguished by role/alias, never by position in any business model.
 type ColumnEq = struct {
     left: ColumnRef,
     right: ColumnRef,
 };
 
-# Closed ON-clause predicate tree for `Join.condition`: equality atoms combined
-# by `ScalarFunction.And`/`ScalarFunction.Or` over non-empty arrays.  This expresses role aliases of the
-# same physical table (each alias is an ordinary `Source`) and composite
-# conditions such as `a.col = b.col AND (a.x = c.x OR a.y = c.y)`.  No raw SQL
-# fragment, no open function name and no identifier escape.
 type JoinCondition = enum {
     Eq(ColumnEq),
     Predicate(Expr),
@@ -376,42 +313,13 @@ type Join = struct {
     condition: JoinCondition,
 };
 
-# Correlated peer existence body: one ordered endpoint-exchange branch of a
-# two-participant pairing.  Both equalities follow the correlated-EXISTS
-# convention (`left` = outer hub role column, `right` = inner participant key
-# column): `origin` connects the hub endpoint column that must hold the origin
-# participant's key to that participant's inner key column, `peer` the same for
-# the peer participant.
 type PeerBranch = struct {
     origin: ColumnEq,
     peer: ColumnEq,
 };
 
-# Correlated paired-endpoint (peer) existence.  The predicate keeps a hub base
-# row when its two mutually exclusive endpoints are occupied by the ORIGIN and
-# PEER participants (each identified by its own inner source table/alias, not by
-# a bare value), in either endpoint order:
-#
-#   EXISTS (SELECT 1 FROM <origin.table> AS <origin.alias>,
-#                       <peer.table>   AS <peer.alias>
-#           WHERE (branch_a.origin AND branch_a.peer)
-#              OR (branch_b.origin AND branch_b.peer)
-#           [AND origin_filter][AND peer_filter])
-#
-# The two exchange branches are closed and ordered.  Every equality connects a
-# validated outer hub role column to the key column of the corresponding inner
-# participant alias, so a hub endpoint value is only ever interpreted through
-# the participant table the request declared (identity is proven inside the SQL,
-# not by a type label).  Origin/peer filters and key binds belong to their own
-# inner aliases.  The predicate never joins/fans out the hub base grain.
-#
-# `distinct_keys` is the closed structural identity proof used when the two
-# participants belong to the SAME entity/table: the two inner key columns are
-# required to be unequal (`origin.key <> peer.key`) so a single participant row
-# can never occupy both endpoints of the same hub row (self-loop).  For
-# participants of DIFFERENT entities/tables it stays False: the same key value
-# in two different tables is still two different identities, so no bare-key
-# inequality is added.
+# distinct_keys adds origin.key <> peer.key for same-entity peers to prevent
+# self-loops; stays False when origin and peer are different tables.
 type PeerCorr = struct {
     origin: Source,
     peer: Source,
@@ -423,34 +331,6 @@ type PeerCorr = struct {
     exchange: Bool,
 };
 
-# Correlated existence (semi-join) filter.  Rendered as
-#   EXISTS (SELECT 1 FROM <table> AS <alias>
-#           WHERE <left.col = alias.col> [AND ...] [AND <filter>]
-#           [GROUP BY <grouping>] [HAVING <having>])
-# `pairs` entries are ANDed equalities whose `left` is an outer main column and
-# whose `right` is a column of `source.alias`.  When the inner correlation is a
-# closed disjunction of ANDed equalities (e.g. a dual-endpoint hub union
-# `outer.l = alias.key OR outer.r = alias.key`), `alternatives` carries that
-# ordered list: each alternative is a non-empty conjunction of ColumnEq and each
-# equality strictly connects an outer main column (`left`) to an inner source
-# column (`right`).  `pairs` is empty in that mode.  `filter` is an optional
-# extra predicate over the inner source (and, when desired, outer main columns).
-# `grouping`/`having` make this a *correlated aggregate* EXISTS: rows of the
-# inner source that match the correlation are grouped and only groups whose
-# aggregate-result predicate holds make the EXISTS true (e.g. "subjects with at
-# least N matching events").  `peer` is the closed paired-endpoint mode (see
-# `PeerCorr`): when present, `pairs`/`alternatives`/`filter`/`grouping`/`having`
-# are empty and the body is the two-participant exchange predicate.  The
-# subquery is only a predicate: it never fans out the main FROM, so outer
-# COUNT/SUM keep the base grain.  `negated` marks the closed anti-existence
-# form `NOT EXISTS (...)` (subjects with no matching related row); the body is
-# otherwise identical and NULL semantics stay SQL-native.  `link` marks the
-# bounded correlated two-hop body (see `ExistsLink`): the whole A -> B -> C
-# condition stays inside ONE correlated EXISTS, so a fan-out first hop never
-# amplifies the outer A grain.
-# `path` is an ordered sequence of inner JOINs for a correlated relation path.
-# Its aliases and equality conditions are validated in construction order; it
-# is exclusive with the specialized `link` and `peer` bodies.
 type Exists = struct {
     source: Source,
     pairs: Array(ColumnEq),
@@ -464,19 +344,6 @@ type Exists = struct {
     path: Array(Join),
 };
 
-# Bounded correlated two-hop existence body.  A base row A is kept when it has
-# an inner related row B (`Exists.source`, correlated by `Exists.pairs`) which
-# in turn has a related row C (`source`), joined inside the same subquery by
-# `pairs` (each equality connects a column of `Exists.source.alias` to a column
-# of `link.source.alias`).  `filter` optionally constrains C (and, if desired,
-# B / outer main columns). An optional tail adds a third inner hop D; middle
-# alternatives are confined to the B->C join and the tail only joins C->D.
-# Rendered as
-#   EXISTS (SELECT 1 FROM <B> AS <ba>
-#             INNER JOIN <C> AS <ca> ON <link.pairs>
-#           WHERE <Exists.pairs (A -> B)> [AND link.filter])
-# The whole body is a predicate only: inner sources never appear in the outer
-# projection/grouping/joins, so a fan-out A -> B relation does not fan out A.
 type ExistsLink = struct {
     source: Source,
     pairs: Array(ColumnEq),
@@ -490,39 +357,22 @@ type ExistsTail = struct {
     pairs: Array(ColumnEq)
 };
 
-# One declared output column of a `UnionBranch`: an explicit stable name and
-# the expression (over that branch's own source alias) that produces it.
 type UnionColumn = struct {
     name: String,
     expr: Expr,
 };
 
-# One branch of a derived UNION ALL relation: a single physical source projected
-# to the shared, ordered, named output columns with an optional row filter.
-# The branch uses only the closed Expr vocabulary over its own source alias.
 type UnionBranch = struct {
     source: Source,
     outputs: Array(UnionColumn),
     filter: Option(Expr),
 };
 
-# A restricted, composable derived relation: the ordered `branches` are merged
-# with `UNION ALL` and exposed to the outer Plan as a single named source
-# `alias`.  Every branch must project the same non-empty column names in the
-# same order.  It is a normal FROM source: the outer Plan can project, filter,
-# group, aggregate, HAVING, order and partition over the derived columns.  No
-# raw SQL, open function name or schema inference.
 type DerivedSource = struct {
     alias: String,
     branches: Array(UnionBranch),
 };
 
-# Closed set operations between two validated Plan operands: INTERSECT, EXCEPT
-# and UNION with or without duplicate elimination. Each operand is a complete Plan
-# with a non-zero projection and no operand-local ordering/limit/offset/partition
-# (shapes that cannot be embedded without changing meaning).  The result keeps
-# the operands' shared positional projection shape and may be wrapped by an
-# outer `count(1)`.
 type SetOpKind = enum {
     Intersect,
     Except,
@@ -538,18 +388,10 @@ type Ordering = enum {
     Desc,
 };
 
-# A reference to a projected aggregate, addressed by its output alias.
 type AggregateRef = struct {
     alias: String,
 };
 
-# Ordering key: a plain expression, a reference to a projected aggregate
-# measure, or a direct aggregate expression used only for ordering (an internal
-# ordering aggregate that is NOT projected -- e.g. return only the group name
-# but order the groups by `count(...) DESC`).  `OrderKey.AggregateRef` is only valid
-# when the alias matches an AggregateCall in `Plan.projection`;
-# `SelectItem.Aggregate(call)` carries its own AggregateCall and is only valid when the
-# Plan is grouped (it orders by an aggregate of each group).
 type OrderKey = enum {
     Expr(Expr),
     AggregateRef(AggregateRef),
@@ -566,7 +408,7 @@ type Plan = struct {
     sources: Array(Source),
     derived: Option(DerivedSource),
     projection: Array(SelectItem),
-    # Closed dependencies of projected computed measures, never result columns.
+    # Internal dependencies of projected computed measures; omitted from result columns.
     internal_measures: Array(SelectItem),
     filter: Option(Expr),
     exists: Array(Exists),
@@ -581,8 +423,6 @@ type Plan = struct {
     ranked_key_comparisons: Array(RankedKeyComparison),
 };
 
-# Top-level result shape is part of the shared AST.  DISTINCT and set
-# operations cannot be inferred from a plain Plan's projection alone.
 type SetPlan = struct {
     kind: SetOpKind,
     operands: Array(Plan)
@@ -628,7 +468,6 @@ type QueryPlan = enum {
     JoinedGroupCount(JoinedGroups),
 };
 
-# Final business selection runs after joins, aggregation, DISTINCT and set operations.
 type ResultOrder = struct {
     key: Expr,
     direction: Ordering
@@ -647,7 +486,6 @@ def finish: Fn(BuildCtx, QueryPlan) -> QueryAst = fn(ctx, plan) {
     {ctx, plan, selection: None, output_columns: None}
 };
 
-# Only a final global selection or a scalar aggregate proves a public result bound.
 def public_take: Fn(Int) -> Int = fn(n) {
     if n >= 1 && n <= 500 {
         n
@@ -724,10 +562,8 @@ def result_bound: Fn(QueryAst) -> Int = fn(ast) {
     }
 };
 
-# Column identifiers are resolved against the checked result schema by Intent lowering.
-# A nonempty typed projection merges the final result renaming into the selection
-# layer, so the outermost SELECT carries the projection, the ordering and the
-# LIMIT together; the ordering keys keep referencing `__q_result` columns.
+# Nonempty typed_projection merges final renaming into this selection layer;
+# ordering keys reference `__q_result` columns.
 def select_result: Fn(Query, QueryAst, Fn(Expr) -> String, Fn(String) -> String, Array((String, String))) -> Query = fn(query, ast, render, quote, typed_projection) {
     match ast.selection {
         None => query,
@@ -790,27 +626,12 @@ def select_result: Fn(Query, QueryAst, Fn(Expr) -> String, Fn(String) -> String,
     }
 };
 
-# Restricted partitioned Top N stage.  It runs after filter, join, group and
-# aggregate: within each partition (a subset of the selected grouping
-# expressions) the stable ordering keeps the top `take` rows.  The public AST
-# stays closed: no arbitrary window function, frame, raw SQL or identifier
-# escape; dialect renderers materialize the partition as a windowed subquery.
 type PartitionedTopN = struct {
     partition_by: Array(Expr),
     order_by: Array(OrderBy),
     take: Expr,
 };
 
-# A flat, non-recursive inner aggregate specification of a Plan-level scalar
-# aggregate comparison: exactly one grain-proven scalar aggregate over one inner
-# relation, rendered at its use site as a parenthesized scalar subquery
-# `(SELECT <agg>(...) FROM <table> AS <alias> [JOIN ...] [WHERE ...])` that
-# always yields exactly one scalar row.  The inner relation's aliases are
-# private to the subquery and never leak into the outer plan.  Its only
-# expression fields are the aggregate argument, the aggregate-local filter and
-# the optional row filter (all ordinary closed `Expr` row expressions over the
-# inner aliases).  The specification cannot nest another scalar aggregate and is
-# never itself an `Expr`.
 type ScalarSubquery = struct {
     source: Source,
     joins: Array(Join),
@@ -821,55 +642,27 @@ type ScalarSubquery = struct {
     agg_filter: Option(Expr),
 };
 
-# A Plan-level scalar aggregate comparison predicate.  The outer query keeps a
-# row when `<outer> <op> <scalar subquery>`, where the inner side is exactly one
-# grain-proven scalar aggregate over its own relation (see `ScalarSubquery`).
-# `op` is restricted by validation to the closed comparison operators
-# `ScalarFunction.Eq/ScalarFunction.Ne/ScalarFunction.Lt/ScalarFunction.Le/ScalarFunction.Gt/ScalarFunction.Ge`.  The ordered `Plan.scalar_comparisons` array renders
-# as additional parenthesized scalar-subquery predicates in WHERE with
-# deterministic predicate order and bindings.  Expr is not involved: this is a
-# Plan-level WHERE predicate, so the row-expression vocabulary stays closed.
 type ScalarAggregateComparison = struct {
     outer: ColumnRef,
     op: ScalarFunction,
     inner: ScalarSubquery,
 };
 
-# A closed grouped-key scalar subquery (a distinct, separate typed spec; it does
-# not overload or weaken `ScalarSubquery`).  The inner query projects exactly one
-# grouping key (`keys` must validate to exactly one expression), orders the groups
-# by ONE closed aggregate ordering expression (`order`) with a required
-# `direction`, and returns the key of the first group (`LIMIT 1` semantics).  It
-# may carry declared joins and an optional row filter, but no arbitrary
-# projection, HAVING, offset, partition, set operation, nested scalar subquery or
-# raw SQL.  The inner aliases are private to the subquery and never leak into the
-# outer plan.
 type RankedKeySubquery = struct {
     source: Source,
     joins: Array(Join),
     filter: Option(Expr),
     keys: Array(Expr), # exactly one projected/grouped key expression
-    order: AggregateCall, # the one closed aggregate ordering expression
-    direction: Ordering, # Ordering.Asc / Ordering.Desc group rank
+    order: AggregateCall,
+    direction: Ordering,
 };
 
-# A Plan-level ranked grouped-key comparison predicate.  The outer query keeps a
-# row when `<outer> <op> <grouped-key scalar subquery>` (the outer side is a
-# plain `ColumnRef` of a visible outer alias, `op` a closed comparison operator).
-# The ordered `Plan.ranked_key_comparisons` array renders as additional
-# parenthesized scalar select predicates in WHERE with deterministic predicate
-# order and bindings; the outer projection is never changed.  Expr is not
-# involved: this is a Plan-level WHERE predicate, so the row-expression
-# vocabulary stays closed.
 type RankedKeyComparison = struct {
     outer: ColumnRef,
     op: ScalarFunction,
     inner: RankedKeySubquery,
 };
 
-# ---------------------------------------------------------------------------
-# Operator vocabulary and profile.
-# ---------------------------------------------------------------------------
 type Operator = enum {
     Source,
     Project,
@@ -888,8 +681,6 @@ type Operator = enum {
     Partition,
 };
 
-# Upper bound for `PartitionedTopN.take`.  `take` must be a positive integer
-# within this cap and always enters the SQL through a `?` binding.
 def max_partition_take: Int = 1000;
 
 type PlanProfile = struct {
@@ -900,18 +691,12 @@ type PlanProfile = struct {
     allow_distinct: Bool,
 };
 
-# ---------------------------------------------------------------------------
-# Identifier checks.
-# ---------------------------------------------------------------------------
 def sql_identifier_pattern: regex::Regex = regex::compile(r"^[A-Za-z_][A-Za-z0-9_]*$");
 
 def is_sql_identifier: Fn(String) -> Bool = fn(text) {
     regex::is_match(sql_identifier_pattern, text)
 };
 
-# ---------------------------------------------------------------------------
-# Operator set computation.
-# ---------------------------------------------------------------------------
 def ops_member: Fn(Array(Operator), Operator) -> Bool = fn(items, op) {
     array::any(
         items,
@@ -964,8 +749,6 @@ def exprs_operators: Fn(Array(Expr)) -> Array(Operator) = fn(exprs) {
 };
 
 def aggregate_operators: Fn(AggregateCall) -> Array(Operator) = fn(call) {
-    # An aggregate-local predicate is a Filter capability: it narrows that
-    # aggregate's input rows, so a profile that forbids Filter must reject it.
     let base = ops_union(
         expr_operators(call.arg),
         if call.function == AggregateFunction::Latest {
@@ -985,9 +768,6 @@ def select_item_operators: Fn(SelectItem) -> Array(Operator) = fn(item) {
         SelectItem::Expr(expr) => expr_operators(expr),
         SelectItem::NamedExpr(named) => expr_operators(named.expr),
         SelectItem::Aggregate(call) => aggregate_operators(call),
-        # A computed aggregate consumes the Scalar capability (the restricted
-        # Add/Sub arithmetic over aggregates); operand items contribute their
-        # own operators whether projected or internal.
         SelectItem::Computed(_) => {
             let empty: Array(Operator) = [];
             ops_union(empty, [Operator::Scalar])
@@ -999,9 +779,6 @@ def order_key_operators: Fn(OrderKey) -> Array(Operator) = fn(key) {
     match key {
         OrderKey::Expr(expr) => expr_operators(expr),
         OrderKey::AggregateRef(_) => [Operator::Aggregate],
-        # A direct ordering aggregate consumes the same operator set as a
-        # projected aggregate (Aggregate plus the operator usage of its
-        # argument and aggregate-local filter).
         OrderKey::Aggregate(call) => aggregate_operators(call),
     }
 };
@@ -1069,11 +846,6 @@ def source_operators: Fn(Source) -> Array(Operator) = fn(source_item) {
     }
 };
 
-# Each correlated EXISTS consumes the `Exists` capability; an inner row
-# predicate and an inner aggregate body additionally consume the operators of
-# their own closed Exprs/AggregateCalls (Column/Bind/Scalar/Group/Having as
-# appropriate).  This recursion is what stops a subquery from bypassing the
-# profile.
 def exists_operators: Fn(Array(Exists)) -> Array(Operator) = fn(exists_list) {
     let empty: Array(Operator) = [];
     array::fold(
@@ -1081,9 +853,6 @@ def exists_operators: Fn(Array(Exists)) -> Array(Operator) = fn(exists_list) {
         empty,
         fn(acc, ex) {
             match ex.peer {
-                # Paired-endpoint mode: the correlation reads the two hub role
-                # columns and the two participant key columns (`Column`); the
-                # per-participant filters contribute their own expression operators.
                 Some(corr) => do {
                     let base: Array(Operator) = [Operator::Exists, Operator::Column];
                     let with_origin = match corr.origin_filter {
@@ -1100,8 +869,6 @@ def exists_operators: Fn(Array(Exists)) -> Array(Operator) = fn(exists_list) {
                     )
                 },
                 None => match ex.link {
-                    # Bounded two-hop link body: one correlated EXISTS reading the B
-                    # and C inner columns (Column) plus the link filter's operators.
                     Some(link) => do {
                         let base: Array(Operator) = [Operator::Exists, Operator::Column];
                         let with_filter = match link.filter {
@@ -1150,12 +917,6 @@ def exists_operators: Fn(Array(Exists)) -> Array(Operator) = fn(exists_list) {
     )
 };
 
-# HAVING clauses consume the `Having` capability.  A `HavingMeasure.Ref` measure names a
-# projected aggregate/computed item whose usage is already counted through the
-# projection; a `HavingMeasure.Call` measure is a direct aggregate expression that is not
-# projected, so its operator usage is counted here (the recursion that makes a
-# nested aggregate body profile-aware).  The comparison operator itself is
-# plain SQL.
 def having_operators: Fn(Array(Having)) -> Array(Operator) = fn(having_list) {
     let empty: Array(Operator) = [];
     let with_flag = if array::length(having_list) > 0 {
@@ -1175,9 +936,6 @@ def having_operators: Fn(Array(Having)) -> Array(Operator) = fn(having_list) {
     )
 };
 
-# Operators consumed by one UNION ALL branch: its output expressions and its
-# row filter (the physical source read is represented by `Operator.Source`, which the
-# plan-level operator set already includes).
 def union_branch_operators: Fn(UnionBranch) -> Array(Operator) = fn(branch) {
     let out_exprs = array::map(
         branch.outputs,
@@ -1203,10 +961,6 @@ def derived_operators: Fn(DerivedSource) -> Array(Operator) = fn(ds) {
     )
 };
 
-# A scalar aggregate comparison predicate reads its own inner source
-# (Source/Column), may join inner tables (Join), applies its aggregate
-# (Aggregate) and is itself a row predicate over the outer row (Filter).  Its
-# inner row filter and aggregate-local filter also narrow input rows (Filter).
 def scalar_comparison_operators: Fn(ScalarAggregateComparison) -> Array(Operator) = fn(cmp) {
     let with_filter: Array(Operator) = [Operator::Filter];
     let with_column = ops_union(with_filter, [Operator::Column]);
@@ -1249,12 +1003,6 @@ def scalar_comparisons_operators: Fn(Array(ScalarAggregateComparison)) -> Array(
     )
 };
 
-# Operators consumed by one ranked grouped-key comparison: the predicate reads
-# the outer column and the inner grouped key (Column), reads the inner source
-# (Source), aggregates and groups the inner rows (Aggregate/Group), orders the
-# groups by the aggregate (Order), narrows rows (Filter through the row filter /
-# aggregate-local filter / the comparison itself), and may join inner tables
-# (Join).
 def ranked_key_comparison_operators: Fn(RankedKeyComparison) -> Array(Operator) = fn(cmp) {
     let sq = cmp.inner;
     let base: Array(Operator) = [
@@ -1304,7 +1052,6 @@ def ranked_key_comparisons_operators: Fn(Array(RankedKeyComparison)) -> Array(Op
     )
 };
 
-# The canonical operator vocabulary order documented for this crate.
 def canonical_operators: Array(Operator) = [
     Operator::Source,
     Operator::Project,
@@ -1323,8 +1070,6 @@ def canonical_operators: Array(Operator) = [
     Operator::Partition,
 ];
 
-# Returns the set of standard operators used by a plan, in canonical vocabulary
-# order.  `operators(plan) <= profile.allowed_operators` is the subset check.
 def operators: Fn(Plan) -> Array(Operator) = fn(plan) {
     let base: Array(Operator) = [Operator::Source];
     let with_projection = if array::length(plan.projection) > 0 {
@@ -1398,14 +1143,10 @@ def operators: Fn(Plan) -> Array(Operator) = fn(plan) {
         },
         None => with_offset,
     };
-    # A derived UNION ALL relation contributes its branches' operators
-    # (Source/Column/Bind/Scalar/Filter as used by each branch's projections
-    # and filters); the outer stage contributes its own operators above.
     let used_all = match plan.derived {
         Some(ds) => ops_union(used, derived_operators(ds)),
         None => used,
     };
-    # Emit only the used operators, always in canonical vocabulary order.
     array::filter(
         canonical_operators,
         fn(op) {
@@ -1414,9 +1155,6 @@ def operators: Fn(Plan) -> Array(Operator) = fn(plan) {
     )
 };
 
-# ---------------------------------------------------------------------------
-# Structural validation.
-# ---------------------------------------------------------------------------
 def scalar_arity_ok: Fn(ScalarFunction, Array(Expr)) -> Bool = fn(function, args) {
     let len = array::length(args);
     match function {
@@ -1506,8 +1244,6 @@ def select_item_valid: Fn(SelectItem, Array(String)) -> Bool = fn(item, aliases)
                 None => True,
             }
         ),
-        # Computed aggregates need the full plan for operand resolution; that
-        # check runs in `computed_items_ok`.
         SelectItem::Computed(_) => True,
     }
 };
@@ -1844,7 +1580,6 @@ def column_eq_known: Fn(ColumnEq, Array(String)) -> Bool = fn(eq, aliases) {
     ) && known_alias(aliases, eq.right.source)
 };
 
-# Every ColumnRef in an ON tree is a well-formed identifier.
 def join_on_identifiers_valid: Fn(JoinCondition) -> Bool = fn(condition) {
     match condition {
         JoinCondition::Eq(eq) => column_eq_id_ok(eq),
@@ -1855,8 +1590,6 @@ def join_on_identifiers_valid: Fn(JoinCondition) -> Bool = fn(condition) {
     }
 };
 
-# And/Or nodes must combine at least one child; an empty conjunction or
-# disjunction is rejected.
 def join_on_shape_ok: Fn(JoinCondition) -> Bool = fn(condition) {
     match condition {
         JoinCondition::Eq(_) => True,
@@ -1867,7 +1600,6 @@ def join_on_shape_ok: Fn(JoinCondition) -> Bool = fn(condition) {
     }
 };
 
-# Every ColumnRef in an ON tree names a source alias visible to the plan.
 def join_on_condition_valid: Fn(JoinCondition, Array(String)) -> Bool = fn(condition, aliases) {
     match condition {
         JoinCondition::Eq(eq) => column_eq_known(eq, aliases),
@@ -1919,8 +1651,6 @@ def joins_conditions_valid: Fn(Array(Join), Array(String)) -> Bool = fn(joins, i
 
 def aliases_of: Fn(Plan) -> Array(String) = fn(plan) {
     match plan.derived {
-        # A derived UNION ALL relation is the only outer FROM source; its
-        # branches' local aliases are not visible to the outer plan.
         Some(ds) => [ds.alias],
         None => array::fold(
             plan.joins,
@@ -1937,9 +1667,6 @@ def aliases_of: Fn(Plan) -> Array(String) = fn(plan) {
     }
 };
 
-# Aliases of the measures (aggregates and computed aggregates) projected by the
-# plan, in projection order.  Ordering and partition ordering may reference any
-# of these aliases.
 def projected_measure_aliases: Fn(Plan) -> Array(String) = fn(plan) {
     let empty: Array(String) = [];
     array::fold(
@@ -1956,10 +1683,6 @@ def projected_measure_aliases: Fn(Plan) -> Array(String) = fn(plan) {
     )
 };
 
-# An ordering key is valid when a plain expression is a valid Expr, when an
-# AggregateRef names a valid SQL identifier that is a projected measure alias,
-# or when a direct ordering aggregate carries a valid argument/filter over the
-# visible source aliases (the aggregate itself is validated by profile checks).
 def order_key_valid: Fn(OrderKey, Array(String), Array(String)) -> Bool = fn(
     key,
     source_aliases,
@@ -1983,7 +1706,6 @@ def order_key_valid: Fn(OrderKey, Array(String), Array(String)) -> Bool = fn(
     }
 };
 
-# Structural equality of expressions (closed nominal enum: `==` is structural).
 def expr_member: Fn(Array(Expr), Expr) -> Bool = fn(exprs, target) {
     array::any(
         exprs,
@@ -2002,7 +1724,6 @@ def exprs_subset: Fn(Array(Expr), Array(Expr)) -> Bool = fn(needles, haystack) {
     )
 };
 
-# The projection item whose aggregate/computed alias equals `alias`.
 def find_item_by_alias: Fn(Plan, String) -> Option(SelectItem) = fn(plan, alias) {
     array::find(
         plan.projection,
@@ -2044,8 +1765,6 @@ def count_in: Fn(Array(String), String) -> Int = fn(items, target) {
     )
 };
 
-# Aggregate/computed aliases must be distinct so references are unambiguous and
-# reusing a filtered aggregate always means the same declaration.
 def measure_aliases_distinct: Fn(Plan) -> Bool = fn(plan) {
     let aliases = array::concat(
         [
@@ -2070,8 +1789,6 @@ def measure_aliases_distinct: Fn(Plan) -> Bool = fn(plan) {
     )
 };
 
-# True when expanding `alias` (a computed aggregate) reaches `alias` again,
-# i.e. the computed-aggregate dependency graph has a cycle.
 def computed_cycle_from: Fn(Plan, String, Array(String)) -> Bool = fn(plan, alias, path) {
     if array::any(
         path,
@@ -2095,12 +1812,7 @@ def computed_cycle_from: Fn(Plan, String, Array(String)) -> Bool = fn(plan, alia
     }
 };
 
-# A computed aggregate is well-formed when its alias is a valid SQL identifier,
-# both operands resolve to projected or internal aggregate/computed items,
-# and the dependency graph is acyclic. Query only guarantees this
-# structural resolution (alias, dependency order, SQL structure); business
-# grain/relation-path compatibility is the Ontology's responsibility and is NOT
-# asserted here.
+# Checks structural alias/acyclic resolution only; business grain compatibility belongs to Ontology.
 def computed_ok: Fn(Plan, ComputedAggregate) -> Bool = fn(plan, ca) {
     let alias_ok = is_sql_identifier(ca.alias) && !computed_cycle_from(plan, ca.alias, []);
     let left_ok = match computed_operand(plan, ca.left) {
@@ -2179,14 +1891,6 @@ def internal_measures_used: Fn(Plan) -> Bool = fn(plan) {
     )
 };
 
-# The partitioned Top N stage is well-formed when:
-#   - `take` is a positive integer within `max_partition_take`;
-#   - every partition key is one of the selected grouping expressions;
-#   - `order_by` is non-empty and every target is a selected grouping
-#     expression or a projected aggregate alias;
-#   - every non-partition grouping expression is covered by an `Expr` order key
-#     (deterministic tie-breaker);
-#   - v1 does not combine partitioned Top N with global limit/offset/ordering.
 def partition_structure_ok: Fn(Plan, PartitionedTopN) -> Bool = fn(plan, pt) {
     let take_ok = page_value_ok(pt.take, True);
     let row_plan = array::length(plan.grouping) == 0 && array::length(plan.having) == 0 && array::all(
@@ -2225,8 +1929,7 @@ def partition_structure_ok: Fn(Plan, PartitionedTopN) -> Bool = fn(plan, pt) {
                     projected_measure_aliases(plan),
                     ref.alias
                 ),
-                # v1 partition ordering does not take a direct (unprojected)
-                # ordering aggregate.
+                # Partition ordering requires projected aggregates.
                 OrderKey::Aggregate(_) => False,
             }
         }
@@ -2254,17 +1957,6 @@ def partition_structure_ok: Fn(Plan, PartitionedTopN) -> Bool = fn(plan, pt) {
     take_ok && keys_ok && order_ok && tie_break_ok && no_combo_ok
 };
 
-# A correlated EXISTS is well-formed when its inner source has a distinct
-# alias and exactly one correlation mode holds: either at least one ANDed
-# equality pair (each correlating one outer main alias column to one inner
-# alias column), or (union mode) a closed `alternatives` list where each
-# alternative is a non-empty ANDed equality conjunction and every equality
-# strictly connects an outer main alias column to an inner alias column.  The
-# optional inner filter, grouping expressions and (aggregate-call) HAVING
-# measures are valid Exprs over the outer aliases plus the inner alias.  Inside
-# a correlated EXISTS the HAVING measure must be a direct `HavingMeasure.Call` aggregate
-# expression: the inner SELECT list is `1`, so there is no projected measure
-# alias to reference.
 def alt_ok: Fn(Array(ColumnEq), String, Array(String)) -> Bool = fn(alt, inner, main_aliases) {
     array::length(alt) > 0 && array::all(
         alt,
@@ -2289,9 +1981,6 @@ def alternatives_ok: Fn(Array(Array(ColumnEq)), String, Array(String)) -> Bool =
     )
 };
 
-# One participant side of a paired correlation: an equality whose `left` is a
-# visible outer (hub) role column and whose `right` is the declared inner key
-# column of the participant alias.
 def peer_side_eq_ok: Fn(ColumnEq, Array(String), String, ColumnRef) -> Bool = fn(
     eq,
     main_aliases,
@@ -2303,20 +1992,6 @@ def peer_side_eq_ok: Fn(ColumnEq, Array(String), String, ColumnRef) -> Bool = fn
     )
 };
 
-# A paired correlation is well-formed when:
-#   - origin and peer are distinct inner sources with distinct aliases that do
-#     not shadow any main alias;
-#   - the two ordered exchange branches reference the SAME two hub role columns
-#     (same hub row) with the origin/peer key columns swapped between branches;
-#   - every equality connects a validated hub role column to the key column of
-#     its own participant alias (identity is proven through the declared inner
-#     source, never through a bare value);
-#   - the two hub role columns are distinct (no same-side match);
-#   - the origin/peer filters reference only visible aliases plus their own
-#     inner alias (participant filters belong to the corresponding alias);
-#   - when `distinct_keys` is set (same-entity peer), the identity proof is
-#     well-formed: the two inner key columns are legal and live on the two
-#     distinct participant aliases.
 def peer_corr_ok: Fn(PeerCorr, Array(String)) -> Bool = fn(corr, main_aliases) {
     let origin_alias = corr.origin.alias;
     let peer_alias = corr.peer.alias;
@@ -2357,15 +2032,6 @@ def peer_corr_ok: Fn(PeerCorr, Array(String)) -> Bool = fn(corr, main_aliases) {
     origin_id_ok && peer_id_ok && hub_same && hub_roles && side_a_ok && side_b_ok && origin_filter_ok && peer_filter_ok && distinct_ok
 };
 
-# Structural validation of the bounded correlated two-hop link body:
-#   - the hop source (`ex.source`, B) is a legal alias distinct from the main
-#     aliases;
-#   - the link source (`link.source`, C) is legal and distinct from both;
-#   - `ex.pairs` correlates an outer main alias column to a hop-source column;
-#   - `link.pairs` or closed alternatives join hop to link;
-#   - optional tail pairs join link to a distinct third source;
-#   - `link.filter` is a valid Expr over main and declared inner aliases;
-#   - the other single-source modes are not combined with the link mode.
 def link_structure_ok: Fn(Exists, ExistsLink, Array(String)) -> Bool = fn(ex, link, main_aliases) {
     let hop = ex.source.alias;
     let hop_ok = source_valid(ex.source) && !known_alias(main_aliases, hop);
@@ -2600,10 +2266,6 @@ def exists_list_ok: Fn(Array(Exists), Array(String)) -> Bool = fn(exists_list, a
     )
 };
 
-# A top-level HAVING predicate is well-formed when its measure is either a
-# valid SQL identifier resolving to a projected aggregate/computed item
-# (`HavingMeasure.Ref`) or a direct aggregate expression whose argument (and aggregate-local
-# filter) is a valid Expr over the plan aliases (`HavingMeasure.Call`).
 def having_measure_ok: Fn(Plan, HavingMeasure, Array(String)) -> Bool = fn(plan, measure, aliases) {
     match measure {
         HavingMeasure::Ref(ref) => is_sql_identifier(ref.alias) && match find_item_by_alias(
@@ -2747,11 +2409,6 @@ def having_list_ok: Fn(Plan, Array(String), Array(Having)) -> Bool = fn(plan, al
     )
 };
 
-# ---------------------------------------------------------------------------
-# Derived UNION ALL relation validation.
-# ---------------------------------------------------------------------------
-# Every ColumnRef that names the derived alias must use one of the declared
-# output columns; other aliases have no per-column schema in this vocabulary.
 def expr_derived_cols_ok: Fn(Expr, String, Array(String)) -> Bool = fn(expr, alias, names) {
     match expr {
         Expr::Column(ref) => if ref.source == alias {
@@ -2809,8 +2466,6 @@ def select_item_derived_cols_ok: Fn(SelectItem, String, Array(String)) -> Bool =
     }
 };
 
-# The outer plan over a derived source may reference only the declared output
-# columns; expressions are otherwise the same closed Expr vocabulary.
 def derived_outer_cols_ok: Fn(Plan, String, Array(String)) -> Bool = fn(plan, alias, names) {
     let projection_ok = array::all(
         plan.projection,
@@ -2905,10 +2560,6 @@ def union_names_ok: Fn(Array(String)) -> Bool = fn(names) {
     )
 };
 
-# A derived source is structurally well-formed when it has at least one branch,
-# every branch projects the same non-empty, unique, legal output names in the
-# same order, and every branch expression/filter is over that branch's own
-# source alias only.
 def derived_structure_ok: Fn(DerivedSource) -> Bool = fn(ds) {
     let base_ok = is_sql_identifier(ds.alias) && array::length(ds.branches) > 0;
     if !base_ok {
@@ -2940,9 +2591,6 @@ def derived_structure_ok: Fn(DerivedSource) -> Bool = fn(ds) {
     }
 };
 
-# Pure structural predicate over a plan whose FROM is a derived UNION ALL
-# relation: no physical sources/joins/EXISTS, a valid derived source, and a
-# valid outer plan over the derived alias's declared columns.
 def derived_plan_ok: Fn(Plan, DerivedSource) -> Bool = fn(plan, ds) {
     let physical_empty = array::length(plan.sources) == 0 && array::length(plan.joins) == 0 && array::length(
         plan.exists
@@ -3025,9 +2673,6 @@ def derived_plan_ok: Fn(Plan, DerivedSource) -> Bool = fn(plan, ds) {
     )
 };
 
-# Pure structural predicate: true when the plan is a well-formed Plan whose
-# identifiers, scalar arities, source references, limit/offset and partitioned
-# Top N stage are legal.
 def structure_ok: Fn(Plan) -> Bool = fn(plan) {
     match plan.derived {
         Some(ds) => derived_plan_ok(plan, ds),
@@ -3080,9 +2725,6 @@ def structure_ok_tables: Fn(Plan) -> Bool = fn(plan) {
             order_key_valid(ob.key, aliases, measure_aliases)
         }
     );
-    # A direct (unprojected) ordering aggregate orders each GROUP of a grouped
-    # query, so the Plan must be grouped (otherwise ORDER BY count(...) over
-    # ungrouped dimension columns is not a valid aggregate shape).
     let direct_order_agg = array::any(
         plan.ordering,
         fn(ob) {
@@ -3130,16 +2772,6 @@ def structure_ok_tables: Fn(Plan) -> Bool = fn(plan) {
     sources_nonempty && projection_nonempty && source_ids_ok && join_ids_ok && join_conds_ok && projection_ok && filter_ok && exists_ok && grouping_ok && having_ok_result && ordering_ok && order_agg_group_ok && limit_ok && offset_ok && offset_ordering_ok && partition_ok && measures_ok && scalar_cmp_ok && ranked_cmp_ok
 };
 
-# A scalar-subquery payload is well-formed only when its inner relation is
-# structurally valid: source/join identifiers are legal, the aggregate call (its
-# argument and optional aggregate-local filter) and the optional row filter are
-# closed Exprs over the subquery's OWN private aliases (source alias plus join
-# aliases), and every join condition is a valid equality/And/Or tree over those
-# aliases.  The payload is deliberately flat: one scalar aggregate over one inner
-# relation with no grouping/order/limit/offset/partition, so the subquery always
-# yields exactly one scalar row.  Profile narrowing of the aggregate function,
-# scalar functions, join kinds and distinct flag is enforced recursively by
-# `scalar_subquery_profiles_ok`, never by bypassing the capability checks.
 def scalar_subquery_inner_ok: Fn(ScalarSubquery) -> Bool = fn(sq) {
     let main_alias = sq.source.alias;
     let joins_local: Array(Join) = sq.joins;
@@ -3172,8 +2804,6 @@ def scalar_subquery_inner_ok: Fn(ScalarSubquery) -> Bool = fn(sq) {
     sq.function != AggregateFunction::Latest && source_id_ok && join_ids_ok && join_shape_ok && join_conds_ok && agg_arg_ok && agg_filter_ok && row_filter_ok
 };
 
-# The closed comparison operators of a scalar aggregate comparison predicate
-# (SQL-native NULL semantics; boolean/logical scalar functions are not allowed).
 def scalar_comparison_op_ok: Fn(ScalarFunction) -> Bool = fn(op) {
     match op {
         ScalarFunction::Eq => True,
@@ -3186,10 +2816,6 @@ def scalar_comparison_op_ok: Fn(ScalarFunction) -> Bool = fn(op) {
     }
 };
 
-# A scalar aggregate comparison is well-formed when the outer ColumnRef is a
-# legal identifier that names one of the outer plan's visible aliases, `op` is
-# a closed comparison operator, and the inner side is a structurally valid
-# scalar-subquery payload.
 def scalar_comparison_valid: Fn(ScalarAggregateComparison, Array(String)) -> Bool = fn(
     cmp,
     main_aliases
@@ -3198,9 +2824,6 @@ def scalar_comparison_valid: Fn(ScalarAggregateComparison, Array(String)) -> Boo
     outer_ok && scalar_comparison_op_ok(cmp.op) && scalar_subquery_inner_ok(cmp.inner)
 };
 
-# Derived-source variant: the outer ColumnRef must reference the derived alias's
-# declared output columns (see `expr_derived_cols_ok`); the inner side is
-# otherwise validated exactly like the table case.
 def scalar_comparison_derived_valid: Fn(ScalarAggregateComparison, String, Array(String)) -> Bool = fn(
     cmp,
     alias,
@@ -3215,16 +2838,6 @@ def scalar_comparison_derived_valid: Fn(ScalarAggregateComparison, String, Array
     outer_ok && scalar_comparison_op_ok(cmp.op) && scalar_subquery_inner_ok(cmp.inner)
 };
 
-# ---------------------------------------------------------------------------
-# Ranked grouped-key scalar comparisons (separate typed spec).
-# ---------------------------------------------------------------------------
-# Structural validation of one grouped-key scalar subquery: legal source/join
-# identifiers, private aliases (distinct from each other and never shadowing the
-# outer plan), EXACTLY ONE grouping key expression, and every key / row filter /
-# ordering-aggregate argument and aggregate-local filter is a closed Expr over
-# the subquery's OWN private aliases.  The shape is deliberately closed: one
-# projected/grouped key, one aggregate ordering expression, no HAVING, no
-# offset/partition/set/nested scalar/raw SQL, and always LIMIT 1.
 def ranked_inner_ok: Fn(RankedKeySubquery) -> Bool = fn(sq) {
     let main_alias = sq.source.alias;
     let join_aliases: Array(String) = array::map(
@@ -3274,17 +2887,11 @@ def ranked_inner_ok: Fn(RankedKeySubquery) -> Bool = fn(sq) {
     sq.order.function != AggregateFunction::Latest && sq.order.latest == None && source_id_ok && join_ids_ok && join_shape_ok && join_conds_ok && no_self_dup && joins_distinct && key_ok && order_arg_ok && order_filter_ok && row_filter_ok
 };
 
-# A ranked grouped-key comparison is well-formed when the outer ColumnRef names a
-# visible outer main alias, `op` is a closed comparison operator, and the inner
-# grouped-key subquery is structurally valid.
 def ranked_comparison_valid: Fn(RankedKeyComparison, Array(String)) -> Bool = fn(cmp, main_aliases) {
     let outer_ok = column_ref_id_ok(cmp.outer) && known_alias(main_aliases, cmp.outer.source);
     outer_ok && scalar_comparison_op_ok(cmp.op) && ranked_inner_ok(cmp.inner)
 };
 
-# Derived-source variant: the outer ColumnRef must reference the derived alias's
-# declared output columns; the inner grouped-key subquery is otherwise validated
-# exactly like the table case.
 def ranked_comparison_derived_valid: Fn(RankedKeyComparison, String, Array(String)) -> Bool = fn(
     cmp,
     alias,
@@ -3299,7 +2906,6 @@ def ranked_comparison_derived_valid: Fn(RankedKeyComparison, String, Array(Strin
     outer_ok && scalar_comparison_op_ok(cmp.op) && ranked_inner_ok(cmp.inner)
 };
 
-# The scalar-subquery payloads that appear directly in an expression tree.
 def expr_subqueries: Fn(Expr) -> Array(ScalarSubquery) = fn(expr) {
     match expr {
         Expr::Scalar(call) => array::concat(array::map(call.args, expr_subqueries)),
@@ -3357,8 +2963,6 @@ def having_subqueries: Fn(Array(Having)) -> Array(ScalarSubquery) = fn(having_li
     )
 };
 
-# Every scalar-subquery payload that appears anywhere in a Plan's own
-# expressions.
 def plan_subqueries: Fn(Plan) -> Array(ScalarSubquery) = fn(plan) {
     let projection_parts = array::concat(array::map(plan.projection, select_item_subqueries));
     let filter_parts = match plan.filter {
@@ -3497,13 +3101,6 @@ def plan_subqueries: Fn(Plan) -> Array(ScalarSubquery) = fn(plan) {
     )
 };
 
-# Recursive profile enforcement: every scalar-subquery payload inside the Plan
-# is narrowed by the SAME profile that narrows the outer plan.  Each inner
-# aggregate function must be allowed, its distinct flag must respect
-# `allow_distinct`, every inner join kind must be allowed, and every scalar
-# function used by the aggregate argument / aggregate-local filter / row filter
-# must be allowed.  The inner row filter narrows that aggregate's input rows
-# (the `Filter` operator usage is collected through `expr_operators`).
 def scalar_subquery_profiles_ok: Fn(Plan, PlanProfile) -> Bool = fn(plan, profile) {
     let subqueries = plan_subqueries(plan);
     array::all(
@@ -3557,12 +3154,6 @@ def scalar_subquery_profiles_ok: Fn(Plan, PlanProfile) -> Bool = fn(plan, profil
     )
 };
 
-# Recursive profile enforcement for ranked grouped-key comparisons: the inner
-# ordering aggregate function must be allowed, its distinct flag must respect
-# `allow_distinct`, every inner join kind must be allowed, and every scalar used
-# by the grouping key / ordering-aggregate argument / aggregate-local filter /
-# row filter must be allowed.  The operator vocabulary (Source/Column/Aggregate/
-# Group/Order/Filter/Join/Scalar/Bind) is collected through `operators`.
 def ranked_subquery_profiles_ok: Fn(Plan, PlanProfile) -> Bool = fn(plan, profile) {
     array::all(
         plan.ranked_key_comparisons,
@@ -3622,7 +3213,6 @@ def ranked_subquery_profiles_ok: Fn(Plan, PlanProfile) -> Bool = fn(plan, profil
     )
 };
 
-# Failing structural validation for a plan over physical table sources.
 def validate_structure_tables: Fn(Plan) -> Plan = fn(plan) {
     if array::length(plan.sources) == 0 {
         fail!("plan must declare at least one source", plan)
@@ -3768,9 +3358,6 @@ def validate_structure_tables: Fn(Plan) -> Plan = fn(plan) {
     }
 };
 
-# Failing structural validation: rejects illegal structure, invalid
-# identifiers, unknown source references, bad scalar arities and negative
-# limits with a Host diagnostic.  Never publishes a partial Query.
 def validate_structure: Fn(Plan) -> Plan = fn(plan) {
     let checked = validate_latest_plan(plan);
     match plan.derived {
@@ -3797,9 +3384,6 @@ def validate_structure: Fn(Plan) -> Plan = fn(plan) {
     }
 };
 
-# ---------------------------------------------------------------------------
-# Profile validation.
-# ---------------------------------------------------------------------------
 def operator_allowed: Fn(Operator, Array(Operator)) -> Bool = fn(op, allowed) {
     array::any(
         allowed,
@@ -3880,9 +3464,6 @@ def select_scalars_ok: Fn(SelectItem, Array(ScalarFunction)) -> Bool = fn(item, 
                 None => True,
             }
         ),
-        # A computed aggregate consumes the scalar capability corresponding to
-        # its operator: `ComputedOp.Add` requires `ScalarFunction.Add` in the
-        # allowed scalars, `ComputedOp.Sub` requires `ScalarFunction.Sub`.
         SelectItem::Computed(ca) => {
             let op_allowed = match ca.op {
                 ComputedOp::Add => array::any(
@@ -3903,9 +3484,6 @@ def select_scalars_ok: Fn(SelectItem, Array(ScalarFunction)) -> Bool = fn(item, 
     }
 };
 
-# An AggregateRef ordering key adds no new scalar usage: the referenced
-# aggregate or computed aggregate already appears in the projection and is
-# checked there.
 def order_key_scalars_ok: Fn(OrderKey, Array(ScalarFunction)) -> Bool = fn(key, allowed) {
     match key {
         OrderKey::Expr(expr) => expr_scalars_ok(expr, allowed),
@@ -3999,9 +3577,6 @@ def having_list_scalars_ok: Fn(Array(Having), Array(ScalarFunction)) -> Bool = f
     )
 };
 
-# A `HavingMeasure.Call` having measure is a direct aggregate expression, so the aggregate
-# function itself must be in the profile; a `HavingMeasure.Ref` measure is checked through
-# its projected projection item.
 def having_measure_aggregate_ok: Fn(HavingMeasure, Array(AggregateFunction)) -> Bool = fn(
     measure,
     allowed
@@ -4036,8 +3611,6 @@ def having_measure_distinct_ok: Fn(HavingMeasure) -> Bool = fn(measure) {
     }
 };
 
-# Scalar/profile recursion into one paired-endpoint body: origin/peer filters
-# are narrowed by the same profile that narrows the outer query.
 def peer_corr_scalars_ok: Fn(PeerCorr, Array(ScalarFunction)) -> Bool = fn(corr, allowed) {
     let origin_ok = match corr.origin_filter {
         Some(expr) => expr_scalars_ok(expr, allowed),
@@ -4053,9 +3626,6 @@ def peer_corr_scalars_ok: Fn(PeerCorr, Array(ScalarFunction)) -> Bool = fn(corr,
     )
 };
 
-# Scalar/profile recursion into one correlated EXISTS aggregate body: the inner
-# filter, grouping expressions and every HAVING measure are narrowed by the
-# same profile that narrows the outer query.
 def exists_body_scalars_ok: Fn(Exists, Array(ScalarFunction)) -> Bool = fn(ex, allowed) {
     match ex.peer {
         Some(corr) => peer_corr_scalars_ok(corr, allowed),
@@ -4153,8 +3723,6 @@ def join_condition_exists_profile_ok: Fn(JoinCondition, PlanProfile) -> Bool = f
     }
 };
 
-# Scalar recursion into one UNION ALL branch: its output expressions and row
-# filter are narrowed by the same profile as the outer plan.
 def union_branch_scalars_ok: Fn(UnionBranch, Array(ScalarFunction)) -> Bool = fn(branch, allowed) {
     let output_ok = array::all(
         branch.outputs,
@@ -4178,9 +3746,6 @@ def derived_branches_scalars_ok: Fn(DerivedSource, Array(ScalarFunction)) -> Boo
     )
 };
 
-# Pure capability check: true exactly when every operator and refined
-# capability used by the plan is accepted by the profile.  The profile is a
-# capability declaration; it never changes operator semantics.
 def profile_accepts: Fn(Plan, PlanProfile) -> Bool = fn(plan, profile) {
     let used = operators(plan);
     let ops_ok = array::all(
@@ -4322,8 +3887,6 @@ def profile_accepts: Fn(Plan, PlanProfile) -> Bool = fn(plan, profile) {
             }
         )
     };
-    # `Operator.Partition` itself is covered by ops_ok via `operators(plan)`; here we
-    # check the scalars used by the partition keys and partition ordering.
     let partition_ok = match plan.partition {
         Some(pt) => array::all(
             pt.partition_by,
@@ -4349,9 +3912,6 @@ def profile_accepts: Fn(Plan, PlanProfile) -> Bool = fn(plan, profile) {
     )
 };
 
-# Failing profile validation: structural problems are rejected first, then any
-# operator or refined capability outside the profile (including a distinct
-# aggregate when `allow_distinct` is false) fails with a Host diagnostic.
 def validate: Fn(Plan, PlanProfile) -> Plan = fn(plan, profile) {
     let structured = validate_structure(plan);
     if profile_accepts(structured, profile) {
@@ -4372,10 +3932,6 @@ def aggregate_name: Fn(AggregateFunction) -> String = fn(function) {
     }
 };
 
-# Pure, deterministic concretization of a legal Plan into a parameterized
-# SQLite Query.  The same legal Plan always produces byte-identical SQL and
-# same-order bindings.  Structurally illegal or SQLite-unrealizable plans fail
-# with a Host diagnostic and never publish a partial Query.
 def validate_distinct_plan: Fn(Plan) -> Plan = fn(plan) {
     let structured = validate_structure(plan);
     if structured.partition != None {
@@ -4425,11 +3981,6 @@ def validate_distinct_plan: Fn(Plan) -> Plan = fn(plan) {
     }
 };
 
-# DISTINCT is a plan shape, not a SQLite-specific permission.  All renderers
-# receive the same validated ungrouped projection and projected ordering.
-# ---------------------------------------------------------------------------
-# Closed set operations (INTERSECT / EXCEPT / distinct UNION).
-# ---------------------------------------------------------------------------
 def set_op_sql: Fn(SetOpKind) -> String = fn(kind) {
     match kind {
         SetOpKind::Intersect => "INTERSECT",
@@ -4439,8 +3990,6 @@ def set_op_sql: Fn(SetOpKind) -> String = fn(kind) {
     }
 };
 
-# Coarse positional projection category used for the type/position compatibility
-# guard of set operations: two operands must agree on every position's shape.
 def set_item_category: Fn(SelectItem) -> String = fn(item) {
     match item {
         SelectItem::Expr(_) => "expr",
@@ -4454,16 +4003,10 @@ def set_categories: Fn(Plan) -> Array(String) = fn(plan) {
     array::map(plan.projection, set_item_category)
 };
 
-# An operand is embeddable in a set operation only when it carries no local
-# ordering/limit/offset/partition (shapes that would change meaning when
-# embedded); grouping/HAVING stay inside the operand.
 def set_operand_embeddable: Fn(Plan) -> Bool = fn(plan) {
     array::length(plan.ordering) == 0 && plan.limit == None && plan.offset == None && plan.partition == None
 };
 
-# Pure compatibility probe for set operands: both structurally valid, both
-# embeddable, non-zero equal projection arity, and positionally compatible
-# projection categories.  Never fails.
 def set_ok: Fn(SetOpKind, Array(Plan)) -> Bool = fn(kind, operands) {
     if array::length(operands) < 2 {
         False
@@ -4480,8 +4023,6 @@ def set_ok: Fn(SetOpKind, Array(Plan)) -> Bool = fn(kind, operands) {
     }
 };
 
-# All operands of a set operation must be independently embeddable and have
-# compatible positional projection shapes. Dialect renderers decide the SQL syntax.
 def validate_set_operands: Fn(SetOpKind, Array(Plan)) -> Array(Plan) = fn(kind, operands) {
     if array::length(operands) < 2 {
         fail!("set operation requires at least two operands", kind)
@@ -4722,21 +4263,6 @@ def validate_query_plan: Fn(QueryPlan) -> QueryPlan = fn(query_plan) {
     }
 };
 
-# Outer count over the derived set: `SELECT count(1) FROM (<set>) AS __q_set`.
-# The outer layer exposes exactly one count column and none of the operand
-# columns; bindings are the concatenated operand bindings in order.
-# Nested aggregate primitive (shape 1): count the rows produced by a grouped
-# inner `plan` and return the count as a single row:
-#   SELECT count(1) FROM (<plan>) AS __q_count
-# The inner plan is validated structurally and against `profile` first, so the
-# nested aggregate cannot bypass the operator/source/aggregate constraints.
-# For the same Plan/PlanProfile the SQL and bindings are byte-identical.
-# ---------------------------------------------------------------------------
-# Constructor helpers.
-# ---------------------------------------------------------------------------
-# The inner scalar-aggregate specification of a scalar subquery / scalar
-# aggregate comparison (one source, optional joins, optional row filter and the
-# aggregate call; no grouping/order/limit/offset/partition are representable).
 def scalar_subquery_spec: Fn(
     Source,
     Array(Join),
@@ -4758,10 +4284,6 @@ def scalar_subquery_spec: Fn(
     sq
 };
 
-# A flat, non-recursive scalar aggregate spec renders as a parenthesized scalar
-# subquery at a comparison's use site; it is never an Expr.
-# One Plan-level scalar aggregate comparison predicate:
-# `<outer.column> <op> <scalar aggregate subquery>`.
 def scalar_aggregate_comparison: Fn(
     ColumnRef,
     ScalarFunction,
@@ -4771,11 +4293,6 @@ def scalar_aggregate_comparison: Fn(
     cmp
 };
 
-# The grouped-key scalar subquery specification: one source, optional joins,
-# optional row filter, exactly-one grouping key array, the closed aggregate
-# ordering call and the required direction.  No grouping multiplicity, HAVING,
-# offset, partition, set operation, nested scalar subquery or raw SQL are
-# representable; rendering always appends `LIMIT 1`.
 def ranked_key_subquery_spec: Fn(
     Source,
     Array(Join),
@@ -4795,8 +4312,6 @@ def ranked_key_subquery_spec: Fn(
     sq
 };
 
-# One Plan-level ranked grouped-key comparison predicate:
-# `<outer.column> <op> <grouped-key scalar subquery>`.
 def ranked_key_comparison: Fn(ColumnRef, ScalarFunction, RankedKeySubquery) -> RankedKeyComparison = fn(
     outer,
     op,
@@ -4816,14 +4331,11 @@ def substr: Fn(Array(Expr)) -> Expr = fn(args) {
     Expr::Scalar(call)
 };
 
-# 1-based position of the first occurrence of `needle` within `haystack`;
-# 0 when the needle is absent (SQLite `instr`).
 def instr: Fn(Expr, Expr) -> Expr = fn(haystack, needle) {
     let call: ScalarCall = {function: ScalarFunction::Instr, args: [haystack, needle]};
     Expr::Scalar(call)
 };
 
-# Conditional: `CASE WHEN cond THEN then_expr ELSE else_expr END`.
 def scalar_if: Fn(Expr, Expr, Expr) -> Expr = fn(cond, then_expr, else_expr) {
     let call: ScalarCall = {function: ScalarFunction::If, args: [cond, then_expr, else_expr]};
     Expr::Scalar(call)
@@ -4843,17 +4355,11 @@ def sub: Fn(Expr, Expr) -> Expr = fn(left, right) {
     Expr::Scalar(call)
 };
 
-# Case normalizer: SQLite `lower(value)`.  In the default SQLite build it
-# folds ASCII A-Z only; apply it to both sides for case-insensitive
-# comparisons (e.g. `instr(lower(a), lower(?))`).
 def lower: Fn(Expr) -> Expr = fn(value) {
     let call: ScalarCall = {function: ScalarFunction::Lower, args: [value]};
     Expr::Scalar(call)
 };
 
-# Text length: SQLite `length(value)` (characters for text).  It enables
-# suffix arithmetic such as `substr(value, length(value) - length(?) + 1)`
-# for an ends-with predicate.
 def length: Fn(Expr) -> Expr = fn(value) {
     let call: ScalarCall = {function: ScalarFunction::Length, args: [value]};
     Expr::Scalar(call)
@@ -4885,8 +4391,6 @@ def aggregate: Fn(AggregateFunction, Expr, Bool, String) -> SelectItem = fn(
     SelectItem::Aggregate(call)
 };
 
-# Filtered aggregate: the row-level predicate only narrows this aggregate's
-# input rows (`FILTER (WHERE ...)`); it is never merged into the global WHERE.
 def aggregate_filtered: Fn(AggregateFunction, Expr, Bool, Option(Expr), String) -> SelectItem = fn(
     function,
     arg,
@@ -4905,7 +4409,6 @@ def aggregate_filtered: Fn(AggregateFunction, Expr, Bool, Option(Expr), String) 
     SelectItem::Aggregate(call)
 };
 
-# Computed aggregate: restricted Add/Sub over declared aggregate aliases.
 def computed_aggregate: Fn(ComputedOp, String, String, String) -> ComputedAggregate = fn(
     op,
     left,
@@ -4920,13 +4423,11 @@ def computed_item: Fn(ComputedOp, String, String, String) -> SelectItem = fn(op,
     SelectItem::Computed(computed_aggregate(op, left, right, alias))
 };
 
-# Equality atom between two source-qualified columns.
 def column_eq: Fn(ColumnRef, ColumnRef) -> ColumnEq = fn(left, right) {
     let item: ColumnEq = {left: left, right: right};
     item
 };
 
-# Simple equality ON-clause atom (kept as the common case).
 def on_eq: Fn(ColumnRef, ColumnRef) -> JoinCondition = fn(left, right) {
     JoinCondition::Eq(column_eq(left, right))
 };
@@ -4939,7 +4440,6 @@ def on_exists: Fn(Exists) -> JoinCondition = fn(ex) {
     JoinCondition::Exists(ex)
 };
 
-# AND/OR combination of ON-clause conditions over a non-empty list.
 def on_and: Fn(Array(JoinCondition)) -> JoinCondition = fn(items) {
     JoinCondition::And(items)
 };
@@ -4953,15 +4453,11 @@ def join: Fn(JoinKind, Source, ColumnRef, ColumnRef) -> Join = fn(kind, source_i
     item
 };
 
-# General join with a structured ON predicate tree.
 def join_on: Fn(JoinKind, Source, JoinCondition) -> Join = fn(kind, source_item, condition) {
     let item: Join = {kind: kind, source: source_item, condition: condition};
     item
 };
 
-# Correlated EXISTS predicate.  Each `pairs` entry correlates an outer main
-# column (`left`) to an inner column of `ex_source.alias` (`right`);
-# `inner_filter` optionally narrows the inner rows further.
 def exists: Fn(Source, Array(ColumnEq), Option(Expr)) -> Exists = fn(ex_source, pairs, inner_filter) {
     let empty_group: Array(Expr) = [];
     let empty_having: Array(Having) = [];
@@ -4980,9 +4476,6 @@ def exists: Fn(Source, Array(ColumnEq), Option(Expr)) -> Exists = fn(ex_source, 
     item
 };
 
-# Correlated aggregate EXISTS: like `exists`, but the matching inner rows are
-# grouped (`grouping`) and only groups whose `having` holds make the EXISTS
-# true.  `having` measures must be direct `HavingMeasure.Call` aggregate expressions.
 def exists_grouped: Fn(Source, Array(ColumnEq), Option(Expr), Array(Expr), Array(Having)) -> Exists = fn(
     ex_source,
     pairs,
@@ -5005,12 +4498,6 @@ def exists_grouped: Fn(Source, Array(ColumnEq), Option(Expr), Array(Expr), Array
     item
 };
 
-# Correlated-union EXISTS predicate for a closed disjunction of ANDed column
-# equalities.  Each alternative in `alternatives` is a non-empty conjunction of
-# ColumnEq; every equality strictly connects an outer main column (`left`) to an
-# inner `source.alias` column (`right`).  `pairs` is empty in this mode and no
-# arbitrary boolean expression or raw SQL is accepted.  `inner_filter`
-# optionally narrows the inner rows further.
 def exists_union: Fn(Source, Array(Array(ColumnEq)), Option(Expr)) -> Exists = fn(
     ex_source,
     alternatives,
@@ -5034,15 +4521,11 @@ def exists_union: Fn(Source, Array(Array(ColumnEq)), Option(Expr)) -> Exists = f
     item
 };
 
-# One ordered endpoint-exchange branch of a paired correlation.
 def peer_branch: Fn(ColumnEq, ColumnEq) -> PeerBranch = fn(origin, peer) {
     let item: PeerBranch = {origin: origin, peer: peer};
     item
 };
 
-# Correlated paired-endpoint (peer) body for DIFFERENT participant entities:
-# origin/peer inner sources, the two closed exchange branches and the
-# per-participant filters (no bare-key inequality is added across tables).
 def peer_corr: Fn(Source, Source, PeerBranch, PeerBranch, Option(Expr), Option(Expr)) -> PeerCorr = fn(
     origin,
     peer,
@@ -5064,10 +4547,6 @@ def peer_corr: Fn(Source, Source, PeerBranch, PeerBranch, Option(Expr), Option(E
     item
 };
 
-# Correlated paired-endpoint (peer) body with the same-entity structural
-# identity proof.  `distinct_keys` (True when origin/peer are the same
-# entity/table) adds the closed condition `origin.key <> peer.key` so one row
-# can never occupy both endpoints of the same hub row.
 def peer_corr_distinct: Fn(
     Source,
     Source,
@@ -5122,8 +4601,6 @@ def peer_corr_roles: Fn(
     item
 };
 
-# Correlated paired-endpoint EXISTS.  When present, the single-source modes
-# (`pairs`/`alternatives`/`filter`/`grouping`/`having`) are empty.
 def exists_peer: Fn(PeerCorr) -> Exists = fn(corr) {
     let empty_pairs: Array(ColumnEq) = [];
     let empty_group: Array(Expr) = [];
@@ -5143,11 +4620,6 @@ def exists_peer: Fn(PeerCorr) -> Exists = fn(corr) {
     item
 };
 
-# Closed anti-existence wrapper: `exists_not(ex)` returns the same correlated
-# body as `ex` with `negated = True`, so lowering renders `NOT EXISTS (...)`
-# instead of `EXISTS (...)`.  Only the negation flag changes; correlation,
-# source, bindings and grain semantics are identical.  Used to select subjects
-# with no (or, with a grouped body, no qualifying) matching related row.
 def exists_not: Fn(Exists) -> Exists = fn(ex) {
     let item: Exists = {
         source: ex.source,
@@ -5164,11 +4636,6 @@ def exists_not: Fn(Exists) -> Exists = fn(ex) {
     item
 };
 
-# Correlated two-hop existence over a declared link path: the outer subject (A)
-# is correlated to an inner hop row B (`hop_source`/`hop_pairs`), which is joined
-# inside the same subquery to a related row C (`link_source`/`link_pairs`);
-# `link_filter` optionally constrains C.  The body stays one correlated EXISTS,
-# so a fan-out A -> B first hop never amplifies the outer A grain.
 def exists_two_hop: Fn(Source, Array(ColumnEq), Source, Array(ColumnEq), Option(Expr)) -> Exists = fn(
     hop_source,
     hop_pairs,
@@ -5200,7 +4667,6 @@ def exists_two_hop: Fn(Source, Array(ColumnEq), Source, Array(ColumnEq), Option(
     item
 };
 
-# Arbitrarily long, ordered inner join path rooted at a correlated source.
 def exists_path: Fn(Source, Array(ColumnEq), Array(Join)) -> Exists = fn(source, pairs, path) {
     {...exists(source, pairs, None), path}
 };
@@ -5282,15 +4748,11 @@ def exists_three_hop_double_alternatives: Fn(
     {...base, alternatives: Some(endpoint_alternatives)}
 };
 
-# Aggregate-result predicate over a projected aggregate/computed measure alias:
-# `<alias> <op> <threshold>`; `threshold` is a dynamic scalar (always bound).
 def having_bound: Fn(HavingOp, String, Expr) -> Having = fn(op, measure_alias, threshold) {
     let ref: AggregateRef = {alias: measure_alias};
     {op, measure: HavingMeasure::Ref(ref), threshold}
 };
 
-# Aggregate-result predicate over a direct aggregate expression (not projected):
-# `<call> <op> <threshold>`; used for nested aggregate bodies.
 def having_call_bound: Fn(HavingOp, AggregateFunction, Expr, Bool, Expr) -> Having = fn(
     op,
     function,
@@ -5321,14 +4783,11 @@ def having_call_filtered_bound: Fn(
     {op, measure: HavingMeasure::Call(call), threshold}
 };
 
-# A named output column of one UNION ALL branch.
 def union_column: Fn(String, Expr) -> UnionColumn = fn(name, expr) {
     let item: UnionColumn = {name: name, expr: expr};
     item
 };
 
-# One UNION ALL branch: a physical source projected to its named outputs with
-# an optional row filter.
 def union_branch: Fn(Source, Array(UnionColumn), Option(Expr)) -> UnionBranch = fn(
     source,
     outputs,
@@ -5338,8 +4797,6 @@ def union_branch: Fn(Source, Array(UnionColumn), Option(Expr)) -> UnionBranch = 
     item
 };
 
-# A derived UNION ALL relation exposed to the outer plan as the named source
-# `alias`.  All branches must project the same ordered output names.
 def derived_source: Fn(String, Array(UnionBranch)) -> DerivedSource = fn(alias, branches) {
     let item: DerivedSource = {alias: alias, branches: branches};
     item
@@ -5380,9 +4837,6 @@ def partitioned_top_n_bound: Fn(Array(Expr), Array(OrderBy), Expr) -> Partitione
     {partition_by, order_by, take}
 };
 
-# ---------------------------------------------------------------------------
-# Public surface.
-# ---------------------------------------------------------------------------
 pub use self::{
     Val,
     Query,
@@ -5529,7 +4983,7 @@ pub use self::{
     partitioned_top_n_bound,
 };
 
-# 局部准备产出能力摘要；profile 绑定只比较集合，不再构建探测表达式。
+# 局部准备产出能力摘要；profile 校验直接比较能力集合。
 def capability_union: for(A) Fn(Array(A), Array(A)) -> Array(A) = fn(left, right) {
     array::fold(
         right,

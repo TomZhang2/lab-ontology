@@ -474,7 +474,7 @@ type Roots = struct {
     alternatives: Array(t::Alternative),
     links: Array(r::Link)
 };
-# 根集合一次性收集；不保留旧的增量注册状态或重复 visited 索引。
+# 按 Type 去重并一次性收集根集合。
 def collect_roots: Fn(Array(Type)) -> Roots = fn(types) {
     let fresh = pipeline::run(
         pipeline::from_array(types) |> pipeline::distinct_by(knowledge::type_id) |> pipeline::map(
@@ -520,7 +520,6 @@ def collect_roots: Fn(Array(Type)) -> Roots = fn(types) {
         )
     }
 };
-# 同一个 RootSpec 支撑 Dataset 与 Entity 的统一 trait 实现。
 def define: Fn(String, Array(Type), q::PlanProfile) -> world::World = fn(revision, roots, profile) {
     contract::name(revision);
     let registry = collect_roots(roots);

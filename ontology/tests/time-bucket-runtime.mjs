@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 
-// Input: telora -C ontology eval @test/time_bucket:runtime_cases.
 // Optional second argument: installed @electric-sql/pglite module file.
 const { cases, grouped } = JSON.parse(readFileSync(process.argv[2] ?? 0, 'utf8'));
 const instants = [

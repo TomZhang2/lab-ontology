@@ -47,7 +47,7 @@ const pair = (left, right, node) => ({ op: 'GraphPair', left, right, select: [],
   align_by: [{ left: { node }, right: { node } }],
   rank_by: { op: 'GrowthRate', current: 'Right', baseline: 'Left', direction: 'Desc', take: 3 } });
 try {
-  // #48: normalized RFC3339 identities reject impossible pairing before returning SQL.
+  // Normalized RFC3339 identities reject impossible pairing before returning SQL.
   for (const [entity, measure, dimension] of [
     ['source_StorageDeviceKPI', 'storage_cpu_usage', 'source_StorageDeviceKPI__ts'],
     ['source_PonDeviceKPI', 'pon_cpu_usage', 'source_PonDeviceKPI__ts'],
@@ -59,7 +59,7 @@ try {
     assert.ok((await transform(pair(graph(start, middle), graph(start, middle), 'k'))).length > 0);
     assert.ok((await transform(pair(graph(start, end), graph(middle, end), 'k'))).length > 0);
   }
-  // #47: follow the measure's returned links to discover both owner populations and paths.
+  // Follow the measure's returned links to discover both owner populations and paths.
   const measure = await info('Measure/source_StorageDeviceKPI/storage_cpu_usage');
   const related = [];
   for (const link of measure.links.filter(link => link.type === 'Related')) related.push(await info(link.key));

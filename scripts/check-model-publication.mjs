@@ -90,10 +90,68 @@ try {
   const severityPlan=transform(alarm,alarm.members.alarm_severity);
   const classificationPlan=transform(device,device.members.device_class,undefined,id);
   const rawClassPlan=transform(device,device.members.device_class_raw,undefined,id);
+  const deviceCastTargets = (host.contract.cast_targets ?? []).filter(c => c.target === 'ic::DeviceBase');
+  assert.ok(deviceCastTargets.length > 0, 'contract must declare ic::DeviceBase cast targets');
+  for (const target of deviceCastTargets) {
+    const dimTypes = Object.fromEntries(target.dimensions.map(d => [d.name, d.type_name]));
+    assert.equal(dimTypes.ip, 'Option(String)');
+    assert.equal(dimTypes.name, 'String');
+    assert.equal(dimTypes.device_id, 'ic::DeviceById');
+    assert.equal(dimTypes._kind, 'ic::DeviceKind');
+  }
+  const serverDevice = host.model.datasets['ic::SERVER_DEVICE'];
+  assert.ok(serverDevice, 'missing ic::SERVER_DEVICE dataset');
+  const castBranch = dataset => ({
+    kind: 'query',
+    root: 0,
+    nodes: [{ kind: 'node', index: 0, id: 'a', dataset }],
+    steps: [
+      { id: 'cast', kind: 'cast_as', target: 'ic::DeviceBase' },
+      {
+        id: 'project',
+        kind: 'project',
+        value: {
+          kind: 'record',
+          fields: {
+            id: { kind: 'output', name: 'device_id' },
+            name: { kind: 'output', name: 'name' },
+            ip: { kind: 'output', name: 'ip' },
+            kind: { kind: 'output', name: '_kind' },
+          },
+        },
+      },
+    ],
+  });
+  const unionIntent = {
+    kind: 'query',
+    root: 0,
+    nodes: [],
+    branches: [castBranch(device), castBranch(serverDevice)],
+    steps: [
+      { id: 'order', kind: 'order_by', terms: [{ direction: 'Asc', value: { kind: 'output', name: 'name' } }] },
+      { id: 'take', kind: 'take', count: 10 },
+    ],
+  };
+  const unionEncoded = encodeIntent(unionIntent);
+  const unionResult = host.model.check_type(unionIntent, unionEncoded);
+  verifyReceipt(unionResult.receipt, proofTarget(unionIntent, host.model.contractId, unionEncoded));
+  assert.ok(unionResult.maxRows <= 10);
+  const unionFields = unionResult.element.fields;
+  assert.deepEqual(Object.keys(unionFields), ['id', 'name', 'ip', 'kind']);
+  assert.equal(unionFields.id.kind, 'nominal');
+  assert.equal(unionFields.id.displayName, 'ic::DeviceById');
+  assert.equal(unionFields.name.kind, 'scalar');
+  assert.equal(unionFields.name.name, 'String');
+  assert.equal(unionFields.ip.kind, 'option');
+  assert.equal(unionFields.ip.inner.kind, 'scalar');
+  assert.equal(unionFields.ip.inner.name, 'String');
+  assert.equal(unionFields.kind.kind, 'nominal');
+  assert.equal(unionFields.kind.displayName, 'ic::DeviceKind');
+  plans++;
   const requests = host.stats.requests;
   await host.close(); closed = true;
   // 模型通道关闭后，同一计划仍可绑定不同值并执行。
-  database.exec('CREATE TABLE EntNetworkElementView (id TEXT, classification TEXT); INSERT INTO EntNetworkElementView VALUES (\'d1\',\'LSW\'), (\'d2\',\'future-device\'); CREATE TABLE T_CURRENT_ALARM(CSN INTEGER, SEVERITY INTEGER); INSERT INTO T_CURRENT_ALARM VALUES (1,4),(2,2),(3,1),(4,3)');
+  database.exec('CREATE TABLE EntNetworkElementView (id TEXT, classification TEXT, name TEXT, ipAddress TEXT); INSERT INTO EntNetworkElementView VALUES (\'d1\',\'LSW\',\'Core-SW-01\',\'10.0.0.1\'), (\'d2\',\'future-device\',\'Access-SW-02\',NULL); CREATE TABLE PhysicalServerView (id TEXT, name TEXT, ipAddress TEXT); INSERT INTO PhysicalServerView VALUES (\'s1\',\'Host-01\',NULL), (\'s2\',\'Host-02\',\'10.0.1.2\'); CREATE TABLE T_CURRENT_ALARM(CSN INTEGER, SEVERITY INTEGER); INSERT INTO T_CURRENT_ALARM VALUES (1,4),(2,2),(3,1),(4,3)');
   const run = (plan, parameters) => {
     const query = host.bind(plan, parameters);
     return database.prepare(query.sql).all(...query.bindings).map(row => ({ ...row }));
@@ -105,6 +163,12 @@ try {
   assert.deepEqual(run(severityPlan,[]),['Critical','Major','Minor','Warning'].map(value=>({value})));
   assert.deepEqual(run(classificationPlan,[]),[{value:'Lsw'},{value:'Unknown'}]);
   assert.deepEqual(run(rawClassPlan,[]),[{value:'LSW'},{value:'future-device'}]);
+  assert.deepEqual(run(unionResult.plan, []), [
+    { id: 'd2', name: 'Access-SW-02', ip: null, kind: 'Network' },
+    { id: 'd1', name: 'Core-SW-01', ip: '10.0.0.1', kind: 'Network' },
+    { id: 's1', name: 'Host-01', ip: null, kind: 'Server' },
+    { id: 's2', name: 'Host-02', ip: '10.0.1.2', kind: 'Server' },
+  ]);
   assert.equal(host.stats.requests, requests, 'execution must not call the model');
   console.log(`Passed: one artifact, ${datasets.size} knowledge datasets, ${graph.relations.length} canonical relations, codecs, ${plans} typed plans, receipts and execution after closing model`);
 } finally {

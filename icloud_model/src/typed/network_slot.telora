@@ -3,7 +3,6 @@ use super::component_health as health;
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
 use ontology::knowledge_policy as knowledge_policy;
-# NetworkSlot独立声明，保留源可空性和已声明粒度
 use super::inventory as i;
 use super::frame as frame;
 use ontology::model as m;
@@ -38,40 +37,40 @@ type IEnterpriseSlot = struct {
     name: String,
     @m::column("isDaughterCard")
     @g::view("slot_is_daughter_card", True, g::equality_filters)
-    is_daughter_card: Bool,
+    is_daughter_card: Option(Bool),
     @m::column("productName")
     @g::search_field
-    product_name: String,
+    product_name: Option(String),
     @m::column("frameNativeId")
     @g::exact_field
-    frame_native_id: domain::Reference(frame::FrameByDn),
+    frame_native_id: Option(domain::Reference(frame::FrameByDn)),
     @m::column("manufacturer")
     @g::search("manufacturer")
-    raw_manufacturer: String,
+    raw_manufacturer: Option(String),
     @m::column("hardVersion")
     @g::search_field
-    hard_version: String,
+    hard_version: Option(String),
     @m::column("softVersion")
     @g::search_field
-    soft_version: String,
+    soft_version: Option(String),
     @m::column("sn")
     @g::search_field
-    sn: String,
+    sn: Option(String),
     @m::column("tenantId")
     @g::exact("tenant_id")
-    raw_tenant_id: domain::Reference(i::TenantById),
+    raw_tenant_id: Option(domain::Reference(i::TenantById)),
     @m::column("refParentNE")
     @g::exact("ref_parent_ne")
-    raw_ref_parent_ne: domain::Reference(i::NetworkDeviceById),
+    raw_ref_parent_ne: Option(domain::Reference(i::NetworkDeviceById)),
     @m::column("unifiedHealthStatus")
     @g::exact("unified_health_status")
     unified_status: Option(health::PowerAndSlotHealthStatus),
     @m::column("adminstatus")
     @g::exact_field
-    adminstatus: NetworkSlotAdminstatus,
+    adminstatus: Option(NetworkSlotAdminstatus),
     @m::column("projectId")
     @g::exact("project_id")
-    raw_project_id: domain::Reference(site::SiteById),
+    raw_project_id: Option(domain::Reference(site::SiteById)),
 };
 def subject: r::Endpoint = domain::endpoint(IEnterpriseSlot.type, "id");
 def tenant: r::Endpoint = domain::endpoint(IEnterpriseSlot.type, "raw_tenant_id");

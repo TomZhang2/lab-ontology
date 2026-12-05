@@ -1,4 +1,4 @@
-# RFC 0002 的 transform 实验：显式 Entity／Dataset／Role 决定连接键。
+# 显式 Entity／Dataset／Role 决定连接键。
 use ontology::model as m;
 use ontology::registry as registry;
 use std::array as array;
@@ -232,7 +232,7 @@ def upstream: r::Link = r::link(
     edsl::LinkDirection::Directed
 );
 
-# 输入名义类型与发布名在绑定中显式给出，不读取旧模型注解。
+# 输入名义类型与发布名在绑定中显式给出。
 def id_dimension: for(Row, Value) Fn(
     m::Dataset(Row),
     TypeOf(Value),

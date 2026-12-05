@@ -3,7 +3,6 @@ use super::metric_values as metric;
 use ontology::quantity as statistic_quantity;
 use ontology::quantity as presentation;
 use ontology::semantic as domain;
-# 接口样本独立声明，保留复合采样grain与所有统计能力
 use super::inventory as i;
 use super::port as p;
 use ontology::model as m;
@@ -50,7 +49,7 @@ type NetworkDeviceInterfaceKPI = struct {
         [{statistic: samples::Statistic::Mean, publish: "interface_tx"}]
     )
     @domain::count("interface_tx_observation_count")
-    tx_speed: PacketsPerSecond,
+    tx_speed: Option(PacketsPerSecond),
     @m::column("ifOutErrors")
     @g::view("interface_out_errors_sample", True, g::numeric_filters)
     @g::statistics(
@@ -62,7 +61,7 @@ type NetworkDeviceInterfaceKPI = struct {
         [{member: g::Statistic::Mean, publish: "interface_out_errors"}]
     )
     @domain::count("interface_out_errors_observation_count")
-    out_errors: metric::TransmittedErrorPackets,
+    out_errors: Option(metric::TransmittedErrorPackets),
     @m::column("parentId")
     @g::exact("parent_id")
     raw_parent_id: String,
@@ -84,7 +83,7 @@ type NetworkDeviceInterfaceKPI = struct {
         ]
     )
     @domain::count("interface_in_band_usage_avg_observation_count")
-    raw_if_in_band_rate: metric::InboundBandwidthUtilization,
+    raw_if_in_band_rate: Option(metric::InboundBandwidthUtilization),
     @m::column("ifOutBandRate")
     @g::view("if_out_band_rate", True, g::numeric_filters)
     @samples::field(
@@ -96,7 +95,7 @@ type NetworkDeviceInterfaceKPI = struct {
         ]
     )
     @domain::count("interface_out_band_usage_avg_observation_count")
-    if_out_band_rate: metric::OutboundBandwidthUtilization,
+    if_out_band_rate: Option(metric::OutboundBandwidthUtilization),
     @m::column("ifHCInOctetsSpeed")
     @g::view("if_hc_in_octets_speed", True, g::numeric_filters)
     @samples::field(
@@ -104,7 +103,7 @@ type NetworkDeviceInterfaceKPI = struct {
         [{statistic: samples::Statistic::Mean, publish: "interface_rx_rate"}]
     )
     @domain::count("interface_rx_rate_observation_count")
-    if_hc_in_octets_speed: ReportedOctetsRate,
+    if_hc_in_octets_speed: Option(ReportedOctetsRate),
     @m::column("ifHCOutOctetsSpeed")
     @g::view("if_hc_out_octets_speed", True, g::numeric_filters)
     @samples::field(
@@ -112,7 +111,7 @@ type NetworkDeviceInterfaceKPI = struct {
         [{statistic: samples::Statistic::Mean, publish: "interface_tx_rate"}]
     )
     @domain::count("interface_tx_rate_observation_count")
-    if_hc_out_octets_speed: ReportedOctetsRate,
+    if_hc_out_octets_speed: Option(ReportedOctetsRate),
     @m::column("ifInPktSpeed")
     @g::view("if_in_pkt_speed", True, g::numeric_filters)
     @samples::field(
@@ -120,7 +119,7 @@ type NetworkDeviceInterfaceKPI = struct {
         [{statistic: samples::Statistic::Mean, publish: "interface_rx"}]
     )
     @domain::count("interface_rx_observation_count")
-    if_in_pkt_speed: PacketsPerSecond,
+    if_in_pkt_speed: Option(PacketsPerSecond),
     @m::column("ifHCInMulticastPktsSpeed")
     @g::view("if_hc_in_multicast_pkts_speed", True, g::numeric_filters)
     @samples::field(
@@ -128,7 +127,7 @@ type NetworkDeviceInterfaceKPI = struct {
         [{statistic: samples::Statistic::Mean, publish: "interface_multicast_rx"}]
     )
     @domain::count("interface_multicast_rx_observation_count")
-    if_hc_in_multicast_pkts_speed: PacketsPerSecond,
+    if_hc_in_multicast_pkts_speed: Option(PacketsPerSecond),
     @m::column("ifHCOutMulticastPktsSpeed")
     @g::view("if_hc_out_multicast_pkts_speed", True, g::numeric_filters)
     @samples::field(
@@ -136,7 +135,7 @@ type NetworkDeviceInterfaceKPI = struct {
         [{statistic: samples::Statistic::Mean, publish: "interface_multicast_tx"}]
     )
     @domain::count("interface_multicast_tx_observation_count")
-    if_hc_out_multicast_pkts_speed: PacketsPerSecond,
+    if_hc_out_multicast_pkts_speed: Option(PacketsPerSecond),
     @m::column("ifHCInBroadtPktSpeed")
     @g::view("if_hc_in_broadt_pkt_speed", True, g::numeric_filters)
     @samples::field(
@@ -144,7 +143,7 @@ type NetworkDeviceInterfaceKPI = struct {
         [{statistic: samples::Statistic::Mean, publish: "interface_broadcast_rx"}]
     )
     @domain::count("interface_broadcast_rx_observation_count")
-    if_hc_in_broadt_pkt_speed: PacketsPerSecond,
+    if_hc_in_broadt_pkt_speed: Option(PacketsPerSecond),
     @m::column("ifHCOutBroadPktSpeed")
     @g::view("if_hc_out_broad_pkt_speed", True, g::numeric_filters)
     @samples::field(
@@ -152,7 +151,7 @@ type NetworkDeviceInterfaceKPI = struct {
         [{statistic: samples::Statistic::Mean, publish: "interface_broadcast_tx"}]
     )
     @domain::count("interface_broadcast_tx_observation_count")
-    if_hc_out_broad_pkt_speed: PacketsPerSecond,
+    if_hc_out_broad_pkt_speed: Option(PacketsPerSecond),
     @m::column("ifInErrors")
     @g::view("if_in_errors", True, g::numeric_filters)
     @samples::field(
@@ -160,7 +159,7 @@ type NetworkDeviceInterfaceKPI = struct {
         [{statistic: samples::Statistic::Mean, publish: "interface_in_errors"}]
     )
     @domain::count("interface_in_errors_observation_count")
-    if_in_errors: metric::ReceivedErrorPackets,
+    if_in_errors: Option(metric::ReceivedErrorPackets),
 };
 def port: r::Endpoint = domain::endpoint(NetworkDeviceInterfaceKPI.type, "res_id");
 def packet_statistics: samples::Group(PacketsPerSecond) = samples::group(

@@ -58,9 +58,6 @@ use crate::query::{
     set_op_sql,
 };
 
-# ---------------------------------------------------------------------------
-# SQLite lowering.
-# ---------------------------------------------------------------------------
 def scalar_name: Fn(ScalarFunction) -> String = fn(function) {
     match function {
         ScalarFunction::Substr => "substr",
@@ -198,7 +195,6 @@ def render_case_tail: Fn(Expr, BuildCtx) -> String = fn(expr, ctx) {
     }
 };
 
-# Bindings are allocated by the builder; rendering only resolves their handles.
 def render_expr: Fn(Expr, BuildCtx) -> String = fn(expr, ctx) {
     match expr {
         Expr::Parameter(index) => if index >= 0 {
@@ -247,7 +243,6 @@ def render_sqlite_expr_with_context: Fn(Expr, BuildCtx) -> Query = fn(expr, ctx)
     {sql: render_expr(expr, ctx), bindings: ctx.bindings}
 };
 
-# Render a scalar aggregate subquery using already allocated binding handles.
 def render_scalar_subquery: Fn(ScalarSubquery, BuildCtx) -> String = fn(sq, ctx) {
     let rendered = render_expr(sq.arg, ctx);
     let distinct_sql = if sq.distinct {
@@ -302,9 +297,6 @@ def render_aggregate_call: Fn(AggregateCall, BuildCtx) -> String = fn(call, ctx)
     }
 };
 
-# Renders the full expression of a measure alias (aggregate or computed) by
-# re-expanding its declaration.  A computed aggregate may reference another
-# computed aggregate; acyclicity is enforced by structural validation.
 def render_computed_aggregate: Fn(Plan, ComputedAggregate, BuildCtx) -> String = fn(plan, ca, ctx) {
     let left = render_measure_ref(plan, ca.left, ctx);
     let right = render_measure_ref(plan, ca.right, ctx);
@@ -378,9 +370,6 @@ def render_group_part: Fn(Array(Expr), BuildCtx) -> String = fn(grouping, ctx) {
     }
 };
 
-# Renders the HAVING clause of a correlated EXISTS aggregate body.  Only
-# direct `HavingMeasure.Call` aggregate measures are allowed there (validated up front), so
-# no outer Plan is needed.
 def render_exists_having_clause: Fn(Array(Having), BuildCtx) -> String = fn(having_list, ctx) {
     let parts = array::map(
         having_list,
@@ -406,24 +395,14 @@ def render_exists_having_clause: Fn(Array(Having), BuildCtx) -> String = fn(havi
     sql
 };
 
-# Renders one qualified column reference.
 def render_eq_col: Fn(ColumnRef) -> String = fn(col) {
     `\{col.source}.\{col.column}`
 };
 
-# Renders one equality atom of a correlated predicate.
 def render_eq_sql: Fn(ColumnEq) -> String = fn(eq) {
     `\{eq.left.source}.\{eq.left.column} = \{eq.right.source}.\{eq.right.column}`
 };
 
-# Renders a correlated paired-endpoint EXISTS with two inner participant
-# sources and the two ordered endpoint-exchange branches:
-#   EXISTS (SELECT 1 FROM <origin> AS <oa>, <peer> AS <pa>
-#           WHERE ((<hub.origin-role> = <oa.key> AND <hub.peer-role> = <pa.key>)
-#                  OR (<hub.peer-role> = <oa.key> AND <hub.origin-role> = <pa.key>))
-#           [AND <origin_filter>][AND <peer_filter>])
-# Origin/peer filters and key binds belong to their own inner aliases.  No
-# participant table is ever outer-joined; the predicate only filters hub rows.
 def render_peer_corr: Fn(PeerCorr, BuildCtx) -> String = fn(corr, ctx) {
     let origin_source = render_source(corr.origin, ctx);
     let peer_source = render_source(corr.peer, ctx);
@@ -439,8 +418,7 @@ def render_peer_corr: Fn(PeerCorr, BuildCtx) -> String = fn(corr, ctx) {
     } else {
         branch_a_sql
     };
-    # Same-entity identity proof: the two participant rows must have distinct
-    # stable keys so one row can never occupy both endpoints of the hub row.
+    # Distinct keys prevent one row from occupying both hub endpoints.
     let distinct_part = if corr.distinct_keys {
         let origin_key_sql = render_eq_col(corr.branch_a.origin.right);
         let peer_key_sql = render_eq_col(corr.branch_a.peer.right);
@@ -459,24 +437,12 @@ def render_peer_corr: Fn(PeerCorr, BuildCtx) -> String = fn(corr, ctx) {
     `EXISTS (SELECT 1 FROM \{from_sql} WHERE \{exchange_sql}\{distinct_part}\{origin_part}\{peer_part})`
 };
 
-# Renders a correlated EXISTS predicate without a leading WHERE/AND.  A grouped
-# body renders as
-#   EXISTS (SELECT 1 FROM <table> AS <alias>
-#           WHERE <correlations> [AND <filter>]
-#           [GROUP BY ...] [HAVING ...])
-# With `alternatives` set (dual-endpoint hub union mode) the WHERE body is a
-# closed OR of ANDed equalities `(a1 AND a2) OR (b1 ...)`; otherwise it is the
-# ANDed `pairs` equalities.  With `peer` set it is the two-participant paired
-# correlation (see `render_peer_corr`).
 def render_exists: Fn(Exists, BuildCtx) -> String = fn(ex, ctx) {
     match ex.peer {
         Some(corr) => render_peer_corr(corr, ctx),
         None => match ex.link {
             Some(link) => do {
-                # Bounded correlated two-hop link body: the whole A -> B -> C
-                # condition stays inside ONE correlated EXISTS.  B (`ex.source`)
-                # is INNER JOINed to C (`link.source`) inside the subquery, so a
-                # fan-out A -> B first hop never fans out the outer A rows.
+                # Keeping the A -> B -> C INNER JOIN inside one EXISTS prevents an A -> B fan-out from multiplying outer A rows.
                 let hop_from = render_source(ex.source, ctx);
                 let link_from = render_source(link.source, ctx);
                 let on_sql = match link.alternatives {
@@ -603,13 +569,11 @@ def render_exists: Fn(Exists, BuildCtx) -> String = fn(ex, ctx) {
     }
 };
 
-# Renders one scalar aggregate comparison predicate.
 def render_scalar_comparison: Fn(ScalarAggregateComparison, BuildCtx) -> String = fn(cmp, ctx) {
     let rendered = render_scalar_subquery(cmp.inner, ctx);
     `\{cmp.outer.source}.\{cmp.outer.column} \{scalar_name(cmp.op)} \{rendered}`
 };
 
-# Renders one ranked grouped-key scalar subquery.
 def render_ranked_subquery: Fn(RankedKeySubquery, BuildCtx) -> String = fn(sq, ctx) {
     let key_parts = array::map(
         sq.keys,
@@ -639,15 +603,11 @@ def render_ranked_subquery: Fn(RankedKeySubquery, BuildCtx) -> String = fn(sq, c
     `(SELECT \{key_sql} FROM \{from}\{join_text}\{filter_part} GROUP BY \{key_sql} ORDER BY \{order_rendered} \{direction_sql(sq.direction)} LIMIT 1)`
 };
 
-# Renders one ranked grouped-key comparison predicate.
 def render_ranked_comparison: Fn(RankedKeyComparison, BuildCtx) -> String = fn(cmp, ctx) {
     let rendered = render_ranked_subquery(cmp.inner, ctx);
     `\{cmp.outer.source}.\{cmp.outer.column} \{scalar_name(cmp.op)} \{rendered}`
 };
 
-# Renders the whole ` WHERE ...` clause combining the row filter, every
-# correlated EXISTS predicate, every scalar aggregate comparison predicate and
-# every ranked grouped-key comparison predicate.
 def render_where_clause: Fn(
     Option(Expr),
     Array(Exists),
@@ -663,9 +623,6 @@ def render_where_clause: Fn(
     let has_exists = array::length(exists_list) > 0;
     let has_comparisons = array::length(comparisons) > 0;
     let has_ranked = array::length(ranked_comparisons) > 0;
-    # A negated exists renders as `NOT EXISTS (...)` (anti-existence).  The
-    # correlated body and grain semantics are unchanged; only
-    # the SQL keyword prefix differs.
     let exists_parts = array::map(
         exists_list,
         fn(ex) {
@@ -729,9 +686,6 @@ def having_op_sql: Fn(HavingOp) -> String = fn(op) {
     }
 };
 
-# Renders one aggregate-result predicate.  A `HavingMeasure.Ref` measure is re-expanded to
-# its full aggregate/computed SQL; a `HavingMeasure.Call` measure renders its own aggregate
-# expression. Binding handles retain their construction-time indexes.
 def render_having: Fn(Plan, Having, BuildCtx) -> String = fn(plan, h, ctx) {
     let rendered = match h.measure {
         HavingMeasure::Ref(ref) => render_measure_ref(plan, ref.alias, ctx),
@@ -756,9 +710,7 @@ def render_having_clause: Fn(Plan, Array(Having), BuildCtx) -> String = fn(plan,
     sql
 };
 
-# Renders an ordering key.  An AggregateRef renders the full aggregate or
-# computed aggregate expression of the projected measure (never a
-# source-qualified alias), so the generated SQL is executable and unambiguous.
+# AggregateRef re-expands to the full aggregate expression rather than a source-qualified alias.
 def render_order_key: Fn(OrderKey, Plan, BuildCtx) -> String = fn(key, plan, ctx) {
     match key {
         OrderKey::Expr(expr) => render_expr(expr, ctx),
@@ -769,14 +721,10 @@ def render_order_key: Fn(OrderKey, Plan, BuildCtx) -> String = fn(key, plan, ctx
                 _ => fail!("ordering references an unprojected measure", plan, ref),
             }
         },
-        # A direct ordering aggregate renders its own aggregate expression (the
-        # internal value used only to order the groups is never projected).
         OrderKey::Aggregate(call) => render_aggregate_call(call, ctx),
     }
 };
 
-# Renders one UNION ALL branch as `SELECT <name> AS <col>, ... FROM <table> AS
-# <alias> [WHERE ...]`.
 def render_union_branch: Fn(UnionBranch, BuildCtx) -> String = fn(branch, ctx) {
     let items = array::map(
         branch.outputs,
@@ -793,7 +741,6 @@ def render_union_branch: Fn(UnionBranch, BuildCtx) -> String = fn(branch, ctx) {
     `SELECT \{select_sql} FROM \{from}\{filter_part}`
 };
 
-# Renders the ordered branches merged with UNION ALL.
 def render_union: Fn(DerivedSource, BuildCtx) -> String = fn(ds, ctx) {
     let parts = array::map(
         ds.branches,
@@ -804,8 +751,6 @@ def render_union: Fn(DerivedSource, BuildCtx) -> String = fn(ds, ctx) {
     string::join(parts, " UNION ALL ")
 };
 
-# Renders the FROM item of a plan: either the physical primary source or the
-# derived UNION ALL relation `(<union>) AS <alias>`.
 def render_from_clause: Fn(Plan, BuildCtx) -> String = fn(plan, ctx) {
     match plan.derived {
         Some(ds) => {
@@ -934,10 +879,6 @@ def expr_projection_ref: Fn(Expr, Array(SelectItem)) -> Option(String) = fn(expr
     }
 };
 
-# Renders a projection item for the inner subquery: (inner_sql, outer_ref).
-# Expression items get a stable `__q_<index>` alias; aggregate and
-# computed aggregates keep their public alias.  Everything is referenced by
-# name from the outer query.
 def render_partition_item: Fn(SelectItem, Int, Plan, BuildCtx) -> (String, String) = fn(
     item,
     index,
@@ -964,13 +905,6 @@ def render_partition_item: Fn(SelectItem, Int, Plan, BuildCtx) -> (String, Strin
     }
 };
 
-# Partitioned Top N lowering.  The inner subquery is the grouped query plus a
-# `row_number() over (partition by ...)`, aliased as `__q_rn`; the outer query
-# selects the projected columns by name, filters `__q_rn <= ?` (the take
-# binding) and orders deterministically by the partition keys then the partition
-# ordering.  Partition keys and ordering expression keys that are not already
-# projected are exposed as hidden `__q_pk_<i>` / `__q_ok_<j>` columns so the
-# outer ORDER BY is always stable.
 def render_partitioned: Fn(Plan, PartitionedTopN, BuildCtx) -> String = fn(plan, pt, ctx) {
     let item_parts = array::map(
         array::enumerate(plan.projection),
@@ -994,7 +928,6 @@ def render_partitioned: Fn(Plan, PartitionedTopN, BuildCtx) -> String = fn(plan,
     let pk_entries = array::enumerate(pt.partition_by);
     let ok_entries = array::enumerate(pt.order_by);
 
-    # Partition keys: outer ref and hidden column when not projected.
     let pk_outer_parts = array::map(
         pk_entries,
         fn(pair) {
@@ -1020,8 +953,6 @@ def render_partitioned: Fn(Plan, PartitionedTopN, BuildCtx) -> String = fn(plan,
         }
     );
 
-    # Partition ordering keys: outer ref (projection alias, hidden `__q_ok_<j>`
-    # or projected aggregate alias) with direction.
     let ok_outer_parts = array::map(
         ok_entries,
         fn(pair) {
@@ -1064,8 +995,6 @@ def render_partitioned: Fn(Plan, PartitionedTopN, BuildCtx) -> String = fn(plan,
         }
     );
 
-    # Window clause: PARTITION BY the partition keys, ORDER BY the partition
-    # ordering (aggregate keys render the full aggregate expression).
     let partition_parts = array::map(
         pt.partition_by,
         fn(expr) {
@@ -1081,7 +1010,6 @@ def render_partitioned: Fn(Plan, PartitionedTopN, BuildCtx) -> String = fn(plan,
     );
     let window_order_sql = string::join(window_order_parts, ", ");
 
-    # FROM / JOIN / WHERE / GROUP BY (identical to the plain path).
     let from_clause = render_from_clause(plan, ctx);
     let from_sql = from_clause;
     let rendered_joins = array::map(
@@ -1125,7 +1053,7 @@ def render_plan: Fn(Plan, BuildCtx) -> String = fn(plan, ctx) {
         None => render_unpartitioned(plan, False, ctx),
     }
 };
-# Materialize the same validated AST as PostgreSQL, with SQLite syntax.
+
 def render_joined_groups: Fn(JoinedGroups, Bool, BuildCtx) -> String = fn(joined, count, ctx) {
     let left = render_plan(joined.left, ctx);
     let right = render_plan(joined.right, ctx);
@@ -1235,7 +1163,6 @@ def render_sqlite_plan: Fn(QueryPlan, BuildCtx) -> String = fn(query_plan, ctx) 
     }
 };
 
-# Projection-local non-null guarantees run after aggregation and before global selection.
 def build_query_projected: Fn(QueryAst, Array(String), Array((String, String))) -> Query = fn(ast, columns, typed_projection) {
     let plan = validate_contextual_pagination(ast.plan, ast.ctx);
     let base = if columns == [] {

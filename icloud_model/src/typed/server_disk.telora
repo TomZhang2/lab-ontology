@@ -4,7 +4,6 @@ use super::component_health as health;
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
 use ontology::knowledge_policy as knowledge_policy;
-# 服务器组件来源：parent 使用服务器原始身份，不以服务 ID 替代。
 use super::inventory as i;
 use super::server as server;
 use ontology::model as m;
@@ -46,7 +45,7 @@ type PhysicalServerDisk = struct {
     raw_name: String,
     @m::column("tenantId")
     @g::exact("tenant_id")
-    raw_tenant_id: domain::Reference(i::TenantById),
+    raw_tenant_id: Option(domain::Reference(i::TenantById)),
     @m::column("id")
     @g::exact("id")
     raw_id: ServerDiskById,
@@ -55,31 +54,31 @@ type PhysicalServerDisk = struct {
     remaining_lifespan: Option(String),
     @m::column("serialNumber")
     @g::search_field
-    serial_number: String,
+    serial_number: Option(String),
     @m::column("interfaceType")
     @g::exact_field
-    interface_type: ServerDiskInterfaceType,
+    interface_type: Option(ServerDiskInterfaceType),
     @m::column("mediaType")
     @g::exact_field
-    media_type: ServerDiskMediaType,
+    media_type: Option(ServerDiskMediaType),
     @m::column("capacity")
     @g::view("capacity", True, g::numeric_filters)
-    capacity: DiskCapacity,
+    capacity: Option(DiskCapacity),
     @m::column("model")
     @g::search("model")
-    raw_model: String,
+    raw_model: Option(String),
     @m::column("manufacturer")
     @g::search("manufacturer")
-    raw_manufacturer: String,
+    raw_manufacturer: Option(String),
     @m::column("unifiedHealthStatus")
     @g::view("unified_health_status", True, g::equality_filters)
     unified_status: Option(health::DiskHealthStatus),
     @m::column("projectId")
     @g::exact("project_id")
-    raw_project_id: domain::Reference(site::SiteById),
+    raw_project_id: Option(domain::Reference(site::SiteById)),
     @m::column("parentResId")
     @g::exact("parent_res_id")
-    raw_parent_res_id: domain::Reference(server::ServerByOriginId),
+    raw_parent_res_id: Option(domain::Reference(server::ServerByOriginId)),
 };
 
 def subject: r::Endpoint = domain::endpoint(PhysicalServerDisk.type, "raw_id");

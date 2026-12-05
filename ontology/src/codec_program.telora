@@ -1,4 +1,3 @@
-# 模型制品内的通用构造程序；业务约束来自随模型发布的描述表。
 pub def program: String = r#"
 const freeze = Object.freeze;
 function makeCodec(d, primary) {

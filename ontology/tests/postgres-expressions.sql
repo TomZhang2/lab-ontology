@@ -1,4 +1,4 @@
--- Read-only PostgreSQL 16 expression gate. Run with psql -X -v ON_ERROR_STOP=1 -d postgres -f ...
+-- Read-only PostgreSQL 16 expression gate.
 BEGIN READ ONLY;
 
 PREPARE ontology_rows(text, text, text, integer, text, integer) AS

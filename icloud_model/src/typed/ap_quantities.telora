@@ -1,10 +1,8 @@
-# AP 样本的共享名义量与统计组；不加载模型或知识。
 use ontology::samples as samples;
 use ontology::quantity as q;
 use ontology::quantity::{KilobitsPerSecond, IntegerKilobitsPerSecond};
-# 射频上报速率保留 Int，不以 Float 改变原始契约。
 use ontology::quantity::{EffectiveCount};
-# 原声明未确认 RSSI 单位，不因字段名补充 dBm。
+# RSSI 单位待生产确认，当前不声明 dBm
 @q::calculations(
     [
         q::Calculation::Compare,

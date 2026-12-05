@@ -1,4 +1,4 @@
-# Experimental type/data ABI. Structural Graph lowering and Plan validation are
+# Structural Graph lowering and Plan validation are
 # shared with the value-based transform. Runtime thresholds remain symbols.
 use crate::ontology as edsl;
 use crate::intent as intent;
@@ -803,7 +803,7 @@ pub def build_query: Fn(Dialect, qb::QueryAst, Array(String)) -> qb::Query = fn(
 };
 
 # typed 投影下推：把最终结果投影（源列 → 公开别名）合并进选择层，
-# 使最外层 SELECT 同时携带投影、ORDER BY 与 LIMIT；空投影保持旧行为
+# 使最外层 SELECT 同时携带投影、ORDER BY 与 LIMIT。
 pub def build_query_projected: Fn(Dialect, qb::QueryAst, Array(String), Array((String, String))) -> qb::Query = fn(dialect, ast, columns, typed_projection) {
     match dialect {
         Dialect::Sqlite => sqlite::build_query_projected(ast, columns, typed_projection),
@@ -1067,8 +1067,7 @@ def check_type: Fn(edsl::PreparedPayload, Array(Dataset), Value, Dialect) -> Val
         array::filter(request.projections, fn(p) { p.not_none }),
         fn(p) { `\{p.node}_\{p.id}` }
     );
-    # 最终投影下推进选择层：投影重命名非空且存在最终选择时，
-    # 最外层 SELECT 直接携带投影、ORDER BY 与 LIMIT，不再有独立的 __dari_result 包装层
+    # 投影重命名非空且存在最终选择时，最外层 SELECT 直接携带投影、ORDER BY 与 LIMIT。
     let renames: Array((String, String)) = array::map(
         request.projections,
         fn(p) { (`\{p.node}_\{p.id}`, p.name) }
@@ -1159,7 +1158,6 @@ def check_type: Fn(edsl::PreparedPayload, Array(Dataset), Value, Dialect) -> Val
         ),
         ", "
     );
-    # 投影已下推进选择层时直接使用其 SQL；否则保留独立的最终包装层
     let final_sql = if ast.selection != None && renames != [] {
         query.sql
     } else {

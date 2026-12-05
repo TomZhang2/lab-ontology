@@ -85,5 +85,11 @@
     "EnterpriseOpticalModule.id": "icloud-corpus metadata adb57f7 MD-2 adopts a UUID identity in the corpus source contract",
     "EnterpriseOpticalModule.tenantId": "icloud-corpus metadata adb57f7 MD-2 supplies the column referenced by the declared tenant relation",
     "SYS_StorageDisk.id": "icloud-corpus metadata adb57f7 MD-1 supplies the UUID key referenced by the disk KPI relation"
+  },
+  "non_null_overrides": {
+    "T_CURRENT_ALARM.OCCURUTC": {
+      "source": "ontology/src/semantic_model.telora (@domain::event clock requirement) & corpus check (0 NULLs)",
+      "reason": "Event temporal mapping requires a non-null UTC clock; upstream logical metadata nullable=Y is looser than event contract."
+    }
   }
 }

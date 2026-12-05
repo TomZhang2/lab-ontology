@@ -127,8 +127,7 @@ def check_type: Fn(edsl::PreparedPayload,Array(typed::Dataset),Value,typed::Dial
     });
     if spec.rank != None && array::any(request.projections,fn(p){p.not_none}) {fail!("not_none with pair ranking requires projection in a following query!")} else { () };
     let required = array::map(array::filter(request.projections, fn(p) { p.not_none }), fn(p) { column_name(p.node, p.id) });
-    # 最终投影下推进选择层：投影重命名非空且存在最终选择时，
-    # 最外层 SELECT 直接携带投影、ORDER BY 与 LIMIT，不再有独立的 __dari_pair 包装层
+    # 投影重命名非空且存在最终选择时，最外层 SELECT 直接携带投影、ORDER BY 与 LIMIT。
     let renames: Array((String, String)) = array::map(request.projections, fn(p) { (column_name(p.node, p.id), p.name) });
     let query = typed::build_query_projected(dialect, ast, required, renames);
     let total_query = if ast.selection != None {

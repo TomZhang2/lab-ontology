@@ -3,7 +3,6 @@ use ontology::quantity as quantity;
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
 use ontology::knowledge_policy as knowledge_policy;
-# 存储组件来源：parent 使用存储设备身份；原始文本不按单位说明隐式解析。
 use super::inventory as i;
 use super::storage as storage;
 use ontology::model as m;
@@ -32,14 +31,14 @@ type CpuCount = struct(count_quantity::Count);
 type SysController = struct {
     @m::column("tenantId")
     @g::exact("tenant_id")
-    raw_tenant_id: domain::Reference(i::TenantById),
+    raw_tenant_id: Option(domain::Reference(i::TenantById)),
     @m::column("id")
     @g::exact("id")
     raw_id: StorageControllerById,
-    # TODO：沿用旧 UTC 毫秒假定，来源整数时钟单位尚待确认。
+    # 时钟单位暂按 UTC 毫秒，待生产确认
     @m::column("createTime")
     @g::view("create_time", True, g::numeric_filters)
-    created_at: s::EpochMillis,
+    created_at: Option(s::EpochMillis),
     @m::column("name")
     @g::search("name")
     @edsl::field_role(edsl::FieldRole::Appellation)
@@ -49,43 +48,43 @@ type SysController = struct {
     raw_parent_id: Option(String),
     @m::column("model")
     @g::search("model")
-    raw_model: String,
+    raw_model: Option(String),
     @m::column("temperature")
     @g::exact_field
-    temperature: quantity::TextDegreesCelsius,
+    temperature: Option(quantity::TextDegreesCelsius),
     @m::column("cpuCount")
     @g::view("cpu_count", True, g::numeric_filters)
-    cpu_count: CpuCount,
+    cpu_count: Option(CpuCount),
     @m::column("oriResId")
     @g::exact("ori_res_id")
     raw_ori_res_id: Option(String),
     @m::column("bomId")
     @g::search_field
-    bom_id: String,
+    bom_id: Option(String),
     @m::column("barCode")
     @g::search_field
-    bar_code: String,
+    bar_code: Option(String),
     @m::column("parentResId")
     @g::exact("parent_res_id")
-    raw_parent_res_id: domain::Reference(storage::StorageById),
+    raw_parent_res_id: Option(domain::Reference(storage::StorageById)),
     @m::column("memorySize")
     @g::exact_field
-    memory_size: quantity::TextMegabytes,
+    memory_size: Option(quantity::TextMegabytes),
     @m::column("softVer")
     @g::search_field
-    soft_ver: String,
+    soft_ver: Option(String),
     @m::column("location")
     @g::search_field
-    location: String,
+    location: Option(String),
     @m::column("healthStatus")
     @g::exact_field
-    health_status: StorageControllerHealthStatus,
+    health_status: Option(StorageControllerHealthStatus),
     @m::column("runningStatus")
     @g::exact_field
-    running_status: StorageControllerRunningStatus,
+    running_status: Option(StorageControllerRunningStatus),
     @m::column("role")
     @g::exact_field
-    role: StorageControllerRole,
+    role: Option(StorageControllerRole),
 };
 
 def subject: r::Endpoint = domain::endpoint(SysController.type, "raw_id");

@@ -5,7 +5,6 @@ use super::classifications as classes;
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
 use ontology::knowledge_policy as knowledge_policy;
-# ServerPsu独立声明，部件主身份与来源父资源角色分开
 use super::inventory as i;
 use super::server as server;
 use ontology::model as m;
@@ -29,7 +28,9 @@ type ServerPsuById = struct(ComponentId);
     classes::RedundancyMode.type,
     [
         v::member(classes::RedundancyMode::NPlusOne, ["N+1"]),
-        v::member(classes::RedundancyMode::NPlusN, ["N+N"])
+        v::member(classes::RedundancyMode::NPlusN, ["N+N"]),
+        v::member(classes::RedundancyMode::LoadBalancing, ["Sharing"]),
+        v::member(classes::RedundancyMode::ActiveStandby, ["Failover"])
     ],
     classes::RedundancyMode::Unknown
 )
@@ -38,8 +39,8 @@ type ServerPsuById = struct(ComponentId);
     "work_mode",
     classes::PowerWorkMode.type,
     [
-        v::member(classes::PowerWorkMode::Active, ["主用"]),
-        v::member(classes::PowerWorkMode::Standby, ["备用"])
+        v::member(classes::PowerWorkMode::Active, ["主用", "Active"]),
+        v::member(classes::PowerWorkMode::Standby, ["备用", "Backup"])
     ],
     classes::PowerWorkMode::Unknown
 )
@@ -59,11 +60,11 @@ type PhysicalServerPSU = struct {
     product_model: Option(String),
     id: ServerPsuById,
     @m::column("parentResId")
-    parent_res_id: domain::Reference(server::ServerByOriginId),
+    parent_res_id: Option(domain::Reference(server::ServerByOriginId)),
     @m::column("tenantId")
-    tenant_id: domain::Reference(i::TenantById),
+    tenant_id: Option(domain::Reference(i::TenantById)),
     @g::search("server_psu_manufacturer")
-    manufacturer: String,
+    manufacturer: Option(String),
     @m::column("unifiedHealthStatus")
     @g::view("unified_health_status", True, g::equality_filters)
     unified_status: Option(health::PowerAndSlotHealthStatus),
@@ -73,25 +74,25 @@ type PhysicalServerPSU = struct {
     raw_name: String,
     @m::column("redundancyMode")
     @g::exact("redundancy_mode_raw")
-    redundancy_mode: String,
+    redundancy_mode: Option(String),
     @m::column("workMode")
     @g::exact("work_mode_raw")
-    work_mode: String,
+    work_mode: Option(String),
     @m::column("ratedPower")
     @g::view("rated_power", True, g::numeric_filters)
-    rated_power: q::IntegerWatts,
+    rated_power: Option(q::IntegerWatts),
     @m::column("sn")
     @g::search_field
-    sn: String,
+    sn: Option(String),
     @m::column("slotId")
     @g::view("slot_id", True, g::numeric_filters)
-    slot_id: Int,
+    slot_id: Option(Int),
     @m::column("projectId")
     @g::exact("project_id")
-    raw_project_id: domain::Reference(site::SiteById),
+    raw_project_id: Option(domain::Reference(site::SiteById)),
     @m::column("resId")
     @g::exact("res_id")
-    raw_res_id: String,
+    raw_res_id: Option(String),
 };
 
 def subject: r::Endpoint = domain::endpoint(PhysicalServerPSU.type, "id");

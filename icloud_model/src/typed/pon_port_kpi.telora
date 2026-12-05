@@ -12,7 +12,6 @@ use ontology::quantity as presentation;
 type PortUtilization = struct(Float);
 use ontology::semantic as domain;
 use super::pon_olt as olt;
-# PON 端口 KPI：保持来源 parentId 关联及既有样本粒度假定。
 use super::inventory as i;
 use super::pon_quantities as q;
 use super::pon_device as p;
@@ -25,7 +24,6 @@ use ontology::ontology as edsl;
 use ontology::query as qb;
 @domain::entity_by("PonPort")
 type PonPortById = struct(String);
-# 接收／发送利用率保持独立的来源数值类型，不做百分比或归一比例换算。
 @domain::bind(PonPortById.type, "res_id")
 @r::sources("pon_port_kpi_of_device", ["source_EntPonElementAssociationPonDevicePonPortKPI"])
 @domain::dataset("pon_port_kpi", "PonDevicePonPortKPI", ["res_id", "tenant_id", "ts"])
@@ -66,7 +64,7 @@ type PonDevicePonPortKPI = struct {
         ]
     )
     @domain::count("pon_port_receive_usage_observation_count")
-    if_in_band_rate: PortUtilization,
+    if_in_band_rate: Option(PortUtilization),
     @m::column("projectId")
     @g::exact("project_id")
     raw_project_id: String,
@@ -81,7 +79,7 @@ type PonDevicePonPortKPI = struct {
         ]
     )
     @domain::count("pon_port_transmit_usage_observation_count")
-    if_out_band_rate: PortUtilization,
+    if_out_band_rate: Option(PortUtilization),
     @m::column("onuHwOpticsTxPower")
     @g::view("onu_hw_optics_tx_power", True, g::numeric_filters)
     @samples::field(
@@ -93,7 +91,7 @@ type PonDevicePonPortKPI = struct {
         ]
     )
     @domain::count("pon_port_optics_tx_power_observation_count")
-    onu_hw_optics_tx_power: q::Dbm,
+    onu_hw_optics_tx_power: Option(q::Dbm),
     @m::column("hwOpticsTemperature")
     @g::view("hw_optics_temperature", True, g::numeric_filters)
     @samples::field(
@@ -106,7 +104,7 @@ type PonDevicePonPortKPI = struct {
         ]
     )
     @domain::count("pon_port_optics_temperature_observation_count")
-    hw_optics_temperature: q::DegreesCelsius,
+    hw_optics_temperature: Option(q::DegreesCelsius),
     @m::column("ifHCInOctetsSpeed")
     @g::view("if_hc_in_octets_speed", True, g::numeric_filters)
     @samples::field(
@@ -118,7 +116,7 @@ type PonDevicePonPortKPI = struct {
         ]
     )
     @domain::count("pon_port_rx_rate_observation_count")
-    if_hc_in_octets_speed: q::BitsPerSecond,
+    if_hc_in_octets_speed: Option(q::BitsPerSecond),
     @m::column("ifHCOutOctetsSpeed")
     @g::view("if_hc_out_octets_speed", True, g::numeric_filters)
     @samples::field(
@@ -130,7 +128,7 @@ type PonDevicePonPortKPI = struct {
         ]
     )
     @domain::count("pon_port_tx_rate_observation_count")
-    if_hc_out_octets_speed: q::BitsPerSecond,
+    if_hc_out_octets_speed: Option(q::BitsPerSecond),
 };
 def device: r::Endpoint = domain::endpoint(PonDevicePonPortKPI.type, "parent_id");
 def usage_statistics: samples::Group(PortUtilization) = samples::group(

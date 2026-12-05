@@ -4,7 +4,6 @@ use super::classifications as classes;
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
 use ontology::knowledge_policy as knowledge_policy;
-# 服务器组件来源：parent 使用服务器原始身份，不以服务 ID 替代。
 use super::inventory as i;
 use super::server as server;
 use super::server_port as port;
@@ -39,16 +38,16 @@ type ChannelCount = struct(count_quantity::Count);
 type PhysicalServerOpticalModule = struct {
     @m::column("tenantId")
     @g::exact("tenant_id")
-    raw_tenant_id: domain::Reference(i::TenantById),
+    raw_tenant_id: Option(domain::Reference(i::TenantById)),
     @m::column("id")
     @g::exact("id")
     raw_id: ServerOpticalModuleById,
     @m::column("partNumber")
     @g::search_field
-    part_number: String,
+    part_number: Option(String),
     @m::column("channelNum")
     @g::view("channel_num", True, g::numeric_filters)
-    channel_num: ChannelCount,
+    channel_num: Option(ChannelCount),
     @m::column("portResId")
     @g::exact_field
     port_res_id: Option(domain::Reference(port::ServerPortById)),
@@ -57,31 +56,31 @@ type PhysicalServerOpticalModule = struct {
     card_res_id: Option(domain::Reference(adapter::ServerNetworkAdapterById)),
     @m::column("serialNumber")
     @g::search_field
-    serial_number: String,
+    serial_number: Option(String),
     @m::column("operStatus")
     @g::exact("oper_status")
-    raw_oper_status: ServerOpticalModuleOperStatus,
+    raw_oper_status: Option(ServerOpticalModuleOperStatus),
     @m::column("adminStatus")
     @g::exact_field
-    admin_status: String,
+    admin_status: Option(String),
     @m::column("transType")
     @g::exact("trans_type_raw")
     trans_type: Option(String),
     @m::column("vendorSn")
     @g::search_field
-    vendor_sn: String,
+    vendor_sn: Option(String),
     @m::column("vendorName")
     @g::search_field
-    vendor_name: String,
+    vendor_name: Option(String),
     @m::column("neResId")
     @g::exact_field
-    ne_res_id: domain::Reference(server::ServerByOriginId),
+    ne_res_id: Option(domain::Reference(server::ServerByOriginId)),
     @m::column("projectId")
     @g::exact("project_id")
-    raw_project_id: domain::Reference(site::SiteById),
+    raw_project_id: Option(domain::Reference(site::SiteById)),
     @m::column("ifName")
     @g::search_field
-    if_name: String,
+    if_name: Option(String),
 };
 
 def subject: r::Endpoint = domain::endpoint(PhysicalServerOpticalModule.type, "raw_id");

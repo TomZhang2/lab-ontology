@@ -5,6 +5,7 @@ use ontology::publication as p;
 use ontology::query as q;
 use ontology::intent;
 use ontology::typed_query;
+use ontology::typed_query_protocol as protocol;
 use ontology::groups as g;
 use ontology::js_codec;
 use ontology::enum_values as ev;
@@ -12,6 +13,7 @@ use ontology::scalars;
 use ontology::quantity;
 use ontology::values as v;
 use std::test;
+use std::array as array;
 use std::codec;
 use std::json;
 use std::string;
@@ -250,5 +252,182 @@ pub def final_projection_quote_follows_dialect: test::Test = test::should_ok(
         if typed_query::quote(typed_query::Dialect::Postgres, "a") != "\"a\"" {
             fail!("Postgres must quote identifiers with double quotes")
         } else { () };
+    }
+);
+
+@s::dataset("device_alpha", "device_alphas", ["id"])
+type DeviceAlpha = struct {
+    @g::exact("id")
+    id: String,
+    @g::exact("name")
+    name: String,
+    @g::exact("ip")
+    ip: String
+};
+@s::dataset("device_beta", "device_betas", ["id"])
+type DeviceBeta = struct {
+    @g::exact("id")
+    id: String,
+    @g::exact("name")
+    name: String,
+    @g::exact("ip")
+    ip: Option(String)
+};
+type TestDeviceKind = enum { Alpha, Beta };
+type TestDeviceById = struct(String);
+type TestDeviceBase = struct {
+    device_id: TestDeviceById,
+    name: String,
+    ip: Option(String),
+    _kind: TestDeviceKind
+};
+type StrictDeviceBase = struct {
+    device_id: TestDeviceById,
+    name: String,
+    ip: String,
+    _kind: TestDeviceKind
+};
+def test_device_kind_ref: typed_query::TypeRef = typed_query::type_ref(
+    TestDeviceKind.type,
+    intent::ResultType::String
+);
+def test_device_id_ref: typed_query::TypeRef = typed_query::type_ref(
+    TestDeviceById.type,
+    intent::ResultType::String
+);
+def cast_aliases: Array((String, typed_query::TypeRef)) = [
+    ("lab::TestDeviceKind", test_device_kind_ref),
+    ("lab::TestDeviceById", test_device_id_ref)
+];
+def cast_payload: edsl::PreparedPayload = s::payload(
+    "publication-cast-test",
+    [DeviceAlpha.type, DeviceBeta.type],
+    profile
+);
+def test_device_cast: Fn(String, String, Type, String) -> protocol::DeviceCast = fn(
+    dataset,
+    target,
+    target_shape,
+    variant
+) {
+    {
+        dataset,
+        symbol: "",
+        target,
+        target_shape,
+        identity: "id",
+        label: "name",
+        ip: "ip",
+        identity_type: test_device_id_ref.logical,
+        variant_type: test_device_kind_ref.logical,
+        variant_enum: TestDeviceKind.type,
+        variant
+    }.ty!(protocol::DeviceCast)
+};
+def empty_symbols: p::PublicSymbols = {datasets: [], members: [], relations: []}.ty!(
+    p::PublicSymbols
+);
+def cast_program: p::Program = p::prepare_with_casts(
+    cast_payload,
+    "lab",
+    cast_aliases,
+    empty_symbols,
+    [
+        test_device_cast("device_alpha", "lab::TestDeviceBase", TestDeviceBase.type, "Alpha"),
+        test_device_cast("device_beta", "lab::TestDeviceBase", TestDeviceBase.type, "Beta")
+    ]
+);
+type CastColumn = struct {
+    name: String,
+    type: intent::ResultType,
+    logical: String,
+    nullable: Bool
+};
+def cast_member_type: Fn(Array(protocol::CastMember), String) -> String = fn(members, name) {
+    match array::find(members, fn(member) { member.name == name }) {
+        Some(member) => member.type_name,
+        None => fail!("missing cast dimension", name),
+    }
+};
+def column_nullable: Fn(Array(CastColumn), String) -> Bool = fn(columns, name) {
+    match array::find(columns, fn(column) { column.name == name }) {
+        Some(column) => column.nullable,
+        None => fail!("missing result column", name),
+    }
+};
+def cast_columns_valid: Fn(Value) -> Bool = fn(checked) {
+    let columns = codec::decode@[Array(CastColumn)](field(checked, "columns")).unwrap!();
+    array::length(columns) == 4 && !column_nullable(columns, "id") && !column_nullable(
+        columns,
+        "name"
+    ) && column_nullable(columns, "ip") && !column_nullable(columns, "kind")
+};
+
+# 单分支与跨域 union_all 均按设备基类契约规范化结果列可空性。
+pub def cast_contract_and_branches_publish_optional_ip: test::Test = verify(
+    fn() {
+        let contract = codec::decode@[p::Contract](cast_program.contract).unwrap!();
+        let contract_ok = array::length(contract.cast_targets) == 2 && array::all(
+            contract.cast_targets,
+            fn(target) {
+                target.target == "lab::TestDeviceBase" && cast_member_type(
+                    target.dimensions,
+                    "device_id"
+                ) == "lab::TestDeviceById" && cast_member_type(
+                    target.dimensions,
+                    "name"
+                ) == "String" && cast_member_type(
+                    target.dimensions,
+                    "ip"
+                ) == "Option(String)" && cast_member_type(
+                    target.dimensions,
+                    "_kind"
+                ) == "lab::TestDeviceKind"
+            }
+        );
+        let single = parse(
+            r#"{"intent":{"root":"a","nodes":[{"id":"a","dataset":"lab::device_alpha"}],"steps":[{"id":"cast","kind":"cast_as","body":{"target":"lab::TestDeviceBase"}},{"id":"project","kind":"project","body":{"kind":"record","fields":[{"name":"id","value":{"kind":"output","name":"device_id"}},{"name":"name","value":{"kind":"output","name":"name"}},{"name":"ip","value":{"kind":"output","name":"ip"}},{"name":"kind","value":{"kind":"output","name":"_kind"}}]}},{"id":"order","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"name"}}]}},{"id":"take","kind":"take","body":{"count":5}}]}}"#
+        );
+        let merged = parse(
+            r#"{"intent":{"root":"a","nodes":[],"branches":[{"root":"a","nodes":[{"id":"a","dataset":"lab::device_alpha"}],"steps":[{"id":"cast","kind":"cast_as","body":{"target":"lab::TestDeviceBase"}},{"id":"project","kind":"project","body":{"kind":"record","fields":[{"name":"id","value":{"kind":"output","name":"device_id"}},{"name":"name","value":{"kind":"output","name":"name"}},{"name":"ip","value":{"kind":"output","name":"ip"}},{"name":"kind","value":{"kind":"output","name":"_kind"}}]}}]},{"root":"a","nodes":[{"id":"a","dataset":"lab::device_beta"}],"steps":[{"id":"cast","kind":"cast_as","body":{"target":"lab::TestDeviceBase"}},{"id":"project","kind":"project","body":{"kind":"record","fields":[{"name":"id","value":{"kind":"output","name":"device_id"}},{"name":"name","value":{"kind":"output","name":"name"}},{"name":"ip","value":{"kind":"output","name":"ip"}},{"name":"kind","value":{"kind":"output","name":"_kind"}}]}}]}],"steps":[{"id":"order","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"name"}}]}},{"id":"take","kind":"take","body":{"count":5}}]}}"#
+        );
+        let single_checked = p::dispatch(cast_program, request("transform", single));
+        let merged_checked = p::dispatch(cast_program, request("transform", merged));
+        contract_ok && cast_columns_valid(single_checked) && cast_columns_valid(merged_checked)
+    }
+);
+pub def cast_rejects_nullable_source_for_nonnull_target: test::Test = test::should_fail_with(
+    fn() {
+        p::prepare_with_casts(
+            cast_payload,
+            "lab",
+            cast_aliases,
+            empty_symbols,
+            [test_device_cast("device_beta", "lab::StrictDeviceBase", StrictDeviceBase.type, "Beta")]
+        );
+        ()
+    },
+    "cast source dimension is nullable but target field is nonnullable"
+);
+pub def cast_target_nullability_changes_contract_identity: test::Test = verify(
+    fn() {
+        let alpha_payload = s::payload("publication-cast-alpha", [DeviceAlpha.type], profile);
+        let optional_program = p::prepare_with_casts(
+            alpha_payload,
+            "lab",
+            cast_aliases,
+            empty_symbols,
+            [test_device_cast("device_alpha", "lab::TestDeviceBase", TestDeviceBase.type, "Alpha")]
+        );
+        let strict_program = p::prepare_with_casts(
+            alpha_payload,
+            "lab",
+            cast_aliases,
+            empty_symbols,
+            [test_device_cast("device_alpha", "lab::TestDeviceBase", StrictDeviceBase.type, "Alpha")]
+        );
+        codec::decode@[p::Contract](optional_program.contract).unwrap!().contract_id != codec::decode@[
+            p::Contract
+        ](strict_program.contract).unwrap!().contract_id
     }
 );

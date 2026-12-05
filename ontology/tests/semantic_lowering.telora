@@ -576,8 +576,7 @@ pub def explicit_peer_filter_keeps_where_semantics: test::Test = verify(
     }
 );
 
-# 能力验收：同一物理表、同一 Graph 请求，比较原 transform 与新模型适配。
-# 逐项将原能力缺口转为成对的正向验收；不能用运行时回退旧声明来通过验收。
+# 能力验收：同一物理表、同一 Graph 请求，直接对比两套模型适配的能力覆盖。
 @registry::dataset("sample", "samples", ["id", "ts"])
 @registry::metric("ts")
 @registry::groups([baseline_cpu])

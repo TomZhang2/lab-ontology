@@ -25,7 +25,7 @@ lock['packages'] = {name: lock['packages'][name] for name in packages}
 result = subprocess.run([str(args.telora.resolve()), '-C', str(workspace / 'relation_model'), 'eval', '@test/inline_type_knowledge:publication', '--initialization-fuel', '400000'], capture_output=True, text=True, timeout=120)
 assert result.returncode == 0, result.stderr
 publication = json.loads(result.stdout)
-# 同一夹具通过正式插件采集，验证容器与具名类型在新路径保持语义。
+# 同一夹具通过正式插件采集，验证容器与具名类型在当前路径保持语义。
 result = subprocess.run([str(args.telora.resolve()), '-C', str(workspace / 'relation_model'), 'eval', '@test/inline_type_knowledge:javascript_publication', '--initialization-fuel', '400000'], capture_output=True, text=True, timeout=120)
 assert result.returncode == 0, result.stderr
 compact = workspace / 'compact.json'; compact.write_text(result.stdout)
@@ -39,7 +39,7 @@ expected_facts = {f['key']: f for f in normalize_graph(publication)['facts']}
 actual_facts = {f['key']: f for f in normalize_graph(actual)['facts']}
 assert all(actual_facts.get(k) == v for k, v in expected_facts.items()), 'programmed inline type graph differs'
 # The fixture replaces reflection rows but deliberately retains the original payload.
-# World also discovers the original row from that payload; the old exporter does not.
+# World also discovers the original row from that payload; knowledge::export does not.
 extra = set(actual_facts) - set(expected_facts)
 assert len(extra) == 1 and actual_facts[next(iter(extra))]['value']['name'].endswith('::TenantRow'), extra
 facts = {fact['key']: fact for fact in publication['facts']}

@@ -7,7 +7,7 @@ use super::fc_switch as fc_switch;
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
 use ontology::knowledge_policy as knowledge_policy;
-# 物理链路：A/Z 是固定物理位置，业务方向由显式条件决定。
+# A/Z 为固定物理位置，业务方向由显式条件决定
 use super::inventory as i;
 use super::server as server;
 use ontology::model as m;
@@ -41,17 +41,17 @@ type EnterprisePhysicalLink = struct {
             {name: "a_server", identity: server::ServerById.type}.ty!(domain::ReferenceTarget)
         ]
     )
-    a_ne_res_id: domain::Reference(String),
+    a_ne_res_id: Option(domain::Reference(String)),
     @m::column("tenantId")
-    tenant_id: domain::Reference(i::TenantById),
+    tenant_id: Option(domain::Reference(i::TenantById)),
     @m::column("aNeName")
     @g::search("physical_link_a_ne_name")
     @edsl::field_role(edsl::FieldRole::Appellation)
-    a_ne_name: String,
+    a_ne_name: Option(String),
     @m::column("zNeName")
     @g::search("physical_link_z_ne_name")
     @edsl::field_role(edsl::FieldRole::Appellation)
-    z_ne_name: String,
+    z_ne_name: Option(String),
     @g::exact("physical_link_id")
     id: PhysicalLinkById,
     @g::search("physical_link_name")
@@ -59,13 +59,13 @@ type EnterprisePhysicalLink = struct {
     name: String,
     @m::column("linkType")
     @g::exact("physical_link_type")
-    link_type: PhysicalLinkType,
+    link_type: Option(PhysicalLinkType),
 
     @g::exact("physical_link_direction")
-    direction: PhysicalLinkDirection,
+    direction: Option(PhysicalLinkDirection),
     @m::column("linkStatus")
     @g::exact("physical_link_status")
-    link_status: PhysicalLinkStatus,
+    link_status: Option(PhysicalLinkStatus),
     @m::column("zNeResId")
     @domain::targets(
         [
@@ -78,29 +78,29 @@ type EnterprisePhysicalLink = struct {
             {name: "z_server", identity: server::ServerById.type}.ty!(domain::ReferenceTarget)
         ]
     )
-    z_ne_res_id: domain::Reference(String),
+    z_ne_res_id: Option(domain::Reference(String)),
     @m::column("aPortIp")
     @g::search("physical_link_a_port_ip")
     @g::ipv4_view("physical_link_a_port_ip_ipv4")
-    a_port_ip: String,
+    a_port_ip: Option(String),
     @m::column("zPortName")
     @g::search("physical_link_z_port_name")
     @edsl::field_role(edsl::FieldRole::Appellation)
-    z_port_name: String,
+    z_port_name: Option(String),
     @m::column("aNeIp")
     @g::search("physical_link_a_ne_ip")
     @g::ipv4_view("physical_link_a_ne_ip_ipv4")
-    a_ne_ip: String,
+    a_ne_ip: Option(String),
     @m::column("alias")
     @g::search("alias")
     @edsl::field_role(edsl::FieldRole::Appellation)
     raw_alias: Option(String),
     @m::column("aEndME")
     @g::exact_field
-    a_end_me: String,
+    a_end_me: Option(String),
     @m::column("zEndME")
     @g::exact_field
-    z_end_me: String,
+    z_end_me: Option(String),
     @m::column("createTime")
     @g::field_view(
         g::dimension_group("utc_epoch", s::EpochMillis.type, True, g::time_filters),
@@ -108,36 +108,36 @@ type EnterprisePhysicalLink = struct {
         True,
         g::time_filters
     )
-    created_at: s::EpochMillis,
+    created_at: Option(s::EpochMillis),
     @m::column("speed")
     @g::exact_field
-    speed: quantity::TextMegabitsPerSecond,
+    speed: Option(quantity::TextMegabitsPerSecond),
     @m::column("projectId")
     @g::exact("project_id")
-    raw_project_id: domain::Reference(site::SiteById),
+    raw_project_id: Option(domain::Reference(site::SiteById)),
     @m::column("zPortIp")
     @g::search_field
     @g::ipv4_view("z_port_ip_ipv4")
-    z_port_ip: String,
+    z_port_ip: Option(String),
     @m::column("zPortAlias")
     @g::search_field
     z_port_alias: Option(String),
     @m::column("zPortDn")
     @g::exact_field
-    z_port_dn: domain::Reference(port::PortById),
+    z_port_dn: Option(domain::Reference(port::PortById)),
     @m::column("zNeIp")
     @g::search_field
     @g::ipv4_view("z_ne_ip_ipv4")
-    z_ne_ip: String,
+    z_ne_ip: Option(String),
     @m::column("aPortAlias")
     @g::search_field
     a_port_alias: Option(String),
     @m::column("aPortName")
     @g::search_field
-    a_port_name: String,
+    a_port_name: Option(String),
     @m::column("aPortDn")
     @g::exact_field
-    a_port_dn: domain::Reference(port::PortById),
+    a_port_dn: Option(domain::Reference(port::PortById)),
 };
 
 def subject: r::Endpoint = domain::endpoint(EnterprisePhysicalLink.type, "id");
@@ -294,13 +294,13 @@ def alternatives: Array(domain::Alternative) = [
 def links: Array(r::Link) = [
     r::guarded_link(
         r::link("physical_link_peer_device", a, z, edsl::LinkDirection::Undirected),
-        m::field(EnterprisePhysicalLink.type, PhysicalLinkDirection.type, "direction"),
+        m::optional_field(EnterprisePhysicalLink.type, PhysicalLinkDirection.type, "direction"),
         edsl::FilterOp::Eq,
         PhysicalLinkDirection::Bidirectional
     ),
     r::guarded_link(
         r::link("physical_link_downstream_device", a, z, edsl::LinkDirection::Directed),
-        m::field(EnterprisePhysicalLink.type, PhysicalLinkDirection.type, "direction"),
+        m::optional_field(EnterprisePhysicalLink.type, PhysicalLinkDirection.type, "direction"),
         edsl::FilterOp::Eq,
         PhysicalLinkDirection::Unidirectional
     ),

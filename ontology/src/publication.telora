@@ -112,13 +112,23 @@ def prepare_with_casts: Fn(edsl::PreparedPayload, String, Array((String, typed_q
     let casts = array::map(cast_declarations, fn(mapping) {
         match array::find(catalog, fn(dataset) { dataset.id == mapping.dataset }) {
             Some(dataset) => {
-                let symbol = fn(id: String) {
+                let symbol = fn(id: String, target_field: String) {
                     match array::find(dataset.members, fn(member) { member.id == id && member.kind == "dimension" }) {
-                        Some(member) => member.symbol,
+                        Some(member) => {
+                            if member.nullable && !protocol::cast_target_nullable(mapping.target_shape, target_field) {
+                                fail!("cast source dimension is nullable but target field is nonnullable", dataset.id, id)
+                            } else { () };
+                            member.symbol
+                        },
                         None => fail!("cast source must identify a published dimension", dataset.id, id),
                     }
                 };
-                mapping <~ {symbol: dataset.symbol, identity: symbol(mapping.identity), label: symbol(mapping.label), ip: symbol(mapping.ip)}
+                mapping <~ {
+                    symbol: dataset.symbol,
+                    identity: symbol(mapping.identity, "device_id"),
+                    label: symbol(mapping.label, "name"),
+                    ip: symbol(mapping.ip, "ip")
+                }
             },
             None => fail!("cast source must identify a published dataset", mapping.dataset),
         }
@@ -193,6 +203,8 @@ def prepare_with_casts: Fn(edsl::PreparedPayload, String, Array((String, typed_q
         ]
     );
     let codec_module: String = codec_publication::module_source(type_refs, model);
+    let cast_targets = array::map(casts, fn(cast) { protocol::cast_contract(cast, public_types) });
+    let casts_digest = hash::sha256(`\{json::stringify(codec::encode(array::map(casts, protocol::cast_fingerprint)))}|\{json::stringify(codec::encode(cast_targets))}`);
     let contract_id: String = hash::sha256(
         json::stringify(
             codec::encode(
@@ -203,7 +215,7 @@ def prepare_with_casts: Fn(edsl::PreparedPayload, String, Array((String, typed_q
                     relations,
                     types: public_types,
                     codec_module,
-                    casts_digest: hash::sha256(json::stringify(codec::encode(array::map(casts, protocol::cast_fingerprint))))
+                    casts_digest
                 }.ty!(ContractBody)
             )
         )
@@ -213,7 +225,7 @@ def prepare_with_casts: Fn(edsl::PreparedPayload, String, Array((String, typed_q
         contract: codec::encode(
             {
                 contract_id,
-                cast_targets: array::map(casts, fn(cast) { protocol::cast_contract(cast, public_types) }),
+                cast_targets,
                 abi_version: "dari-model/v3",
                 supports_literal_false: True,
                 datasets: catalog,
@@ -278,4 +290,4 @@ def dispatch: Fn(Program, Value) -> Value = fn(program, input) {
         fail!("unknown model publication method", request.method)
     }
 };
-pub use self::{Program, Contract, prepare, stage, dispatch};
+pub use self::{Program, Contract, prepare, prepare_with_casts, stage, dispatch};

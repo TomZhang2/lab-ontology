@@ -6,7 +6,6 @@ use super::network_slot as slot;
 use super::metric_values as metric;
 use ontology::quantity as presentation;
 use ontology::semantic as domain;
-# 保留旧来源的 grain、时钟和公开运算，不从 KPI 名称补造统计能力。
 use super::inventory as i;
 use super::pon_quantities as p;
 use ontology::model as m;
@@ -54,7 +53,7 @@ type NetworkDeviceBoardKPI = struct {
         ]
     )
     @domain::count("board_cpu_usage_observation_count")
-    raw_cpu_usage: metric::CpuUtilization,
+    raw_cpu_usage: Option(metric::CpuUtilization),
     @m::column("memUsage")
     @g::view("mem_usage", True, g::numeric_filters)
     @samples::field(
@@ -66,7 +65,7 @@ type NetworkDeviceBoardKPI = struct {
         ]
     )
     @domain::count("board_memory_usage_observation_count")
-    raw_mem_usage: metric::MemoryUtilization,
+    raw_mem_usage: Option(metric::MemoryUtilization),
     @m::column("hwEntityTemperature")
     @g::view("hw_entity_temperature", True, g::numeric_filters)
     @samples::field(
@@ -78,7 +77,7 @@ type NetworkDeviceBoardKPI = struct {
         ]
     )
     @domain::count("board_temperature_observation_count")
-    hw_entity_temperature: p::DegreesCelsius,
+    hw_entity_temperature: Option(p::DegreesCelsius),
 };
 
 pub use self::{NetworkDeviceBoardKPI};

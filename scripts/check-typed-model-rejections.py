@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""在临时工作区核验 RFC 0002 原型的编译期类型拒绝，不污染正常测试发现。"""
+"""在临时工作区核验类型化建模原语的编译期类型拒绝，不污染正常测试发现。"""
 import json
 import os
 from pathlib import Path

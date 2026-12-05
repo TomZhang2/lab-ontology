@@ -1,4 +1,4 @@
-// #72: execute model-generated SQL, including safe and unsafe graph aggregates.
+// Execute model-generated SQL, including safe and unsafe graph aggregates.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';

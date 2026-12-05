@@ -1,7 +1,6 @@
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
 use ontology::knowledge_policy as knowledge_policy;
-# 站点独立声明，保留设备定位的两个备选身份角色
 use super::inventory as i;
 use ontology::model as m;
 use ontology::groups as g;
@@ -42,20 +41,20 @@ type XSiteView = struct {
     @m::column("NAME")
     @g::search_field
     @edsl::field_role(edsl::FieldRole::Appellation)
-    site_name: String,
+    site_name: Option(String),
     @m::column("SITE_TYPE")
     @g::exact_field
-    site_type: SiteType,
+    site_type: Option(SiteType),
     @m::column("TENANT_ID")
-    tenant_id: domain::Reference(i::TenantById),
+    tenant_id: Option(domain::Reference(i::TenantById)),
     @m::column("REF_PARENT_SUBNET")
     @g::exact_field
     parent_site_id: Option(domain::Reference(SiteById)),
     @m::column("ALIAS")
     @g::search_field
     @edsl::field_role(edsl::FieldRole::Appellation)
-    alias: String,
-    # 保留基线 UTC 毫秒假定，尚未确认生产单位
+    alias: Option(String),
+    # 时钟单位暂按 UTC 毫秒，待生产确认
     @m::column("CREATE_TIME")
     @g::field_view(
         g::dimension_group("utc_epoch", s::EpochMillis.type, True, g::time_filters),
@@ -63,7 +62,7 @@ type XSiteView = struct {
         True,
         g::time_filters
     )
-    raw_create_time: s::EpochMillis,
+    raw_create_time: Option(s::EpochMillis),
 };
 
 def subject: r::Endpoint = domain::endpoint(XSiteView.type, "site_id");

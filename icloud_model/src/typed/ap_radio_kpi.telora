@@ -7,7 +7,7 @@ use ontology::quantity as presentation;
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
 use ontology::knowledge_policy as knowledge_policy;
-# 保留暂定租户／资源／UTC 样本身份，生产唯一性仍待 #51 确认。
+# 暂定租户／资源／UTC 样本身份，生产唯一性待确认
 use super::inventory as i;
 use super::ap_quantities as a;
 use super::pon_quantities as p;
@@ -70,7 +70,7 @@ type NetworkApRadioKPI = struct {
         ]
     )
     @domain::count("ap_radio_channel_usage_observation_count")
-    hw_radio_ch_utilization_rate: metric::RadioChannelUtilization,
+    hw_radio_ch_utilization_rate: Option(metric::RadioChannelUtilization),
     @m::column("hwRadioNoise")
     @g::view("hw_radio_noise", True, g::numeric_filters)
     @samples::field(
@@ -82,7 +82,7 @@ type NetworkApRadioKPI = struct {
         ]
     )
     @domain::count("ap_radio_noise_observation_count")
-    hw_radio_noise: p::Dbm,
+    hw_radio_noise: Option(p::Dbm),
     @m::column("hwWlanRadioRetryFramesRate")
     @g::view("hw_wlan_radio_retry_frames_rate", True, g::numeric_filters)
     @samples::field(
@@ -94,7 +94,7 @@ type NetworkApRadioKPI = struct {
         ]
     )
     @domain::count("ap_radio_retry_rate_observation_count")
-    hw_wlan_radio_retry_frames_rate: metric::RadioRetryRate,
+    hw_wlan_radio_retry_frames_rate: Option(metric::RadioRetryRate),
 };
 
 @knowledge_policy::reverse_references(True)

@@ -330,7 +330,6 @@ pub def naive_time_and_instant_encodings_remain_distinct: test::Test = test::sho
     }
 );
 
-# An end-only window needs only Lt authorization; a bounded window also needs Ge.
 pub def lower_bound_requires_its_own_capability: test::Test = test::should_fail_with(
     fn() {
         intent::query_intent_ast_factory(payload)(

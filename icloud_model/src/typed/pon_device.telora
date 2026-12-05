@@ -1,7 +1,6 @@
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
 use ontology::knowledge_policy as knowledge_policy;
-# PON 独立声明：保留来源、时间假定和固有角色范围。
 use super::inventory as i;
 use super::site as site;
 use ontology::model as m;
@@ -25,7 +24,7 @@ type IEntPonElement = struct {
     alias: Option(String),
 
     @g::exact("pon_class")
-    classification: PonClass,
+    classification: Option(PonClass),
     @m::column("unifiedStatus")
     @g::exact_field
     unified_status: Option(i::DeviceStatus),
@@ -36,7 +35,7 @@ type IEntPonElement = struct {
         True,
         g::time_filters
     )
-    create_time: s::EpochMillis,
+    create_time: Option(s::EpochMillis),
     @g::exact("pon_id")
     id: PonElementById,
     @g::search("pon_name")
@@ -44,23 +43,23 @@ type IEntPonElement = struct {
     name: String,
     @m::column("version")
     @g::search_field
-    version: String,
+    version: Option(String),
     @m::column("ipAddress")
     @g::search("ip_address")
     @g::ipv4_view("ip_address_ipv4")
     @edsl::dimension_alias("ip_address", "设备台账 IP")
     @edsl::localized_dimension("ip_address", "zh-CN", "PON 设备台账 IP", "设备台账登记的PON 设备 IP 地址。")
     @edsl::localized_dimension("ip_address_ipv4", "zh-CN", "PON 设备台账 IP（IPv4）", "设备台账登记的PON 设备 IP 地址。")
-    raw_ip_address: String,
+    raw_ip_address: Option(String),
     @m::column("mac")
     @g::search("mac")
-    raw_mac: String,
+    raw_mac: Option(String),
     @m::column("sn")
     @g::search_field
-    sn: String,
+    sn: Option(String),
     @m::column("manufacturer")
     @g::search("manufacturer")
-    raw_manufacturer: String,
+    raw_manufacturer: Option(String),
     @m::column("manufactureDate")
     @g::field_view(
         g::dimension_group("pon_device__manufactureDate_time", s::Date.type, True, g::time_filters),
@@ -68,19 +67,19 @@ type IEntPonElement = struct {
         True,
         g::time_filters
     )
-    manufacture_date: s::Date,
+    manufacture_date: Option(s::Date),
     @m::column("adminState")
     @g::exact("admin_state")
-    raw_admin_state: PonDeviceAdminState,
+    raw_admin_state: Option(PonDeviceAdminState),
     @m::column("productName")
     @g::search_field
-    product_name: String,
+    product_name: Option(String),
     @m::column("refParentSubnet")
     @g::exact("ref_parent_subnet")
-    raw_ref_parent_subnet: domain::Reference(site::SiteById),
+    raw_ref_parent_subnet: Option(domain::Reference(site::SiteById)),
     @m::column("tenantId")
     @g::exact("tenant_id")
-    raw_tenant_id: domain::Reference(i::TenantById),
+    raw_tenant_id: Option(domain::Reference(i::TenantById)),
     @m::column("remark")
     @g::search("remark")
     raw_remark: Option(String),
@@ -89,16 +88,16 @@ type IEntPonElement = struct {
     ne_patch_version: Option(String),
     @m::column("neOsVersion")
     @g::search_field
-    ne_os_version: String,
+    ne_os_version: Option(String),
     @m::column("parentOltResId")
     @g::exact("parent_olt_res_id")
-    raw_parent_olt_res_id: domain::Reference(PonElementById),
+    raw_parent_olt_res_id: Option(domain::Reference(PonElementById)),
     @m::column("esn")
     @g::search_field
     esn: Option(String),
     @m::column("projectId")
     @g::exact("project_id")
-    raw_project_id: domain::Reference(site::SiteById),
+    raw_project_id: Option(domain::Reference(site::SiteById)),
 };
 def subject: r::Endpoint = domain::endpoint(IEntPonElement.type, "id");
 def parent: r::Endpoint = domain::endpoint(IEntPonElement.type, "raw_parent_olt_res_id");

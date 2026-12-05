@@ -3,7 +3,6 @@ use ontology::quantity as statistic_quantity;
 use super::metric_values as metric;
 use ontology::quantity as presentation;
 use ontology::semantic as domain;
-# 服务器采样独立声明，Latest 采用权威UTC时钟与完整采样grain
 use super::inventory as i;
 use super::server as server;
 use ontology::model as m;
@@ -43,7 +42,7 @@ type ServerDeviceKPI = struct {
         ]
     )
     @domain::count("server_memory_usage_observation_count")
-    mem_usage: metric::MemoryUtilization,
+    mem_usage: Option(metric::MemoryUtilization),
     @m::column("cpuUsage")
     @g::view("server_cpu_sample", True, g::numeric_filters)
     @samples::field(
@@ -56,7 +55,7 @@ type ServerDeviceKPI = struct {
         ]
     )
     @domain::count("server_cpu_usage_observation_count")
-    cpu_usage: metric::CpuUtilization,
+    cpu_usage: Option(metric::CpuUtilization),
     @m::column("averagePower")
     @g::view("server_average_power_sample", True, g::numeric_filters)
     @samples::field(
@@ -68,7 +67,7 @@ type ServerDeviceKPI = struct {
         ]
     )
     @domain::count("server_average_power_observation_count")
-    average_power: Watts,
+    average_power: Option(Watts),
     @m::column("parentId")
     @g::exact("parent_id")
     raw_parent_id: String,
@@ -86,7 +85,7 @@ type ServerDeviceKPI = struct {
         ]
     )
     @domain::count("server_system_power_observation_count")
-    system_power: Watts,
+    system_power: Option(Watts),
     @m::column("peakPower")
     @g::view("peak_power", True, g::numeric_filters)
     @samples::field(
@@ -98,7 +97,7 @@ type ServerDeviceKPI = struct {
         ]
     )
     @domain::count("server_peak_power_observation_count")
-    peak_power: Watts,
+    peak_power: Option(Watts),
 };
 def owner: r::Endpoint = domain::endpoint(ServerDeviceKPI.type, "res_id");
 def statistics: samples::Group(Percent) = samples::group(

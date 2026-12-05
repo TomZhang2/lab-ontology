@@ -1,15 +1,9 @@
-# UQL renderer: shared QueryAst vocabulary, ANSI queries and spec-listed functions.
-# Ported from Semora 0ca8adf; see ontology/docs/UQL.md for execution assumptions.
 use std::array as array;
 use std::string as string;
 use crate::query as qb;
 use crate::ontology as edsl;
 
-# The render context carries the immutable builder bindings plus the
-# occurrence-order expansion that becomes the positional bindings array: every
-# rendered `?` appends its handle's value, so the array length always equals
-# the `?` count, repeated references repeat their value, and handles that
-# never appear in the SQL never enter the array.
+# occurrences collects positional ? bindings in SQL emission order.
 type RenderCtx = struct {
     builder_bindings: Array(qb::Val),
     occurrences: Array(qb::Val),
@@ -38,13 +32,9 @@ pub def internal_alias: Fn(RenderCtx) -> (String, RenderCtx) = fn(ctx) {
     }
 };
 
-# UQL temporal functions carry no timezone argument; executors interpret them
-# as UTC. The bucket matrix: DateTimeUtc keeps the datetime logical type
-# (`time_floor` for hours, `CAST(date_trunc … AS TIMESTAMP)` for day/month),
-# Date uses date_trunc's DATE result directly, and EpochMillis buckets sit
-# inside the calendar-range guard CASE. The epoch form restates the value
-# inside the guard and the offset arithmetic; every restatement renders its
-# own positional `?` so the occurrence expansion stays exact.
+# UQL temporal functions carry no timezone argument and assume UTC execution.
+# EpochMillis restates value across the guard and arithmetic so every occurrence
+# emits its own positional `?`.
 def utc_bucket_sql: Fn(qb::UtcBucketSpec, qb::Expr, RenderCtx) -> Emitted = fn(spec, value, ctx) {
     match spec.encoding {
         qb::UtcBucketEncoding::DateTimeUtc => do {
@@ -116,10 +106,6 @@ def utc_days_ago_sql: Fn(Array(qb::Expr), RenderCtx) -> Emitted = fn(args, ctx) 
         ctx: time_second.ctx}
 };
 
-# OQ-5: the engine's lower() folds A-Z only, matching the AST contract.
-
-# The AST ordering contract (ascending puts NULL first, descending last) is
-# expressed with the engine's native NULLS FIRST/LAST spelling.
 def ordered_sql: Fn(String, qb::Ordering) -> String = fn(value, direction) {
     match direction {
         qb::Ordering::Asc => `\{value} ASC NULLS FIRST`,
@@ -137,7 +123,7 @@ def scalar_sql: Fn(qb::ScalarFunction, Array(String)) -> String = fn(function, p
         qb::ScalarFunction::Add => `(\{parts[0]} + \{parts[1]})`,
         qb::ScalarFunction::Sub => `(\{parts[0]} - \{parts[1]})`,
         qb::ScalarFunction::Div => `(\{parts[0]} / \{parts[1]})`,
-        # OQ-5: the engine's lower() folds A-Z only, matching the AST contract.
+        # The engine's lower() folds ASCII A-Z only, matching the AST contract.
         qb::ScalarFunction::Lower => `lower(\{parts[0]})`,
         qb::ScalarFunction::Length => `char_length(\{parts[0]})`,
         # Both temporal functions restate subexpressions, so they render through
@@ -165,13 +151,9 @@ type Arguments = struct {
     ctx: RenderCtx
 };
 
-# The build context owns placeholder assignment; rendering only resolves
-# handles, emitting a bare `?` and appending the handle's value to the
-# occurrence expansion.
 pub def emit_expr: Fn(qb::Expr, RenderCtx) -> Emitted = fn(expr, ctx) {
     match expr {
-        # Symbolic parameters stay host-bound tokens, as in the SQL dialects; the
-        # host substitutes them in text order, so they add no occurrence binding.
+        # Host-bound symbolic parameters stay in text order without adding occurrence bindings.
         qb::Expr::Parameter(index) => if index >= 0 {
             {sql: `:__dari_\{index}`, ctx}
         } else {
@@ -710,10 +692,8 @@ def render_scalar_comparison: Fn(qb::ScalarAggregateComparison, RenderCtx) -> Em
     }
 };
 
-# Direct grouped-key scalar subquery: rendering keeps key, source, joins,
-# filter and ordering aligned with the SQL text occurrence order. The key is
-# restated in both the SELECT list and GROUP BY; every restatement renders its
-# own positional `?`, so a bind-bearing key expands once per occurrence.
+# Keys render in both SELECT and GROUP BY so bind-bearing keys emit one
+# positional `?` per occurrence.
 def render_ranked_comparison: Fn(qb::RankedKeyComparison, RenderCtx) -> Emitted = fn(cmp, ctx) {
     let sq = cmp.inner;
     let key = render_exprs(sq.keys, ctx);
@@ -976,9 +956,6 @@ type PartitionKeys = struct {
     ctx: RenderCtx
 };
 
-# Unprojected partition keys materialize as hidden `__q_pk_<i>` columns and
-# unprojected partition ordering keys as `__q_ok_<j>`, so the outer ORDER BY
-# stays deterministic (§7.6). Projected keys keep their projection alias.
 def partition_key: Fn(qb::Expr, Int, PartitionKeys) -> PartitionKeys = fn(expr, index, state) {
     match find_expression(expr, state.expressions) {
         Some(found) => {
@@ -1033,11 +1010,8 @@ def partition_order_key: Fn(qb::OrderBy, Int, PartitionKeys) -> PartitionKeys = 
     }
 };
 
-# Partitioned Top-N (§7.6): the inner query numbers rows over the partition,
-# the outer query keeps `__q_rn <= take` and orders deterministically by the
-# hidden keys. Window PARTITION BY/ORDER BY and GROUP BY restate their
-# expressions (never aliases), so every restatement binds its own positional
-# `?` (§4.2).
+# Window PARTITION BY/ORDER BY and GROUP BY restate expressions so each
+# occurrence emits its own positional `?`.
 def emit_partitioned: Fn(qb::Plan, qb::PartitionedTopN, RenderCtx) -> Emitted = fn(plan, pt, ctx) {
     let selected_initial: PartitionItems = {sql: [], aliases: [], expressions: [], ctx};
     let selected = array::fold(
@@ -1173,9 +1147,6 @@ def emit_rows: Fn(qb::Plan, Bool, RenderCtx) -> Emitted = fn(raw, distinct, ctx)
     emit_rows_from(raw, distinct, ctx, None)
 };
 
-# The optional selection take upgrades a bare OFFSET to the single-layer
-# `LIMIT <take> OFFSET ?` shape: the delivered rows are an ordered prefix of
-# the complete business query and the final LIMIT position stays a literal.
 def emit_rows_from: Fn(qb::Plan, Bool, RenderCtx, Option(String)) -> Emitted = fn(
     raw,
     distinct,
@@ -1325,9 +1296,6 @@ def count_over: Fn(Emitted) -> Emitted = fn(inner) {
     {sql: `SELECT count(1) FROM (\{inner.sql}) AS \`__q_count\``, ctx: inner.ctx}
 };
 
-# Aligned pair queries: `__q_left`/`__q_right` are the fixed semantic
-# aliases, identity keys align through the spec's NULL-safe `<=>`, and the
-# ranked shape appends `comparison_value` as the first ordering key.
 def emit_joined_groups: Fn(qb::JoinedGroups, Bool, RenderCtx) -> Emitted = fn(joined, count, ctx) {
     let left = emit_rows(joined.left, False, ctx);
     let right = emit_rows(joined.right, False, left.ctx);
@@ -1404,12 +1372,6 @@ def emit_joined_groups: Fn(qb::JoinedGroups, Bool, RenderCtx) -> Emitted = fn(jo
     }
 };
 
-# Materialize the same validated AST boundary as the PostgreSQL renderer.
-# The final selection wraps the rendered query: the take bound at intent time
-# is a literal (it never occupies a placeholder), and the ordering keys render
-# through the same occurrence expansion so a bound key pushes its own `?`.
-# A nonempty typed projection merges the final result renaming into this layer,
-# so the outermost SELECT carries the projection, ordering and LIMIT together.
 def render_selection: Fn(Emitted, qb::ResultSelection, Option(Array(String)), Array((String, String))) -> Emitted = fn(
     query,
     selection,
@@ -1502,10 +1464,7 @@ pub def build_query: Fn(qb::QueryAst) -> qb::Query = fn(ast) {
     finish_query(render_plan(ast), ast, [])
 };
 
-# Projection-local non-null guarantees run after aggregation and before global selection.
-# The wrapper keeps every inner column so hidden ordering keys stay reachable.
-# A nonempty typed projection is pushed down into the selection layer so the
-# outermost SELECT carries the projection, ordering and LIMIT together.
+# Wrapper uses SELECT * so outer selection ordering keys remain reachable.
 pub def build_query_projected: Fn(qb::QueryAst, Array(String), Array((String, String))) -> qb::Query = fn(ast, columns, typed_projection) {
     if columns == [] {
         finish_query(render_plan(ast), ast, typed_projection)

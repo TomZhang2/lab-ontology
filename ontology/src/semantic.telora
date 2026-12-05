@@ -1,5 +1,5 @@
 pub use crate::knowledge_policy::{subject};
-# 新模型的发现根和发布入口。局部准备只依赖本类型的 property，按 Type 共享缓存。
+# 模型的发现根与发布入口；局部准备只依赖本类型的 property，按 Type 共享缓存。
 pub use crate::transform::{Alternative};
 pub use crate::semantic_model::{
     Reference,

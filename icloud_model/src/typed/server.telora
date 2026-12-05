@@ -1,7 +1,6 @@
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
 use ontology::knowledge_policy as knowledge_policy;
-# 服务器独立声明，主身份与来源资源身份显式分开
 use super::inventory as i;
 use super::site as site;
 use ontology::model as m;
@@ -18,7 +17,7 @@ pub use self::{ServerBySerial};
 
 @domain::entity_by("Server")
 type ServerById = struct(ServerId);
-# 来源资源身份用于部件parentResId，不宣称它与ServerId是同一编码
+# 来源资源身份用于部件 parentResId，与 ServerId 非同一编码
 @domain::entity_by("Server")
 type ServerByOriginId = struct(ServerOriginId);
 @domain::subject("Server", "id")
@@ -37,66 +36,66 @@ type PhysicalServer = struct {
     name: String,
     @m::column("assetNumber")
     @g::search("server_asset_number")
-    asset_number: String,
+    asset_number: Option(String),
     @m::column("ipAddress")
     @g::search_field
     @g::ipv4_view("ip_address_ipv4")
     @edsl::dimension_alias("ip_address", "设备台账 IP")
     @edsl::localized_dimension("ip_address", "zh-CN", "服务器台账 IP", "设备台账登记的服务器 IP 地址。")
     @edsl::localized_dimension("ip_address_ipv4", "zh-CN", "服务器台账 IP（IPv4）", "设备台账登记的服务器 IP 地址。")
-    ip_address: String,
+    ip_address: Option(String),
     @m::column("oriResId")
-    ori_res_id: domain::Reference(ServerByOriginId),
+    ori_res_id: Option(domain::Reference(ServerByOriginId)),
     @m::column("tenantId")
-    tenant_id: domain::Reference(i::TenantById),
+    tenant_id: Option(domain::Reference(i::TenantById)),
     @m::column("refParentSubnet")
-    ref_parent_subnet: domain::Reference(site::SiteById),
+    ref_parent_subnet: Option(domain::Reference(site::SiteById)),
     @m::column("projectId")
-    project_id: domain::Reference(site::SiteById),
+    project_id: Option(domain::Reference(site::SiteById)),
 
     @g::exact("server_class")
-    classification: ServerClass,
+    classification: Option(ServerClass),
     @m::column("unifiedStatus")
     @g::exact_field
     unified_status: Option(i::DeviceStatus),
     @g::search("server_manufacturer")
     @edsl::field_role(edsl::FieldRole::Classification)
-    manufacturer: String,
+    manufacturer: Option(String),
     @m::column("createTime")
     @g::view("create_time", True, g::numeric_filters)
-    created_at: s::EpochMillis,
+    created_at: Option(s::EpochMillis),
     @m::column("bmcHostName")
     @g::search_field
-    bmc_host_name: String,
+    bmc_host_name: Option(String),
     @m::column("serviceDuration")
     @g::view("service_duration", True, g::numeric_filters)
-    service_duration: Int,
+    service_duration: Option(Int),
     @m::column("serviceStartTime")
     @g::view("service_start_time", True, g::numeric_filters)
-    service_start_time: Int,
+    service_start_time: Option(Int),
     @m::column("assetManager")
     @g::exact_field
-    asset_manager: String,
+    asset_manager: Option(String),
     @m::column("biosVersion")
     @g::search_field
-    bios_version: String,
+    bios_version: Option(String),
     @m::column("mac")
     @g::search("mac")
-    raw_mac: String,
+    raw_mac: Option(String),
     @m::column("productName")
     @g::search_field
-    product_name: String,
+    product_name: Option(String),
     @m::column("location")
     @g::search_field
-    location: String,
+    location: Option(String),
     @m::column("sn")
     @g::search_field
-    sn: String,
+    sn: Option(String),
     @m::column("sn")
-    serial_identity: ServerBySerial,
+    serial_identity: Option(ServerBySerial),
     @m::column("version")
     @g::search_field
-    version: String,
+    version: Option(String),
 };
 
 def subject: r::Endpoint = domain::endpoint(PhysicalServer.type, "id");

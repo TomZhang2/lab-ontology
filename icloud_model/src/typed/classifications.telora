@@ -1,4 +1,4 @@
-# 原始编码保留在来源字段；平行语义投射的已知分类不隐含排序。
+# 分类枚举不隐含排序；原始编码位于来源字段
 use ontology::knowledge_policy as knowledge;
 
 @knowledge::reverse_references(True)
@@ -31,6 +31,10 @@ type RedundancyMode = enum {
     NPlusOne,
     NPlusN,
     Unknown,
+    @ev::description("Load Balancing", "负载均衡")
+    LoadBalancing,
+    @ev::description("Active Standby mode", "主备模式")
+    ActiveStandby,
 };
 pub use self::{RedundancyMode};
 
@@ -180,8 +184,8 @@ def device_class_domain: v::Domain(DeviceClass, String) = v::mapping(
         v::member(DeviceClass::Lsw, ["ne.category.switch", "LSW"]),
         v::member(DeviceClass::Router, ["ne.category.router", "AR"]),
         v::member(DeviceClass::Firewall, ["ne.category.firewall", "FW"]),
-        v::member(DeviceClass::Ap, ["ne.category.fatap", "AP"]),
-        v::member(DeviceClass::Tianguan, ["TianGuan"]),
+        v::member(DeviceClass::Ap, ["ne.category.fatap", "AP", "ne.category.ap"]),
+        v::member(DeviceClass::Tianguan, ["TianGuan", "ne.category.tianguan"]),
         v::member(DeviceClass::Printer, ["ne.category.printer", "printer"]),
         v::member(DeviceClass::Ups, ["ne.category.ups", "ups"]),
         v::member(DeviceClass::Lb, ["ne.category.lb", "lb"]),

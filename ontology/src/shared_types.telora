@@ -1,4 +1,3 @@
-# ontology 与数据流水线语言共享的逻辑概念；不包含领域模型名称。
 use std::prelude as prelude;
 use std::type_desc as td;
 use std::type_property as property;

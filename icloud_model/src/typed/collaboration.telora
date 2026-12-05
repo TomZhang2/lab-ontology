@@ -1,7 +1,7 @@
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
 use ontology::knowledge_policy as knowledge_policy;
-# 协作设备来源：没有 CPU 样本或度量，不把缺失指标当作零。
+# 无 CPU 样本或度量，缺失不视为零
 use super::inventory as i;
 use super::current_alarm as alarm;
 use ontology::model as m;
@@ -25,7 +25,7 @@ type CollaborationById = struct(CollaborationId);
 type IEntCollaborationElement = struct {
     @m::column("tenantId")
     @g::exact("tenant_id")
-    raw_tenant_id: domain::Reference(i::TenantById),
+    raw_tenant_id: Option(domain::Reference(i::TenantById)),
     @m::column("name")
     @g::search("name")
     @edsl::field_role(edsl::FieldRole::Appellation)
@@ -37,46 +37,46 @@ type IEntCollaborationElement = struct {
         True,
         g::time_filters
     )
-    created_at: s::EpochMillis,
+    created_at: Option(s::EpochMillis),
     @m::column("remark")
     @g::search("remark")
-    raw_remark: String,
+    raw_remark: Option(String),
     @m::column("id")
     @g::exact("id")
     raw_id: CollaborationById,
     @m::column("parentResId")
     @g::exact("parent_res_id")
-    raw_parent_res_id: String,
+    raw_parent_res_id: Option(String),
     @m::column("projectId")
     @g::exact("project_id")
-    raw_project_id: String,
+    raw_project_id: Option(String),
     @m::column("unifiedStatus")
     @g::exact_field
     unified_status: Option(i::DeviceStatus),
     @m::column("version")
     @g::search_field
-    version: String,
+    version: Option(String),
     @m::column("productName")
     @g::search_field
-    product_name: String,
+    product_name: Option(String),
     @m::column("classification")
     @g::exact_field
-    classification: CollaborationDeviceClassification,
+    classification: Option(CollaborationDeviceClassification),
     @m::column("ipAddress")
     @g::search("ip_address")
     @g::ipv4_view("ip_address_ipv4")
     @edsl::dimension_alias("ip_address", "设备台账 IP")
     @edsl::localized_dimension("ip_address", "zh-CN", "协作设备台账 IP", "设备台账登记的协作设备 IP 地址。")
     @edsl::localized_dimension("ip_address_ipv4", "zh-CN", "协作设备台账 IP（IPv4）", "设备台账登记的协作设备 IP 地址。")
-    raw_ip_address: String,
+    raw_ip_address: Option(String),
     @m::column("mac")
     @g::search("mac")
-    raw_mac: String,
+    raw_mac: Option(String),
     @m::column("sn")
     @g::search_field
-    sn: String,
+    sn: Option(String),
     @m::column("sn")
-    serial_identity: CollaborationBySerial,
+    serial_identity: Option(CollaborationBySerial),
 };
 
 def subject: r::Endpoint = domain::endpoint(IEntCollaborationElement.type, "raw_id");

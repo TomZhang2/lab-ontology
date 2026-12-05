@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""只验证 property 新路径：局部边界诊断及实际 SQLite 查询。"""
+"""只验证 property 路径：局部边界诊断及实际 SQLite 查询。"""
 import json
 import os
 from pathlib import Path

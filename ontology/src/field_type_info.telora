@@ -1,4 +1,3 @@
-# 字段类型只展开内部结构；具名模型类型返回引用及覆盖检查所需的 Type。
 use std::array as array;
 use std::string as string;
 use std::type_desc as td;

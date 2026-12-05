@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
-// Local acceptance only: node icloud_model/tests/semantic-knowledge.mjs /tmp/ic.wasm
 const module = new WebAssembly.Module(readFileSync(process.argv[2]));
 const sections = WebAssembly.Module.customSections(module, 'telora.build.information');
 assert.equal(sections.length, 1);

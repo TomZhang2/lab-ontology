@@ -6,7 +6,6 @@ use super::metric_values as metric;
 use ontology::quantity as presentation;
 use ontology::quantity::{Percent};
 use ontology::semantic as domain;
-# 保留旧来源的 grain、时钟和公开运算，不从 KPI 名称补造统计能力。
 use super::inventory as i;
 use super::pon_quantities as p;
 use ontology::model as m;
@@ -16,7 +15,7 @@ use ontology::scalars as s;
 use ontology::samples as samples;
 use ontology::query as qb;
 use ontology::quantity::{EffectiveCount};
-# 仅沿用旧百分比尺度假定，尚未确认生产比例；不增加范围检查。
+# 比例尺度暂按百分比，待生产确认
 def online_statistics: samples::Group(Percent) = samples::group(
     "reported_network_online",
     Percent.type,
@@ -71,10 +70,10 @@ type NetworkDeviceOnlineKPI = struct {
     )
     @samples::valid_count("online_rate_effcnt")
     @domain::count("network_online_rate_avg_observation_count")
-    online_rate: metric::OnlineProportion,
+    online_rate: Option(metric::OnlineProportion),
     @m::column("onlineRateEffcnt")
     @g::view("online_rate_effcnt", True, g::numeric_filters)
-    online_rate_effcnt: EffectiveCount,
+    online_rate_effcnt: Option(EffectiveCount),
 };
 
 pub use self::{NetworkDeviceOnlineKPI};

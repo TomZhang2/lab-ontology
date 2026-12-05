@@ -5,7 +5,7 @@ use ontology::relations as r;
 use ontology::ontology as edsl;
 use ontology::quantity as presentation;
 use ontology::semantic as domain;
-# 保留暂定租户／资源／UTC 样本身份，生产唯一性仍待 #51 确认。
+# 暂定租户／资源／UTC 样本身份，生产唯一性待确认
 use super::inventory as i;
 use super::ap_quantities as a;
 use super::pon_quantities as p;
@@ -60,7 +60,7 @@ type NetworkAPKPI = struct {
         ]
     )
     @domain::count("ap_associated_terminals_observation_count")
-    hw_curr_ass_station_count: q::Count,
+    hw_curr_ass_station_count: Option(q::Count),
     @m::column("hwApEthportUpRate")
     @g::view("hw_ap_ethport_up_rate", True, g::numeric_filters)
     @samples::field(
@@ -72,7 +72,7 @@ type NetworkAPKPI = struct {
         ]
     )
     @domain::count("ap_uplink_tx_rate_observation_count")
-    hw_ap_ethport_up_rate: a::KilobitsPerSecond,
+    hw_ap_ethport_up_rate: Option(a::KilobitsPerSecond),
     @m::column("hwApEthportDownRate")
     @g::view("hw_ap_ethport_down_rate", True, g::numeric_filters)
     @samples::field(
@@ -84,7 +84,7 @@ type NetworkAPKPI = struct {
         ]
     )
     @domain::count("ap_uplink_rx_rate_observation_count")
-    hw_ap_ethport_down_rate: a::KilobitsPerSecond,
+    hw_ap_ethport_down_rate: Option(a::KilobitsPerSecond),
     @m::column("hwAPUpPortPER")
     @g::view("hw_ap_up_port_per", True, g::numeric_filters)
     @samples::field(
@@ -96,7 +96,7 @@ type NetworkAPKPI = struct {
         ]
     )
     @domain::count("ap_uplink_packet_error_rate_observation_count")
-    hw_ap_up_port_per: metric::ApUplinkErrorRate,
+    hw_ap_up_port_per: Option(metric::ApUplinkErrorRate),
 };
 
 pub use self::{NetworkAPKPI};

@@ -1,4 +1,3 @@
-# 集成与验收使用的模型准备接口；业务声明使用 semantic。
 pub use crate::semantic_model::{
     Relation, relation, alignment,
     Prepared, Capability, RelationCapability, identity, prepare, discover, discover_relation
