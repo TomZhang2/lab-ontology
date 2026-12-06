@@ -1,0 +1,52 @@
+use crate::query as qb;
+use super::common as common;
+
+def peer: (qb::BuildCtx, qb::Source) = qb::source_with_hint(common::parameter.0, "probe_events", "peer");
+def matches: Fn(String) -> qb::ColumnEq = fn(column) {
+    qb::column_eq(qb::source_column_ref(common::src.1, column), qb::source_column_ref(peer.1, "id"))
+};
+def exists: qb::Exists = qb::exists(peer.1, [matches("id")], Some(
+    qb::scalar(qb::ScalarFunction::Eq, [qb::column(peer.1, "flag"), common::parameter.1])
+));
+def alternatives: qb::Exists = exists <~ { pairs: [], alternatives: Some([[matches("id")], [matches("flag")]]) };
+
+def hop: (qb::BuildCtx, qb::Source) = qb::source_with_hint(common::parameter.0, "probe_events", "hop");
+def site: (qb::BuildCtx, qb::Source) = qb::source_with_hint(hop.0, "probe_events", "site");
+def tail: (qb::BuildCtx, qb::Source) = qb::source_with_hint(site.0, "probe_events", "tail");
+def link_exists: qb::Exists = qb::exists_three_hop_alternatives(
+    hop.1,
+    [qb::column_eq(qb::source_column_ref(common::src.1, "id"), qb::source_column_ref(hop.1, "id"))],
+    site.1,
+    [
+        [qb::column_eq(qb::source_column_ref(hop.1, "id"), qb::source_column_ref(site.1, "id"))],
+        [qb::column_eq(qb::source_column_ref(hop.1, "flag"), qb::source_column_ref(site.1, "id"))]
+    ],
+    tail.1,
+    [qb::column_eq(qb::source_column_ref(site.1, "id"), qb::source_column_ref(tail.1, "id"))],
+    Some(qb::scalar(qb::ScalarFunction::Eq, [qb::column(site.1, "flag"), common::parameter.1]))
+);
+
+def p_origin: (qb::BuildCtx, qb::Source) = qb::source_with_hint(common::src.0, "probe_events", "p_origin");
+def p_peer: (qb::BuildCtx, qb::Source) = qb::source_with_hint(p_origin.0, "probe_events", "p_peer");
+def branch_a: qb::PeerBranch = qb::peer_branch(
+    qb::column_eq(qb::source_column_ref(common::src.1, "id"), qb::source_column_ref(p_origin.1, "id")),
+    qb::column_eq(qb::source_column_ref(common::src.1, "flag"), qb::source_column_ref(p_peer.1, "id"))
+);
+def branch_b: qb::PeerBranch = qb::peer_branch(
+    qb::column_eq(qb::source_column_ref(common::src.1, "flag"), qb::source_column_ref(p_origin.1, "id")),
+    qb::column_eq(qb::source_column_ref(common::src.1, "id"), qb::source_column_ref(p_peer.1, "id"))
+);
+
+pub def probes: Array(common::Probe) = [
+    common::probe("exists_one_key", peer.0, common::ids <~ { exists: [exists] }),
+    common::probe("not_exists_alternatives", peer.0, common::ids <~ { exists: [qb::exists_not(alternatives)] }),
+    common::probe("exists_link_alternatives", tail.0, common::ids <~ { exists: [link_exists] })
+];
+
+pub def counterexamples: Array(common::Probe) = [
+    common::probe(
+        "exists_peer_exchange",
+        p_peer.0,
+        common::ids <~ { exists: [qb::exists_peer(qb::peer_corr(p_origin.1, p_peer.1, branch_a, branch_b, None, None))] }
+    )
+];

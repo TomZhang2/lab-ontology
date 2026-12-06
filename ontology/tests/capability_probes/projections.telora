@@ -1,0 +1,42 @@
+use crate::query as qb;
+use super::common as common;
+
+def selected_rows: qb::QueryAst = qb::finish(
+    common::src.0,
+    qb::QueryPlan::Rows(common::base <~ {
+        projection: [qb::named_expr_item(common::id, "id"), qb::named_expr_item(common::value, "v")]
+    })
+) <~ {
+    selection: Some({
+        order_by: [
+            { key: qb::Expr::Column({ source: "__q_result", column: "v" }), direction: qb::Ordering::Desc },
+            { key: qb::Expr::Column({ source: "__q_result", column: "id" }), direction: qb::Ordering::Asc }
+        ],
+        take: 3
+    })
+};
+
+def ordered_ids: qb::QueryAst = qb::finish(
+    common::src.0,
+    qb::QueryPlan::Rows(common::ids <~ {
+        ordering: [qb::order_by(qb::OrderKey::Expr(common::id), qb::Ordering::Asc)]
+    })
+);
+
+pub def probes: Array(common::Probe) = [
+    common::probe_projected(
+        "nonnull_wrapper_with_selection",
+        selected_rows,
+        ["v"],
+        [("id", "event_id"), ("v", "metric_val")]
+    )
+];
+
+pub def counterexamples: Array(common::Probe) = [
+    common::probe_projected(
+        "typed_projection_without_selection",
+        ordered_ids,
+        [],
+        [("id", "event_id")]
+    )
+];

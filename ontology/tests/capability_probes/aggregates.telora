@@ -1,0 +1,22 @@
+use crate::query as qb;
+use super::common as common;
+
+def count: qb::SelectItem = qb::aggregate_filtered(qb::AggregateFunction::Count, common::value, False, None, "n");
+def count_distinct: qb::SelectItem = qb::aggregate_filtered(qb::AggregateFunction::Count, common::value, True, None, "n_distinct");
+def matched: qb::SelectItem = qb::aggregate_filtered(qb::AggregateFunction::Count, common::value, False, Some(common::predicate), "matched");
+def matched_distinct: qb::SelectItem = qb::aggregate_filtered(qb::AggregateFunction::Count, common::value, True, Some(common::predicate), "matched_distinct");
+def total: qb::SelectItem = qb::aggregate_filtered(qb::AggregateFunction::Count, common::id, False, None, "total");
+
+pub def probes: Array(common::Probe) = [
+    common::probe("count_nonnull", common::src.0, common::base <~ { projection: [count] }),
+    common::probe("case_true_only", common::parameter.0, common::base <~ {
+        projection: [
+            qb::named_expr_item(common::id, "id"),
+            qb::named_expr_item(qb::scalar_if(common::predicate, common::id, common::value), "selected")
+        ],
+        ordering: [qb::order_by(qb::OrderKey::Expr(common::id), qb::Ordering::Asc)]
+    }),
+    common::probe("filtered_count", common::parameter.0, common::base <~ { projection: [matched, total] }),
+    common::probe("count_distinct_nonnull", common::src.0, common::base <~ { projection: [count_distinct] }),
+    common::probe("filtered_distinct_count", common::parameter.0, common::base <~ { projection: [matched_distinct, total] })
+];

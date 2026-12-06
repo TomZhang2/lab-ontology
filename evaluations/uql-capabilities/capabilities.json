@@ -1,0 +1,806 @@
+{
+  "version": 4,
+  "fixture": {
+    "create": "CREATE TABLE probe_events(id INTEGER PRIMARY KEY, flag INTEGER, v INTEGER)",
+    "insert": "INSERT INTO probe_events(id,flag,v) VALUES(?,?,?)",
+    "rows": [
+      [
+        1,
+        1,
+        7
+      ],
+      [
+        2,
+        0,
+        8
+      ],
+      [
+        3,
+        null,
+        9
+      ],
+      [
+        4,
+        1,
+        null
+      ],
+      [
+        5,
+        4,
+        8
+      ],
+      [
+        6,
+        1,
+        7
+      ]
+    ]
+  },
+  "cases": [
+    {
+      "name": "count_nonnull",
+      "profile": "portable",
+      "comparison": "ordered",
+      "uql": {
+        "bindings": [],
+        "sql": "SELECT count(`e`.`v`) AS `n` FROM `probe_events` AS `e`"
+      },
+      "expected": {
+        "columns": [
+          "n"
+        ],
+        "rows": [
+          [
+            5
+          ]
+        ]
+      }
+    },
+    {
+      "name": "case_true_only",
+      "profile": "portable",
+      "comparison": "ordered",
+      "uql": {
+        "bindings": [
+          1
+        ],
+        "sql": "SELECT `e`.`id` AS `id`, CASE WHEN `e`.`flag` = ? THEN `e`.`id` ELSE `e`.`v` END AS `selected` FROM `probe_events` AS `e` ORDER BY `e`.`id` ASC NULLS FIRST"
+      },
+      "expected": {
+        "columns": [
+          "id",
+          "selected"
+        ],
+        "rows": [
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            8
+          ],
+          [
+            3,
+            9
+          ],
+          [
+            4,
+            4
+          ],
+          [
+            5,
+            8
+          ],
+          [
+            6,
+            6
+          ]
+        ]
+      }
+    },
+    {
+      "name": "filtered_count",
+      "profile": "portable",
+      "comparison": "ordered",
+      "uql": {
+        "bindings": [
+          1
+        ],
+        "sql": "SELECT count(CASE WHEN `e`.`flag` = ? THEN `e`.`v` ELSE NULL END) AS `matched`, count(`e`.`id`) AS `total` FROM `probe_events` AS `e`"
+      },
+      "expected": {
+        "columns": [
+          "matched",
+          "total"
+        ],
+        "rows": [
+          [
+            2,
+            6
+          ]
+        ]
+      }
+    },
+    {
+      "name": "count_distinct_nonnull",
+      "profile": "portable",
+      "comparison": "ordered",
+      "uql": {
+        "bindings": [],
+        "sql": "SELECT count(DISTINCT `e`.`v`) AS `n_distinct` FROM `probe_events` AS `e`"
+      },
+      "expected": {
+        "columns": [
+          "n_distinct"
+        ],
+        "rows": [
+          [
+            3
+          ]
+        ]
+      }
+    },
+    {
+      "name": "filtered_distinct_count",
+      "profile": "portable",
+      "comparison": "ordered",
+      "uql": {
+        "bindings": [
+          1
+        ],
+        "sql": "SELECT count(DISTINCT CASE WHEN `e`.`flag` = ? THEN `e`.`v` ELSE NULL END) AS `matched_distinct`, count(`e`.`id`) AS `total` FROM `probe_events` AS `e`"
+      },
+      "expected": {
+        "columns": [
+          "matched_distinct",
+          "total"
+        ],
+        "rows": [
+          [
+            1,
+            6
+          ]
+        ]
+      }
+    },
+    {
+      "name": "binding_occurrences",
+      "profile": "portable",
+      "comparison": "bag",
+      "uql": {
+        "bindings": [
+          7,
+          1,
+          7
+        ],
+        "sql": "SELECT ? AS `first`, ? AS `second`, ? AS `again` FROM `probe_events` AS `e`"
+      },
+      "expected": {
+        "columns": [
+          "first",
+          "second",
+          "again"
+        ],
+        "rows": [
+          [
+            7,
+            1,
+            7
+          ],
+          [
+            7,
+            1,
+            7
+          ],
+          [
+            7,
+            1,
+            7
+          ],
+          [
+            7,
+            1,
+            7
+          ],
+          [
+            7,
+            1,
+            7
+          ],
+          [
+            7,
+            1,
+            7
+          ]
+        ]
+      }
+    },
+    {
+      "name": "exists_one_key",
+      "profile": "portable",
+      "comparison": "bag",
+      "uql": {
+        "bindings": [
+          1
+        ],
+        "sql": "SELECT `e`.`id` AS `id` FROM `probe_events` AS `e` WHERE EXISTS (SELECT 1 FROM `probe_events` AS `peer` WHERE `e`.`id` = `peer`.`id` AND `peer`.`flag` = ?)"
+      },
+      "expected": {
+        "columns": [
+          "id"
+        ],
+        "rows": [
+          [
+            1
+          ],
+          [
+            4
+          ],
+          [
+            6
+          ]
+        ]
+      }
+    },
+    {
+      "name": "not_exists_alternatives",
+      "profile": "portable",
+      "comparison": "bag",
+      "uql": {
+        "bindings": [
+          1,
+          1
+        ],
+        "sql": "SELECT `e`.`id` AS `id` FROM `probe_events` AS `e` WHERE (NOT EXISTS (SELECT 1 FROM `probe_events` AS `peer` WHERE `e`.`id` = `peer`.`id` AND `peer`.`flag` = ?) AND NOT EXISTS (SELECT 1 FROM `probe_events` AS `peer` WHERE `e`.`flag` = `peer`.`id` AND `peer`.`flag` = ?))"
+      },
+      "expected": {
+        "columns": [
+          "id"
+        ],
+        "rows": [
+          [
+            2
+          ],
+          [
+            3
+          ]
+        ]
+      }
+    },
+    {
+      "name": "exists_link_alternatives",
+      "profile": "portable",
+      "comparison": "bag",
+      "uql": {
+        "bindings": [
+          1
+        ],
+        "sql": "SELECT `e`.`id` AS `id` FROM `probe_events` AS `e` WHERE EXISTS (SELECT 1 FROM `probe_events` AS `hop` INNER JOIN `probe_events` AS `site` ON ((`hop`.`id` = `site`.`id`) OR (`hop`.`flag` = `site`.`id`)) INNER JOIN `probe_events` AS `tail` ON `site`.`id` = `tail`.`id` WHERE `e`.`id` = `hop`.`id` AND `site`.`flag` = ?)"
+      },
+      "expected": {
+        "columns": [
+          "id"
+        ],
+        "rows": [
+          [
+            1
+          ],
+          [
+            4
+          ],
+          [
+            5
+          ],
+          [
+            6
+          ]
+        ]
+      }
+    },
+    {
+      "name": "null_order_asc",
+      "profile": "portable",
+      "comparison": "ordered",
+      "uql": {
+        "bindings": [],
+        "sql": "SELECT `e`.`id` AS `id`, `e`.`flag` AS `flag` FROM `probe_events` AS `e` ORDER BY `e`.`flag` ASC NULLS FIRST, `e`.`id` ASC NULLS FIRST"
+      },
+      "expected": {
+        "columns": [
+          "id",
+          "flag"
+        ],
+        "rows": [
+          [
+            3,
+            null
+          ],
+          [
+            2,
+            0
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            4,
+            1
+          ],
+          [
+            6,
+            1
+          ],
+          [
+            5,
+            4
+          ]
+        ]
+      }
+    },
+    {
+      "name": "null_order_desc",
+      "profile": "portable",
+      "comparison": "ordered",
+      "uql": {
+        "bindings": [],
+        "sql": "SELECT `e`.`id` AS `id`, `e`.`flag` AS `flag` FROM `probe_events` AS `e` ORDER BY `e`.`flag` DESC NULLS LAST, `e`.`id` ASC NULLS FIRST"
+      },
+      "expected": {
+        "columns": [
+          "id",
+          "flag"
+        ],
+        "rows": [
+          [
+            5,
+            4
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            4,
+            1
+          ],
+          [
+            6,
+            1
+          ],
+          [
+            2,
+            0
+          ],
+          [
+            3,
+            null
+          ]
+        ]
+      }
+    },
+    {
+      "name": "joined_groups_null_key",
+      "profile": "onequery_native",
+      "comparison": "bag",
+      "uql": {
+        "bindings": [],
+        "sql": "SELECT `__q_left`.`left_total` AS `left_total`, `__q_right`.`right_nonnull` AS `right_nonnull` FROM (SELECT `e`.`flag` AS `flag`, count(`e`.`id`) AS `left_total` FROM `probe_events` AS `e` GROUP BY `e`.`flag`) AS `__q_left` INNER JOIN (SELECT `e`.`flag` AS `flag`, count(`e`.`v`) AS `right_nonnull` FROM `probe_events` AS `e` GROUP BY `e`.`flag`) AS `__q_right` ON `__q_left`.`flag` <=> `__q_right`.`flag`"
+      },
+      "expected": {
+        "columns": [
+          "left_total",
+          "right_nonnull"
+        ],
+        "rows": [
+          [
+            1,
+            1
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            3,
+            2
+          ],
+          [
+            1,
+            1
+          ]
+        ]
+      }
+    },
+    {
+      "name": "joined_groups_ranked_ratio",
+      "profile": "onequery_native",
+      "comparison": "ordered",
+      "uql": {
+        "bindings": [
+          2
+        ],
+        "sql": "SELECT `__q_left`.`left_total` AS `left_total`, `__q_right`.`right_nonnull` AS `right_nonnull`, (CAST(`__q_left`.`left_total` AS DOUBLE) / NULLIF(CAST(`__q_right`.`right_nonnull` AS DOUBLE), 0)) AS `comparison_value` FROM (SELECT `e`.`flag` AS `flag`, count(`e`.`id`) AS `left_total` FROM `probe_events` AS `e` GROUP BY `e`.`flag`) AS `__q_left` INNER JOIN (SELECT `e`.`flag` AS `flag`, count(`e`.`v`) AS `right_nonnull` FROM `probe_events` AS `e` GROUP BY `e`.`flag`) AS `__q_right` ON `__q_left`.`flag` <=> `__q_right`.`flag` WHERE `__q_left`.`left_total` IS NOT NULL AND `__q_right`.`right_nonnull` IS NOT NULL AND `__q_right`.`right_nonnull` <> 0 ORDER BY `comparison_value` DESC NULLS LAST, `__q_left`.`flag` ASC NULLS FIRST LIMIT ?"
+      },
+      "expected": {
+        "columns": [
+          "left_total",
+          "right_nonnull",
+          "comparison_value"
+        ],
+        "rows": [
+          [
+            3,
+            2,
+            1.5
+          ],
+          [
+            1,
+            1,
+            1
+          ]
+        ]
+      }
+    },
+    {
+      "name": "epoch_day_negative",
+      "profile": "onequery_native",
+      "comparison": "ordered",
+      "uql": {
+        "bindings": [
+          -1,
+          -1,
+          -1,
+          -1,
+          1
+        ],
+        "sql": "SELECT CASE WHEN ? >= -62135596800000 AND ? < 253402300800000 THEN CAST((? - mod(mod(?, 86400000) + 86400000, 86400000)) AS BIGINT) ELSE NULL END AS `bucket` FROM `probe_events` AS `e` LIMIT ?"
+      },
+      "expected": {
+        "columns": [
+          "bucket"
+        ],
+        "rows": [
+          [
+            -86400000
+          ]
+        ]
+      }
+    },
+    {
+      "name": "epoch_day_out_of_range",
+      "profile": "onequery_native",
+      "comparison": "ordered",
+      "uql": {
+        "bindings": [
+          -62135596800001,
+          -62135596800001,
+          -62135596800001,
+          -62135596800001,
+          1
+        ],
+        "sql": "SELECT CASE WHEN ? >= -62135596800000 AND ? < 253402300800000 THEN CAST((? - mod(mod(?, 86400000) + 86400000, 86400000)) AS BIGINT) ELSE NULL END AS `bucket` FROM `probe_events` AS `e` LIMIT ?"
+      },
+      "expected": {
+        "columns": [
+          "bucket"
+        ],
+        "rows": [
+          [
+            null
+          ]
+        ]
+      }
+    },
+    {
+      "name": "utc_days_ago_shifted",
+      "profile": "onequery_native",
+      "comparison": "ordered",
+      "uql": {
+        "bindings": [
+          2,
+          "2026-03-05 07:25:00",
+          2,
+          "2026-03-05 07:25:00",
+          1
+        ],
+        "sql": "SELECT concat(timestamp_format(timestampadd('DAY', (0 - CAST(? AS INTEGER)), CAST(? AS TIMESTAMP)), '%Y-%m-%d'), 'T', timestamp_format(timestampadd('DAY', (0 - CAST(? AS INTEGER)), CAST(? AS TIMESTAMP)), '%H:%i:%s'), 'Z') AS `ago` FROM `probe_events` AS `e` LIMIT ?"
+      },
+      "expected": {
+        "columns": [
+          "ago"
+        ],
+        "rows": [
+          [
+            "2026-03-03T07:25:00Z"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "partition_unaliased_expr_alias",
+      "profile": "portable",
+      "comparison": "ordered",
+      "uql": {
+        "bindings": [
+          1
+        ],
+        "sql": "SELECT `__q_partitioned`.`flag`, `__q_partitioned`.`__q_0` FROM (SELECT `e`.`flag` AS `flag`, `e`.`id` AS `__q_0`, row_number() OVER (PARTITION BY `e`.`flag` ORDER BY `e`.`id` DESC NULLS LAST) AS `__q_rn` FROM `probe_events` AS `e`) AS `__q_partitioned` WHERE `__q_partitioned`.`__q_rn` <= ? ORDER BY `__q_partitioned`.`flag` ASC NULLS FIRST, `__q_partitioned`.`__q_0` DESC NULLS LAST"
+      },
+      "expected": {
+        "columns": [
+          "flag",
+          null
+        ],
+        "rows": [
+          [
+            null,
+            3
+          ],
+          [
+            0,
+            2
+          ],
+          [
+            1,
+            6
+          ],
+          [
+            4,
+            5
+          ]
+        ]
+      }
+    },
+    {
+      "name": "partition_top_n_hidden_key",
+      "profile": "portable",
+      "comparison": "ordered",
+      "uql": {
+        "bindings": [
+          1
+        ],
+        "sql": "SELECT `__q_partitioned`.`id` FROM (SELECT `e`.`id` AS `id`, `e`.`flag` AS `__q_pk_0`, `e`.`v` AS `__q_ok_0`, row_number() OVER (PARTITION BY `e`.`flag` ORDER BY `e`.`v` DESC NULLS LAST, `e`.`id` ASC NULLS FIRST) AS `__q_rn` FROM `probe_events` AS `e`) AS `__q_partitioned` WHERE `__q_partitioned`.`__q_rn` <= ? ORDER BY `__q_partitioned`.`__q_pk_0` ASC NULLS FIRST, `__q_partitioned`.`__q_ok_0` DESC NULLS LAST, `__q_partitioned`.`id` ASC NULLS FIRST"
+      },
+      "expected": {
+        "columns": [
+          "id"
+        ],
+        "rows": [
+          [
+            3
+          ],
+          [
+            2
+          ],
+          [
+            1
+          ],
+          [
+            5
+          ]
+        ]
+      }
+    },
+    {
+      "name": "latest_with_filtered_aggregate",
+      "profile": "portable",
+      "comparison": "ordered",
+      "uql": {
+        "bindings": [
+          1
+        ],
+        "sql": "SELECT `__latest_stage`.`__latest_input_0` AS `flag`, max(CASE WHEN `__latest_stage`.`__latest_row` = 1 AND `__latest_stage`.`__latest_input_2` IS NOT NULL THEN `__latest_stage`.`__latest_input_1` END) AS `latest_id`, count(CASE WHEN `__latest_stage`.`__latest_input_3` THEN `__latest_stage`.`__latest_input_2` ELSE NULL END) AS `matched_v` FROM (SELECT `__latest_input`.*, row_number() OVER (PARTITION BY `__latest_input_0` ORDER BY `__latest_input_2` DESC NULLS LAST, `__latest_input_1` ASC NULLS FIRST) AS `__latest_row` FROM (SELECT `e`.`flag` AS `__latest_input_0`, `e`.`id` AS `__latest_input_1`, `e`.`v` AS `__latest_input_2`, `e`.`flag` = ? AS `__latest_input_3` FROM `probe_events` AS `e`) AS `__latest_input`) AS `__latest_stage` GROUP BY `__latest_stage`.`__latest_input_0` ORDER BY `__latest_stage`.`__latest_input_0` ASC NULLS FIRST"
+      },
+      "expected": {
+        "columns": [
+          "flag",
+          "latest_id",
+          "matched_v"
+        ],
+        "rows": [
+          [
+            null,
+            3,
+            0
+          ],
+          [
+            0,
+            2,
+            0
+          ],
+          [
+            1,
+            1,
+            2
+          ],
+          [
+            4,
+            5,
+            0
+          ]
+        ]
+      }
+    },
+    {
+      "name": "nonnull_wrapper_with_selection",
+      "profile": "portable",
+      "comparison": "ordered",
+      "uql": {
+        "bindings": [],
+        "sql": "SELECT `id` AS `event_id`, `v` AS `metric_val` FROM (SELECT * FROM (SELECT `e`.`id` AS `id`, `e`.`v` AS `v` FROM `probe_events` AS `e`) AS `__dari_nonnull` WHERE `__dari_nonnull`.`v` IS NOT NULL) AS `__q_result` ORDER BY `__q_result`.`v` DESC NULLS LAST, `__q_result`.`id` ASC NULLS FIRST LIMIT 3"
+      },
+      "expected": {
+        "columns": [
+          "event_id",
+          "metric_val"
+        ],
+        "rows": [
+          [
+            3,
+            9
+          ],
+          [
+            2,
+            8
+          ],
+          [
+            5,
+            8
+          ]
+        ]
+      }
+    }
+  ],
+  "rules": [
+    {
+      "name": "filtered_count",
+      "stage": "dialect_rewrite",
+      "profile": "portable",
+      "semantics": "executable_model",
+      "sqlite": "COUNT(v) FILTER (WHERE p)",
+      "uql": "COUNT(CASE WHEN p THEN v ELSE NULL END)",
+      "prerequisites": [
+        "count_nonnull",
+        "case_true_only"
+      ],
+      "composition": "filtered_count"
+    },
+    {
+      "name": "filtered_distinct_count",
+      "stage": "dialect_rewrite",
+      "profile": "portable",
+      "semantics": "executable_model",
+      "sqlite": "COUNT(DISTINCT v) FILTER (WHERE p)",
+      "uql": "COUNT(DISTINCT CASE WHEN p THEN v ELSE NULL END)",
+      "prerequisites": [
+        "count_nonnull",
+        "case_true_only",
+        "count_distinct_nonnull"
+      ],
+      "composition": "filtered_distinct_count"
+    },
+    {
+      "name": "positional_bindings",
+      "stage": "ast_lowering",
+      "profile": "portable",
+      "semantics": "executable_model",
+      "sqlite": "Numbered handles",
+      "uql": "Positional occurrences",
+      "prerequisites": [],
+      "composition": "binding_occurrences"
+    },
+    {
+      "name": "negative_correlation",
+      "stage": "dialect_rewrite",
+      "profile": "portable",
+      "semantics": "executable_model",
+      "sqlite": "NOT EXISTS over alternative keys",
+      "uql": "AND of independent NOT EXISTS branches",
+      "prerequisites": [
+        "exists_one_key"
+      ],
+      "composition": "not_exists_alternatives"
+    },
+    {
+      "name": "exists_inner_join_disjunction",
+      "stage": "engine_primitive",
+      "profile": "portable",
+      "semantics": "executable_model",
+      "sqlite": "EXISTS with OR inside inner JOIN ON",
+      "uql": "EXISTS with conjunctive outer correlation and OR inside inner JOIN ON",
+      "prerequisites": [
+        "exists_one_key"
+      ],
+      "composition": "exists_link_alternatives"
+    },
+    {
+      "name": "null_ordering",
+      "stage": "dialect_rewrite",
+      "profile": "portable",
+      "semantics": "executable_model",
+      "sqlite": "Default ASC NULLS FIRST / DESC NULLS LAST",
+      "uql": "Explicit ASC NULLS FIRST / DESC NULLS LAST",
+      "prerequisites": [
+        "null_order_asc"
+      ],
+      "composition": "null_order_desc"
+    },
+    {
+      "name": "null_safe_group_alignment",
+      "stage": "engine_primitive",
+      "profile": "onequery_native",
+      "semantics": "executable_model",
+      "sqlite": "IS NULL pair equality alignment",
+      "uql": "NULL-safe <=> group key alignment",
+      "prerequisites": [],
+      "composition": "joined_groups_null_key"
+    },
+    {
+      "name": "joined_groups_ranked_ratio",
+      "stage": "engine_primitive",
+      "profile": "onequery_native",
+      "semantics": "executable_model",
+      "sqlite": "CAST(AS REAL) / NULLIF ratio with null-safe ties",
+      "uql": "CAST(AS DOUBLE) / NULLIF ratio with <=> alignment and NULLS FIRST ties",
+      "prerequisites": [
+        "joined_groups_null_key"
+      ],
+      "composition": "joined_groups_ranked_ratio"
+    },
+    {
+      "name": "temporal_restatement_bindings",
+      "stage": "engine_primitive",
+      "profile": "onequery_native",
+      "semantics": "executable_model",
+      "sqlite": "Reuse numbered handles in strftime/modulo",
+      "uql": "Restated epoch guard/arithmetic and timestampadd with occurrence bindings",
+      "prerequisites": [
+        "epoch_day_negative",
+        "epoch_day_out_of_range"
+      ],
+      "composition": "utc_days_ago_shifted"
+    },
+    {
+      "name": "partition_unaliased_expr_alias",
+      "stage": "ast_lowering",
+      "profile": "portable",
+      "semantics": "executable_model",
+      "sqlite": "Named partition key followed by an anonymous expression",
+      "uql": "Preserve explicit column names, projection order and values",
+      "prerequisites": [],
+      "composition": "partition_unaliased_expr_alias"
+    },
+    {
+      "name": "partition_top_n_hidden_key",
+      "stage": "dialect_rewrite",
+      "profile": "portable",
+      "semantics": "executable_model",
+      "sqlite": "row_number() OVER with __q_pk_<i>",
+      "uql": "row_number() OVER with `__q_pk_<i>` and NULLS FIRST/LAST",
+      "prerequisites": [],
+      "composition": "partition_top_n_hidden_key"
+    },
+    {
+      "name": "latest_with_filtered_aggregate",
+      "stage": "dialect_rewrite",
+      "profile": "portable",
+      "semantics": "executable_model",
+      "sqlite": "__latest_stage + FILTER (WHERE p)",
+      "uql": "__latest_stage + CASE WHEN p THEN v ELSE NULL END",
+      "prerequisites": [],
+      "composition": "latest_with_filtered_aggregate"
+    },
+    {
+      "name": "nonnull_wrapper_with_selection",
+      "stage": "ast_lowering",
+      "profile": "portable",
+      "semantics": "executable_model",
+      "sqlite": "__dari_nonnull + __q_result typed renaming",
+      "uql": "`__dari_nonnull` + `__q_result` typed renaming",
+      "prerequisites": [],
+      "composition": "nonnull_wrapper_with_selection"
+    }
+  ]
+}

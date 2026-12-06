@@ -1,0 +1,60 @@
+use crate::query as qb;
+use crate::sqlite as sqlite;
+use crate::uql as uql;
+use super::common as common;
+use super::joined_groups as jg;
+
+def grouped_ids: qb::Plan = common::ids <~ { grouping: [common::id] };
+def count_selection: qb::ResultSelection = {
+    order_by: [{ key: qb::Expr::Column({ source: "__q_result", column: "count" }), direction: qb::Ordering::Desc }],
+    take: 1
+};
+pub def selected_count: qb::QueryAst = qb::finish(common::src.0, qb::QueryPlan::GroupCount(grouped_ids)) <~ {
+    selection: Some(count_selection),
+    output_columns: Some(["count"])
+};
+
+def empty_order_ast: qb::QueryAst = qb::finish(common::src.0, qb::QueryPlan::Rows(common::ids)) <~ {
+    selection: Some({ order_by: [], take: 1 }),
+    output_columns: Some(["id"])
+};
+pub def empty_order_selection_uql: qb::Query = uql::build_query(empty_order_ast);
+pub def empty_order_selection_sqlite: Fn() -> qb::Query = fn() {
+    sqlite::build_query(empty_order_ast)
+};
+
+pub def probes: Array(common::Probe) = [
+    common::probe("null_order_asc", common::src.0, common::base <~ {
+        projection: [qb::named_expr_item(common::id, "id"), qb::named_expr_item(common::flag, "flag")],
+        ordering: [
+            qb::order_by(qb::OrderKey::Expr(common::flag), qb::Ordering::Asc),
+            qb::order_by(qb::OrderKey::Expr(common::id), qb::Ordering::Asc)
+        ]
+    }),
+    common::probe("null_order_desc", common::src.0, common::base <~ {
+        projection: [qb::named_expr_item(common::id, "id"), qb::named_expr_item(common::flag, "flag")],
+        ordering: [
+            qb::order_by(qb::OrderKey::Expr(common::flag), qb::Ordering::Desc),
+            qb::order_by(qb::OrderKey::Expr(common::id), qb::Ordering::Asc)
+        ]
+    })
+];
+
+pub def counterexamples: Array(common::Probe) = [
+    common::probe_plan("group_count_direct", common::src.0, qb::QueryPlan::GroupCount(grouped_ids)),
+    common::probe_ast("selected_group_count", selected_count),
+    common::probe_ast(
+        "selected_set_count",
+        qb::finish(common::src.0, qb::QueryPlan::SetCount({ kind: qb::SetOpKind::Union, operands: [common::ids, common::ids] })) <~ {
+            selection: Some(count_selection),
+            output_columns: Some(["count"])
+        }
+    ),
+    common::probe_ast(
+        "selected_joined_group_count",
+        qb::finish(common::src.0, qb::QueryPlan::JoinedGroupCount(jg::joined_null_groups)) <~ {
+            selection: Some(count_selection),
+            output_columns: Some(["count"])
+        }
+    )
+];

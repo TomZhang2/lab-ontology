@@ -1,0 +1,45 @@
+use crate::query as qb;
+use crate::sqlite as sqlite;
+use crate::uql as uql;
+
+pub type Probe = struct { name: String, sqlite: qb::Query, uql: qb::Query };
+
+pub def src: (qb::BuildCtx, qb::Source) = qb::source_with_hint(qb::build_context(), "probe_events", "e");
+pub def parameter: (qb::BuildCtx, qb::Expr) = qb::bind(src.0, qb::Val::Int(1));
+pub def id: qb::Expr = qb::column(src.1, "id");
+pub def flag: qb::Expr = qb::column(src.1, "flag");
+pub def value: qb::Expr = qb::column(src.1, "v");
+pub def predicate: qb::Expr = qb::scalar(qb::ScalarFunction::Eq, [flag, parameter.1]);
+
+pub def base: qb::Plan = {
+    revision: "capability-probes", sources: [src.1], projection: [],
+    joins: [], filter: None, grouping: [], having: [], ordering: [],
+    limit: None, offset: None, exists: [], derived: None, internal_measures: [],
+    partition: None, scalar_comparisons: [], ranked_key_comparisons: []
+};
+pub def ids: qb::Plan = base <~ { projection: [qb::named_expr_item(id, "id")] };
+
+pub def probe_ast: Fn(String, qb::QueryAst) -> Probe = fn(name, ast) {
+    { name, sqlite: sqlite::build_query(ast), uql: uql::build_query(ast) }
+};
+
+pub def probe_plan: Fn(String, qb::BuildCtx, qb::QueryPlan) -> Probe = fn(name, ctx, query_plan) {
+    probe_ast(name, qb::finish(ctx, query_plan))
+};
+
+pub def probe: Fn(String, qb::BuildCtx, qb::Plan) -> Probe = fn(name, ctx, plan) {
+    probe_plan(name, ctx, qb::QueryPlan::Rows(plan))
+};
+
+pub def probe_projected: Fn(String, qb::QueryAst, Array(String), Array((String, String))) -> Probe = fn(
+    name,
+    ast,
+    columns,
+    typed_projection
+) {
+    {
+        name,
+        sqlite: sqlite::build_query_projected(ast, columns, typed_projection),
+        uql: uql::build_query_projected(ast, columns, typed_projection)
+    }
+};

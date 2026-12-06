@@ -1,0 +1,61 @@
+use crate::query as qb;
+use super::common as common;
+
+def take_one: (qb::BuildCtx, qb::Expr) = qb::take_bound(common::src.0, 1);
+
+def latest_id: qb::SelectItem = qb::SelectItem::Aggregate({
+    function: qb::AggregateFunction::Latest,
+    arg: common::id,
+    distinct: False,
+    filter: None,
+    alias: "latest_id",
+    latest: Some({
+        time: qb::source_column_ref(common::src.1, "v"),
+        ties: [qb::source_column_ref(common::src.1, "id")]
+    })
+});
+def matched_v: qb::SelectItem = qb::aggregate_filtered(
+    qb::AggregateFunction::Count,
+    common::value,
+    False,
+    Some(common::predicate),
+    "matched_v"
+);
+
+pub def probes: Array(common::Probe) = [
+    common::probe("partition_unaliased_expr_alias", take_one.0, common::base <~ {
+        projection: [qb::named_expr_item(common::flag, "flag"), qb::SelectItem::Expr(common::id)],
+        partition: Some(qb::partitioned_top_n_bound(
+            [common::flag],
+            [qb::order_by(qb::OrderKey::Expr(common::id), qb::Ordering::Desc)],
+            take_one.1
+        ))
+    }),
+    common::probe("partition_top_n_hidden_key", take_one.0, common::base <~ {
+        projection: [qb::named_expr_item(common::id, "id")],
+        partition: Some(qb::partitioned_top_n_bound(
+            [common::flag],
+            [
+                qb::order_by(qb::OrderKey::Expr(common::value), qb::Ordering::Desc),
+                qb::order_by(qb::OrderKey::Expr(common::id), qb::Ordering::Asc)
+            ],
+            take_one.1
+        ))
+    }),
+    common::probe("latest_with_filtered_aggregate", common::parameter.0, common::base <~ {
+        projection: [qb::named_expr_item(common::flag, "flag"), latest_id, matched_v],
+        grouping: [common::flag],
+        ordering: [qb::order_by(qb::OrderKey::Expr(common::flag), qb::Ordering::Asc)]
+    })
+];
+
+pub def counterexamples: Array(common::Probe) = [
+    common::probe("partition_internal_alias_collision", take_one.0, common::base <~ {
+        projection: [qb::named_expr_item(common::id, "__q_rn")],
+        partition: Some(qb::partitioned_top_n_bound(
+            [common::flag],
+            [qb::order_by(qb::OrderKey::Expr(common::id), qb::Ordering::Desc)],
+            take_one.1
+        ))
+    })
+];

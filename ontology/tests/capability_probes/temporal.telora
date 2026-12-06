@@ -1,0 +1,40 @@
+use crate::query as qb;
+use super::common as common;
+
+def neg_ms: (qb::BuildCtx, qb::Expr) = qb::bind(common::src.0, qb::Val::Int(-1));
+def neg_limit: (qb::BuildCtx, qb::Expr) = qb::bind(neg_ms.0, qb::Val::Int(1));
+def oor_ms: (qb::BuildCtx, qb::Expr) = qb::bind(common::src.0, qb::Val::Int(-62135596800001));
+def oor_limit: (qb::BuildCtx, qb::Expr) = qb::bind(oor_ms.0, qb::Val::Int(1));
+def ago_ts: (qb::BuildCtx, qb::Expr) = qb::bind(common::src.0, qb::Val::String("2026-03-05 07:25:00"));
+def ago_days: (qb::BuildCtx, qb::Expr) = qb::bind(ago_ts.0, qb::Val::Int(2));
+def ago_limit: (qb::BuildCtx, qb::Expr) = qb::bind(ago_days.0, qb::Val::Int(1));
+def null_days: (qb::BuildCtx, qb::Expr) = qb::bind(ago_ts.0, qb::Val::None);
+def null_limit: (qb::BuildCtx, qb::Expr) = qb::bind(null_days.0, qb::Val::Int(1));
+
+pub def probes: Array(common::Probe) = [
+    common::probe("epoch_day_negative", neg_limit.0, common::base <~ {
+        projection: [qb::named_expr_item(
+            qb::scalar(qb::ScalarFunction::UtcTimeBucket({ unit: qb::UtcBucketUnit::Day, encoding: qb::UtcBucketEncoding::EpochMillis }), [neg_ms.1]),
+            "bucket"
+        )],
+        limit: Some(neg_limit.1)
+    }),
+    common::probe("epoch_day_out_of_range", oor_limit.0, common::base <~ {
+        projection: [qb::named_expr_item(
+            qb::scalar(qb::ScalarFunction::UtcTimeBucket({ unit: qb::UtcBucketUnit::Day, encoding: qb::UtcBucketEncoding::EpochMillis }), [oor_ms.1]),
+            "bucket"
+        )],
+        limit: Some(oor_limit.1)
+    }),
+    common::probe("utc_days_ago_shifted", ago_limit.0, common::base <~ {
+        projection: [qb::named_expr_item(qb::scalar(qb::ScalarFunction::UtcDaysAgo, [ago_ts.1, ago_days.1]), "ago")],
+        limit: Some(ago_limit.1)
+    })
+];
+
+pub def counterexamples: Array(common::Probe) = [
+    common::probe("utc_days_ago_null_days", null_limit.0, common::base <~ {
+        projection: [qb::named_expr_item(qb::scalar(qb::ScalarFunction::UtcDaysAgo, [ago_ts.1, null_days.1]), "ago")],
+        limit: Some(null_limit.1)
+    })
+];

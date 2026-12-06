@@ -1,0 +1,114 @@
+{
+  "version": 1,
+  "fixture": {
+    "create": "CREATE TABLE probe_events(id INTEGER PRIMARY KEY, flag INTEGER, v INTEGER)",
+    "insert": "INSERT INTO probe_events(id,flag,v) VALUES(?,?,?)",
+    "rows": [
+      [
+        1,
+        1,
+        7
+      ],
+      [
+        2,
+        0,
+        8
+      ],
+      [
+        3,
+        null,
+        9
+      ],
+      [
+        4,
+        1,
+        null
+      ]
+    ]
+  },
+  "cases": [
+    {
+      "name": "count_nonnull",
+      "uql": {
+        "bindings": [],
+        "sql": "SELECT count(`e`.`v`) AS `n` FROM `probe_events` AS `e`"
+      },
+      "expected": {
+        "columns": [
+          "n"
+        ],
+        "rows": [
+          [
+            3
+          ]
+        ]
+      }
+    },
+    {
+      "name": "case_true_only",
+      "uql": {
+        "bindings": [
+          1
+        ],
+        "sql": "SELECT `e`.`id` AS `id`, CASE WHEN `e`.`flag` = ? THEN `e`.`id` ELSE `e`.`v` END AS `selected` FROM `probe_events` AS `e` ORDER BY `e`.`id` ASC NULLS FIRST"
+      },
+      "expected": {
+        "columns": [
+          "id",
+          "selected"
+        ],
+        "rows": [
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            8
+          ],
+          [
+            3,
+            9
+          ],
+          [
+            4,
+            4
+          ]
+        ]
+      }
+    },
+    {
+      "name": "filtered_count",
+      "uql": {
+        "bindings": [
+          1
+        ],
+        "sql": "SELECT count(CASE WHEN `e`.`flag` = ? THEN `e`.`v` ELSE NULL END) AS `matched`, count(`e`.`id`) AS `total` FROM `probe_events` AS `e`"
+      },
+      "expected": {
+        "columns": [
+          "matched",
+          "total"
+        ],
+        "rows": [
+          [
+            1,
+            4
+          ]
+        ]
+      }
+    }
+  ],
+  "rules": [
+    {
+      "name": "filtered_count",
+      "sqlite": "COUNT(v) FILTER (WHERE p)",
+      "uql": "COUNT(CASE WHEN p THEN v ELSE NULL END)",
+      "prerequisites": [
+        "count_nonnull",
+        "case_true_only"
+      ],
+      "composition": "filtered_count"
+    }
+  ]
+}

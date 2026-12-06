@@ -30,3 +30,32 @@ test-link:
 # 校验构建产物与源目录契约对齐。
 check-link:
     node scripts/check-source-link.mjs --wasm dist/ic-model.wasm --contract icloud_model/data/generation-contract.json
+
+# L0：UQL 渲染契约与拒绝场景的 Telora AST 单元测试。
+test-uql-ast: _check_telora
+    "{{telora}}" --with-memory-limit 1024 --request-fuel 100000 -C ontology test uql
+
+# L1-L3：校验独立语义、不变量、能力包字节锁定、反例包与适配器回放测试。
+test-uql-capabilities: _check_telora
+    #!/usr/bin/env bash
+    set -euo pipefail
+    temp_dir=$(mktemp -d "${TMPDIR:-/tmp}/uql-capabilities.XXXXXXXX")
+    trap 'rm -rf "$temp_dir"' EXIT
+    suite=evaluations/uql-capabilities
+    node "$suite/record.mjs" "{{telora}}" "$temp_dir/capabilities.json"
+    cmp "$suite/capabilities.json" "$temp_dir/capabilities.json"
+    node "$suite/record-counterexamples.mjs" "{{telora}}" "$temp_dir/counterexamples.json"
+    cmp "$suite/counterexamples.json" "$temp_dir/counterexamples.json"
+    node "$suite/check-rejection-parity.mjs" "{{telora}}"
+    node --test "$suite/suite.test.mjs" "$suite/check-rejection-parity.test.mjs"
+
+# L3 本地参考：基于共享 UQL shim 在 SQLite 中回放生成的 UQL 集成用例。
+test-uql-reference: _check_telora
+    node scripts/check-uql.mjs "{{telora}}"
+
+# 输出按 QueryAst 域组织的覆盖与缺陷审计矩阵。
+uql-audit-matrix:
+    node evaluations/uql-capabilities/audit-matrix.mjs --markdown
+
+# UQL 编译与方言验证全链路（AST 契约 + 能力探针与反例 + 本地参考执行）。
+test-uql-all: test-uql-ast test-uql-capabilities test-uql-reference

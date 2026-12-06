@@ -1,0 +1,47 @@
+use crate::query as qb;
+use super::common as common;
+
+def left_grouped: qb::Plan = common::base <~ {
+    projection: [
+        qb::named_expr_item(common::flag, "flag"),
+        qb::aggregate_filtered(qb::AggregateFunction::Count, common::id, False, None, "left_total")
+    ],
+    grouping: [common::flag]
+};
+def right_grouped: qb::Plan = common::base <~ {
+    projection: [
+        qb::named_expr_item(common::flag, "flag"),
+        qb::aggregate_filtered(qb::AggregateFunction::Count, common::value, False, None, "right_nonnull")
+    ],
+    grouping: [common::flag]
+};
+pub def joined_null_groups: qb::JoinedGroups = {
+    left: left_grouped,
+    right: right_grouped,
+    keys: ["flag"],
+    left_identity: [common::flag],
+    right_identity: [common::flag],
+    outputs: [
+        { side: qb::PairSide::Left, column: "left_total", alias: "left_total" },
+        { side: qb::PairSide::Right, column: "right_nonnull", alias: "right_nonnull" }
+    ],
+    rank: None
+};
+
+def take_two: (qb::BuildCtx, qb::Expr) = qb::take_bound(common::src.0, 2);
+def joined_ranked_ratio: qb::JoinedGroups = {
+    ...joined_null_groups,
+    rank: Some({
+        left_measure: "left_total",
+        right_measure: "right_nonnull",
+        op: qb::PairRankOp::Ratio,
+        first: qb::PairSide::Left,
+        direction: qb::Ordering::Desc,
+        take: take_two.1
+    })
+};
+
+pub def probes: Array(common::Probe) = [
+    common::probe_plan("joined_groups_null_key", common::src.0, qb::QueryPlan::JoinedGroups(joined_null_groups)),
+    common::probe_plan("joined_groups_ranked_ratio", take_two.0, qb::QueryPlan::JoinedGroups(joined_ranked_ratio))
+];

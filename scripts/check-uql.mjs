@@ -5,43 +5,12 @@ import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
+import {DAY_MS, normalizeUqlForSqlite, registerUqlShims, utcMonthStart} from '../evaluations/uql-capabilities/sqlite-uql-shim.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const telora = resolve(process.argv[2] ?? join(root, '../telora/target/release/telora'));
 const directory = mkdtempSync(join(tmpdir(), 'uql-reference-'));
 const db = new DatabaseSync(':memory:');
-const day = 86400000;
-const date = value => typeof value === 'number' ? new Date(value * 1000) :
-    new Date(value.length === 10 ? value + 'T00:00:00Z' : value.replace(' ', 'T') + 'Z');
-const timestamp = value => value.toISOString().slice(0, 19).replace('T', ' ');
-const month = value => {
-    const start = new Date(value);
-    start.setUTCDate(1);
-    start.setUTCHours(0, 0, 0, 0);
-    return start;
-};
-function register(name, implementation) {
-    db.function(name, {varargs: true}, (...args) => args.includes(null) ? null : implementation(...args));
-}
-function normalize(sql) {
-    // SQLite TIMESTAMP affinity coerces text to a number. The shims consume UTC text.
-    const tokens = sql.match(/'(?:''|[^'])*'|`[^`]*`|[A-Za-z_]+|\s+|<=>|./gs);
-    const stack = [];
-    for (let i = 0; i < tokens.length; i++) {
-        if (tokens[i] === '<=>') tokens[i] = ' IS ';
-        if (tokens[i] === 'TIMESTAMP' && tokens[i + 2]?.startsWith("'")) {
-            tokens[i] = tokens[i + 1] = '';
-        }
-        if (tokens[i] === '(') stack.push(i);
-        if (tokens[i] !== ')') continue;
-        const open = stack.pop();
-        if (tokens[open - 1] === 'CAST' && tokens.slice(i - 4, i).join('') === ' AS TIMESTAMP') {
-            tokens[open - 1] = '';
-            tokens.splice(i - 4, 4, '', '', '', '');
-        }
-    }
-    return tokens.join('');
-}
 
 try {
     cpSync(join(root, 'ontology/src'), join(directory, 'ontology/src'), {recursive: true});
@@ -52,33 +21,7 @@ try {
     const cases = JSON.parse(execFileSync(telora, [
         '-C', join(directory, 'ontology'), 'eval', '@src/uql_cases:execution_queries', '--request-fuel', '100000'
     ], {encoding: 'utf8'}));
-    register('mod', (a, b) => a % b);
-    register('concat', (...values) => values.join(''));
-    register('char_length', value => Array.from(value).length);
-    register('regexp_count', (value, pattern) => [...value.matchAll(new RegExp(pattern, 'g'))].length);
-    register('date_trunc', (unit, value) => {
-        assert.ok(unit === 'day' || unit === 'month');
-        const start = unit === 'month' ? month(date(value)) : date(value);
-        start.setUTCHours(0, 0, 0, 0);
-        return timestamp(start).slice(0, value.length === 10 ? 10 : 19);
-    });
-    register('timestampadd', (unit, count, value) => {
-        assert.equal(unit, 'DAY');
-        return timestamp(new Date(date(value).getTime() + count * day));
-    });
-    register('timestampdiff', (unit, start, end) => {
-        assert.equal(unit, 'SECOND');
-        return Math.trunc((date(end) - date(start)) / 1000);
-    });
-    register('timestamp_format', (value, format) => {
-        const [ymd, hms] = timestamp(date(value)).split(' ');
-        assert.ok(format === '%Y-%m-%d' || format === '%H:%i:%s');
-        return format === '%Y-%m-%d' ? ymd : hms;
-    });
-    register('time_floor', (value, unit) => {
-        assert.equal(unit, 'PT1H');
-        return timestamp(new Date(Math.floor(date(value) / 3600000) * 3600000));
-    });
+    registerUqlShims(db);
     db.exec(`CREATE TABLE events(id INTEGER, category TEXT, kind TEXT, amount INTEGER, ts INTEGER);
     INSERT INTO events VALUES (1,'A','active',10,100), (2,'A','active',NULL,200),
         (3,'A','idle',30,200), (4,'B','active',20,100), (5,'B','active',50,200),
@@ -107,7 +50,7 @@ try {
     const seen = new Set();
     for (const {name, query} of cases) {
         assert.equal(query.sql.match(/\?/g)?.length ?? 0, query.bindings.length, name);
-        const statement = db.prepare(normalize(query.sql));
+        const statement = db.prepare(normalizeUqlForSqlite(query.sql));
         statement.setReturnArrays(true);
         const actual = statement.all(...query.bindings);
         let wanted;
@@ -115,8 +58,8 @@ try {
             const value = query.bindings[0];
             let bucket = null;
             if (value !== null && value >= -62135596800000 && value < 253402300800000) {
-                const width = name === 'epoch_hour' ? 3600000 : day;
-                bucket = name === 'epoch_month' ? month(value).getTime() : Math.floor(value / width) * width;
+                const width = name === 'epoch_hour' ? 3600000 : DAY_MS;
+                bucket = name === 'epoch_month' ? utcMonthStart(value).getTime() : Math.floor(value / width) * width;
             }
             wanted = [[bucket]];
         } else {
