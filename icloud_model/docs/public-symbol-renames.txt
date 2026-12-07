@@ -526,7 +526,7 @@ ic::PON_ETHERNET_PORT_KPI::source_PonDeviceEthernetPortKPI__tenantId -> ic::PonE
 ic::PON_ETHERNET_PORT_KPI::source_PonDeviceEthernetPortKPI__ts -> ic::PonEthernetPortKpi::ts
 ic::PON_DEVICE_KPI::source_PonDeviceKPI__cpuUsage -> ic::PonDeviceKpi::cpu_usage
 ic::PON_DEVICE_KPI::source_PonDeviceKPI__memUsage -> ic::PonDeviceKpi::mem_usage
-ic::PON_DEVICE_KPI::source_PonDeviceKPI__neContrlableRate -> ic::PonDeviceKpi::ne_contrlable_rate
+ic::PON_DEVICE_KPI::source_PonDeviceKPI__neContrlableRate -> ic::PonDeviceKpi::ne_unreachable_rate
 ic::PON_DEVICE_KPI::source_PonDeviceKPI__nePingRespTime -> ic::PonDeviceKpi::ne_ping_resp_time
 ic::PON_DEVICE_KPI::source_PonDeviceKPI__parentId -> ic::PonDeviceKpi::parent_id
 ic::PON_DEVICE_KPI::source_PonDeviceKPI__projectId -> ic::PonDeviceKpi::project_id
@@ -1037,7 +1037,7 @@ ic::icloud_model::typed::pon_ethernet_kpi::ReceiveUtilization -> ic::ReceiveUtil
 ic::icloud_model::typed::pon_ethernet_kpi::TransmitUtilization -> ic::TransmitUtilization
 ic::icloud_model::typed::pon_ethernet_kpi::PonEthernetPortById -> ic::PonEthernetPortById
 ic::icloud_model::typed::pon_device_kpi::MemoryUsage -> ic::MemoryUsage
-ic::icloud_model::typed::pon_device_kpi::Controllability -> ic::Controllability
+ic::icloud_model::typed::pon_device_kpi::UnreachableRate -> ic::UnreachableRate
 ic::icloud_model::typed::pon_device_kpi::PingResponseTime -> ic::PingResponseTime
 ic::icloud_model::typed::storage_backup_power::StorageBackupPowerById -> ic::StorageBackupPowerById
 ic::ontology::semantic_model::Reference::Of::icloud_model::typed::storage::StorageById -> ic::Reference::Of::StorageById

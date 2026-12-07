@@ -22,20 +22,45 @@ type ReceivedOctets = struct(q::Bytes);
 type TransmittedOctets = struct(q::Bytes);
 type ReceiveUtilization = struct(q::Percent);
 type TransmitUtilization = struct(q::Percent);
+def rate_statistics: samples::Group(q::BytesPerSecond) = samples::group(
+    "pon_ethernet_rate", q::BytesPerSecond.type,
+    samples::Statistic::Mean, [samples::Statistic::Max], None
+);
+def transmitted_octets_statistics: samples::Group(TransmittedOctets) = samples::group(
+    "pon_ethernet_transmitted_octets", TransmittedOctets.type,
+    samples::Statistic::Max, [], None
+);
 @domain::bind(PonEthernetPortById.type, "raw_res_id")
 @domain::dataset(
     "source_PonDeviceEthernetPortKPI",
     "PonDeviceEthernetPortKPI",
     ["raw_res_id", "raw_ts"]
 )
+@edsl::dataset_description("PON 以太网端口 KPI 采样", "每行是一个端口在一个采集时刻的观测。端口资源 ID 标识采样对象，父资源 ID 关联宿主 PON 设备。端口趋势按端口身份和采集时间展开。")
 @domain::metric("raw_ts")
 @domain::relations(relations)
 type PonDeviceEthernetPortKPI = struct {
     @m::column("ifHCInOctetsSpeed")
     @g::numeric_field
+    @samples::field(
+        rate_statistics,
+        [
+            {statistic: samples::Statistic::Mean, publish: "pon_ethernet_rx_rate_avg"},
+            {statistic: samples::Statistic::Max, publish: "pon_ethernet_rx_rate_max"}
+        ]
+    )
+    @domain::count("pon_ethernet_rx_rate_observation_count")
     if_hc_in_octets_speed: Option(quantity::BytesPerSecond),
     @m::column("ifHCOutOctetsSpeed")
     @g::numeric_field
+    @samples::field(
+        rate_statistics,
+        [
+            {statistic: samples::Statistic::Mean, publish: "pon_ethernet_tx_rate_avg"},
+            {statistic: samples::Statistic::Max, publish: "pon_ethernet_tx_rate_max"}
+        ]
+    )
+    @domain::count("pon_ethernet_tx_rate_observation_count")
     if_hc_out_octets_speed: Option(quantity::BytesPerSecond),
     @m::column("ts")
     @g::view("ts", True, g::numeric_filters)
@@ -72,6 +97,10 @@ type PonDeviceEthernetPortKPI = struct {
     if_hc_in_octets: Option(ReceivedOctets),
     @m::column("ifHCOutOctets")
     @g::view("if_hc_out_octets", True, g::numeric_filters)
+    @samples::field(
+        transmitted_octets_statistics,
+        [{statistic: samples::Statistic::Max, publish: "pon_ethernet_tx_octets_max"}]
+    )
     if_hc_out_octets: Option(TransmittedOctets),
     @m::column("ifInBandRate")
     @g::view("if_in_band_rate", True, g::numeric_filters)

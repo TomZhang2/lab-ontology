@@ -18,6 +18,7 @@ use ontology::quantity as q;
 @q::calculations(
     [q::Calculation::Compare, q::Calculation::Min, q::Calculation::Max, q::Calculation::Round]
 )
+@q::unit("MB", "data_size", 1000000.0)
 type DiskCapacity = struct(Int);
 @domain::subject("ServerDisk", "raw_id")
 @g::groupable(["unified_health_status", "interface_type", "media_type"])
@@ -62,6 +63,7 @@ type PhysicalServerDisk = struct {
     @g::exact_field
     media_type: Option(ServerDiskMediaType),
     @m::column("capacity")
+    @edsl::dimension_description("capacity", "服务器硬盘容量", "容量以 MB 计。-1 表示缺失，容量比较和统计应排除该值。")
     @g::view("capacity", True, g::numeric_filters)
     capacity: Option(DiskCapacity),
     @m::column("model")

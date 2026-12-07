@@ -22,13 +22,20 @@ def memory_statistics: samples::Group(MemoryUsage) = samples::group(
     [],
     None
 );
-type Controllability = struct(q::Percent);
+type UnreachableRate = struct(q::Percent);
+def unreachable_statistics: samples::Group(UnreachableRate) = samples::group(
+    "pon_device_unreachable_rate",
+    UnreachableRate.type,
+    samples::Statistic::Mean,
+    [samples::Statistic::Max],
+    None
+);
 type PingResponseTime = struct(q::Milliseconds);
 def ping_statistics: samples::Group(PingResponseTime) = samples::group(
     "pon_device_ping_response",
     PingResponseTime.type,
     samples::Statistic::Mean,
-    [],
+    [samples::Statistic::Max],
     None
 );
 @domain::bind(pon::PonElementById.type, "raw_res_id")
@@ -37,6 +44,7 @@ def ping_statistics: samples::Group(PingResponseTime) = samples::group(
     "PonDeviceKPI",
     ["raw_res_id", "raw_tenant_id", "raw_ts"]
 )
+@edsl::dataset_description("PON 设备 KPI 采样", "每行是设备在一个采集时刻的观测。设备 KPI 按资源 ID 关联到 PON 设备。")
 @domain::metric("raw_ts")
 @domain::relations(relations)
 type PonDeviceKPI = struct {
@@ -80,13 +88,27 @@ type PonDeviceKPI = struct {
     @domain::count("pon_memory_usage_observation_count")
     raw_mem_usage: Option(MemoryUsage),
     @m::column("neContrlableRate")
-    @g::view("ne_contrlable_rate", True, g::numeric_filters)
-    ne_contrlable_rate: Option(Controllability),
+    @edsl::dimension_description("ne_unreachable_rate", "当日不可达比率", "百分比，数值越高表示越难到达。趋势与每台设备的 TOP3 可按原始采集时间及采样值计算。")
+    @edsl::measure_description("pon_device_unreachable_rate_avg", "不可达比率采样均值", "对查询窗口内非空采样值取均值。按 OLT 身份分组后可用于设备排名。")
+    @edsl::measure_description("pon_device_unreachable_rate_max", "不可达比率采样最大值", "对查询窗口内非空采样值取最大值。")
+    @g::view("ne_unreachable_rate", True, g::numeric_filters)
+    @samples::field(
+        unreachable_statistics,
+        [
+            {statistic: samples::Statistic::Mean, publish: "pon_device_unreachable_rate_avg"},
+            {statistic: samples::Statistic::Max, publish: "pon_device_unreachable_rate_max"}
+        ]
+    )
+    @domain::count("pon_device_unreachable_rate_observation_count")
+    ne_unreachable_rate: Option(UnreachableRate),
     @m::column("nePingRespTime")
     @g::view("ne_ping_resp_time", True, g::numeric_filters)
     @samples::field(
         ping_statistics,
-        [{statistic: samples::Statistic::Mean, publish: "pon_device_ping_response_avg"}]
+        [
+            {statistic: samples::Statistic::Mean, publish: "pon_device_ping_response_avg"},
+            {statistic: samples::Statistic::Max, publish: "pon_device_ping_response_max"}
+        ]
     )
     @domain::count("pon_device_ping_response_observation_count")
     ne_ping_resp_time: Option(PingResponseTime),

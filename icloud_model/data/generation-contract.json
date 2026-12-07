@@ -7799,7 +7799,7 @@
           {
             "column": "neContrlableRate",
             "is_key": false,
-            "name": "ne_contrlable_rate",
+            "name": "ne_unreachable_rate",
             "nullable": true,
             "scalar": "Float",
             "time": null,
@@ -27107,7 +27107,7 @@
         "filterable": true,
         "groupable": false,
         "half_open": false,
-        "id": "ne_contrlable_rate",
+        "id": "ne_unreachable_rate",
         "input_kinds": [
           "Number"
         ],

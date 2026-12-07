@@ -175,7 +175,14 @@ type PonDeviceOnuKPI = struct {
     @domain::count("onu_tx_usage_observation_count")
     if_out_band_rate: Option(metric::OutboundBandwidthUtilization),
     @m::column("downBipError")
+    @edsl::dimension_description("down_bip_error", "周期内 LOFI 告警数", "采样周期内的 LOFI 告警次数。零表示观测到零次，空值表示缺少观测。")
     @g::view("down_bip_error", True, g::numeric_filters)
+    # 源目录定义该物理列为周期内 LOFI 告警数。
+    @samples::field(
+        metric::DownstreamBipErrors_statistics,
+        [{statistic: samples::Statistic::Mean, publish: "onu_lofi_alarm_count_avg"}]
+    )
+    @domain::count("onu_lofi_alarm_count_observation_count")
     down_bip_error: Option(metric::DownstreamBipErrors),
 };
 def device: r::Endpoint = domain::endpoint(PonDeviceOnuKPI.type, "res_id");
