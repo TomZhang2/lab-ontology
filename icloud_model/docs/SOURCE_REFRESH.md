@@ -10,6 +10,10 @@
 
 `src/typed/` 是业务模型的声明来源，维护存储映射、业务类型、可用算子、统计总体和关系。来源字段类型不自动授予业务运算能力；模型作者根据证据显式增强 Property。
 
+## 单位声明
+
+目录的 `unitName` 与 `unitType` 是单位的唯一来源，`just check-link` 逐列核对模型单位与目录单位。目录没有声明单位的列，按 `data/source_exceptions.json` 中的台账管理：`unit_overrides` 登记已审查的单位差异，`legacy_unit_debt` 登记模型声明而目录没有依据的单位，`unit_unconfirmed` 登记没有单位或声明存在争议的列。每条记录携带推断依据，台账前提不再成立时检查报告过期。各列的依据汇总见 [单位推断记录](UNIT_INFERENCES.md)。
+
 ## 更新步骤
 
 1. 更新 source_catalog 并核对源文件散列

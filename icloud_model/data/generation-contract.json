@@ -423,7 +423,11 @@
             "nullable": true,
             "scalar": "Int",
             "time": null,
-            "unit": null
+            "unit": {
+              "symbol": "byte",
+              "quantity": "data_size",
+              "scale": 1.0
+            }
           },
           {
             "column": "ifPhysAddress",
@@ -9149,7 +9153,11 @@
             "nullable": true,
             "scalar": "String",
             "time": null,
-            "unit": null
+            "unit": {
+              "symbol": "%",
+              "quantity": "ratio",
+              "scale": 0.01
+            }
           },
           {
             "column": "unifiedHealthStatus",

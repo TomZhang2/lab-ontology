@@ -102,7 +102,7 @@ function formatHumanSummary(result) {
     `Overrides active: ${summary.nonNullOverridesActive} | Stale entries: ${summary.staleEntries} | Enums matched: ${summary.enumColumnsMatched}/${summary.enumColumnsWithValues} (${summary.enumColumnsTotal} total)`,
   );
   lines.push(
-    `Units: ${summary.unitColumnsMatched}/${summary.unitColumnsInSource} matched | Unit overrides: ${summary.unitOverridesActive} | Unit debt: ${summary.unitDebtActive} | Model-only: ${summary.modelOnlyUnits}`,
+    `Units: ${summary.unitColumnsMatched}/${summary.unitColumnsInSource} matched | Unit overrides: ${summary.unitOverridesActive} | Unit debt: ${summary.unitDebtActive} | Unit unconfirmed: ${summary.unitUnconfirmedActive} | Model-only: ${summary.modelOnlyUnits}`,
   );
   if (sqlite) {
     lines.push(

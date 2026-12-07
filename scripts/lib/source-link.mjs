@@ -326,6 +326,7 @@ export function extractProviderSignatureFromCatalog(catalogJson, exceptionsJson 
   const legacyNonNullDebt = exceptionsJson?.legacy_non_null_debt ?? {};
   const unitOverrides = exceptionsJson?.unit_overrides ?? {};
   const legacyUnitDebt = exceptionsJson?.legacy_unit_debt ?? {};
+  const unitUnconfirmed = exceptionsJson?.unit_unconfirmed ?? {};
 
   const tables = new Map();
 
@@ -374,6 +375,7 @@ export function extractProviderSignatureFromCatalog(catalogJson, exceptionsJson 
     legacyNonNullDebt,
     unitOverrides,
     legacyUnitDebt,
+    unitUnconfirmed,
   };
 }
 
@@ -518,6 +520,7 @@ export function checkSourceLink(importSig, providerSig) {
   const legacyNonNullDebt = providerSig.legacyNonNullDebt ?? {};
   const unitOverrides = providerSig.unitOverrides ?? {};
   const legacyUnitDebt = providerSig.legacyUnitDebt ?? {};
+  const unitUnconfirmed = providerSig.unitUnconfirmed ?? {};
 
   let staleEntries = 0;
 
@@ -903,6 +906,57 @@ export function checkSourceLink(importSig, providerSig) {
     }
   }
 
+  // `undeclared`: catalog and model both carry no unit. `disputed`: both carry the same unit
+  // while other upstream evidence contradicts it. A ledger entry stops being valid once its premise changes.
+  const diagnoseUnconfirmedUnit = (key, entry) => {
+    if (entry?.kind !== 'undeclared' && entry?.kind !== 'disputed') {
+      return `unknown kind "${String(entry?.kind)}"`;
+    }
+    const { table, column } = splitTableColumnKey(key);
+    const sourceCol = column ? providerSig.tables.get(table)?.get(column) : undefined;
+    if (!sourceCol) return 'column missing from source catalog';
+    const modelCol = modelColsByKey.get(key);
+    if (!modelCol) return 'column no longer exists in model';
+    if (modelCol.unitMap.size > 1) return 'model column has conflicting units across datasets';
+    const modelUnit = modelCol.unitMap.values().next().value.unit;
+    const sourceUnit = sourceCol.unit ?? null;
+    if (entry.kind === 'undeclared') {
+      if (sourceUnit !== null) return 'source catalog now declares a unit';
+      if (modelUnit !== null) return 'model now declares a unit';
+      return null;
+    }
+    if (sourceUnit === null || modelUnit === null || !unitsEqual(sourceUnit, modelUnit)) {
+      return 'catalog and model no longer agree on a declared unit';
+    }
+    return null;
+  };
+
+  const hasInferenceRecord = (entry) =>
+    typeof entry?.reason === 'string' &&
+    entry.reason.trim().length > 0 &&
+    Array.isArray(entry.inference?.evidence) &&
+    entry.inference.evidence.length > 0;
+
+  let unitUnconfirmedActive = 0;
+  for (const [key, entry] of Object.entries(unitUnconfirmed)) {
+    const staleReason = diagnoseUnconfirmedUnit(key, entry);
+    if (staleReason !== null) {
+      pushStaleUnitEntry('STALE_UNIT_UNCONFIRMED', 'unit_unconfirmed', key, staleReason);
+      continue;
+    }
+    unitUnconfirmedActive++;
+    if (!hasInferenceRecord(entry)) {
+      const { table, column } = splitTableColumnKey(key);
+      errors.push({
+        code: 'UNIT_UNCONFIRMED_NO_RECORD',
+        table,
+        column,
+        key,
+        message: `unit_unconfirmed "${key}" lacks reason or inference.evidence`,
+      });
+    }
+  }
+
   const dimsWithWiresByKey = new Map();
   for (const dim of importSig.dimensions ?? []) {
     if (!dim.wires || dim.wires.length === 0) continue;
@@ -1023,6 +1077,7 @@ export function checkSourceLink(importSig, providerSig) {
       modelUnitConflicts: errorsByCode.MODEL_UNIT_CONFLICT ?? 0,
       unitOverridesActive,
       unitDebtActive,
+      unitUnconfirmedActive,
       modelOnlyUnits,
       unverifiedModelOnlyUnits: errorsByCode.MODEL_ONLY_UNIT ?? 0,
       enumColumnsTotal,

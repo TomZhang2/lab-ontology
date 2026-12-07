@@ -763,6 +763,83 @@ test('checkSourceLink reconciles unit sets with mutually exclusive buckets, conf
   assert.equal(staleDebts.get('T_UNIT.matched_debt_col'), 'model unit already matches source unit');
 });
 
+test('checkSourceLink validates unit_unconfirmed premises and requires an inference record', () => {
+  const pct = { symbol: '%', quantity: 'ratio', scale: 0.01 };
+  const kb = { symbol: 'KB', quantity: 'data_size', scale: 1000 };
+  const column = (name, extra = {}) => ({
+    name, type: { type: 'integer' }, nullable: 'Y', isPK: 'N', properties: {}, ...extra,
+  });
+  const field = (name, unit = null) => ({ name, column: name, scalar: 'Int', nullable: true, unit });
+  const percent = { unitName: 'percent', unitType: 'ratio' };
+  const record = { reason: 'recorded', inference: { evidence: [{ kind: 'test', ref: 'r', text: 't' }] } };
+
+  const importSig = {
+    datasets: [
+      {
+        id: 'ds_a', table: 'T_UNC', grain: ['id'], roles: [],
+        fields: [
+          field('und_ok'), field('und_model_declared', kb), field('und_source_declared'), field('und_no_record'),
+          field('und_bad_kind'), field('dis_ok', pct), field('dis_diverged', kb), field('dis_no_unit'),
+          field('dis_conflict', pct),
+        ],
+      },
+      { id: 'ds_b', table: 'T_UNC', grain: ['id'], roles: [], fields: [field('dis_conflict', kb)] },
+    ],
+    dimensions: [],
+    relations: [],
+  };
+
+  const providerSig = extractProviderSignatureFromCatalog(
+    {
+      datasets: [
+        {
+          table: 'T_UNC',
+          fields: [
+            column('und_ok'), column('und_model_declared'), column('und_source_declared', percent),
+            column('und_no_record'), column('und_bad_kind'), column('dis_ok', percent),
+            column('dis_diverged', percent), column('dis_no_unit'), column('dis_conflict', percent),
+            column('src_only'),
+          ],
+        },
+      ],
+    },
+    {
+      excluded_tables: {},
+      unit_unconfirmed: {
+        'T_UNC.und_ok': { kind: 'undeclared', ...record },
+        'T_UNC.und_model_declared': { kind: 'undeclared', ...record },
+        'T_UNC.und_source_declared': { kind: 'undeclared', ...record },
+        'T_UNC.und_no_record': { kind: 'undeclared', reason: 'recorded' },
+        'T_UNC.und_bad_kind': { kind: 'pending', ...record },
+        'T_UNC.dis_ok': { kind: 'disputed', ...record },
+        'T_UNC.dis_diverged': { kind: 'disputed', ...record },
+        'T_UNC.dis_no_unit': { kind: 'disputed', ...record },
+        'T_UNC.dis_conflict': { kind: 'disputed', ...record },
+        'T_UNC.src_only': { kind: 'undeclared', ...record },
+        'T_UNC.ghost': { kind: 'undeclared', ...record },
+      },
+    },
+  );
+
+  const result = checkSourceLink(importSig, providerSig);
+  assert.equal(result.summary.unitUnconfirmedActive, 3); // und_ok, und_no_record, dis_ok
+  const stale = new Map(
+    result.errors.filter((e) => e.code === 'STALE_UNIT_UNCONFIRMED').map((e) => [e.key, e.reason]),
+  );
+  assert.equal(stale.get('T_UNC.und_model_declared'), 'model now declares a unit');
+  assert.equal(stale.get('T_UNC.und_source_declared'), 'source catalog now declares a unit');
+  assert.equal(stale.get('T_UNC.und_bad_kind'), 'unknown kind "pending"');
+  assert.equal(stale.get('T_UNC.dis_diverged'), 'catalog and model no longer agree on a declared unit');
+  assert.equal(stale.get('T_UNC.dis_no_unit'), 'catalog and model no longer agree on a declared unit');
+  assert.equal(stale.get('T_UNC.dis_conflict'), 'model column has conflicting units across datasets');
+  assert.equal(stale.get('T_UNC.src_only'), 'column no longer exists in model');
+  assert.equal(stale.get('T_UNC.ghost'), 'column missing from source catalog');
+  assert.equal(stale.size, 8);
+
+  const noRecord = result.errors.filter((e) => e.code === 'UNIT_UNCONFIRMED_NO_RECORD').map((e) => e.key);
+  assert.deepEqual(noRecord, ['T_UNC.und_no_record']);
+});
+
 test('verifySqliteAgainstSignature detects OVERRIDE_FALSIFIED_BY_DATA and MODEL_NON_NULL_FALSIFIED_BY_DATA including reserved column names', () => {
   const workDir = mkdtempSync(join(tmpdir(), 'source-link-sqlite-'));
   try {
@@ -856,8 +933,9 @@ test('regression check on real icloud generation-contract, source_catalog, and s
   assert.equal(result.summary.unitMismatches, 0);
   assert.equal(result.summary.modelUnitConflicts, 0);
   assert.equal(result.summary.unitOverridesActive, 0);
-  assert.equal(result.summary.unitDebtActive, 6);
-  assert.equal(result.summary.modelOnlyUnits, 6);
+  assert.equal(result.summary.unitDebtActive, 8);
+  assert.equal(result.summary.unitUnconfirmedActive, 15);
+  assert.equal(result.summary.modelOnlyUnits, 8);
   assert.equal(result.summary.unverifiedModelOnlyUnits, 0);
   assert.equal(result.summary.errorsByCode.MISSING_MODEL_UNIT ?? 0, 0);
   assert.equal(result.summary.errorsByCode.UNIT_MISMATCH ?? 0, 0);
@@ -924,8 +1002,9 @@ test('CLI check-source-link.mjs supports --json, --report-only, and exits 1 on e
   assert.equal(parsed.summary.unitMismatches, 0);
   assert.equal(parsed.summary.modelUnitConflicts, 0);
   assert.equal(parsed.summary.unitOverridesActive, 0);
-  assert.equal(parsed.summary.unitDebtActive, 6);
-  assert.equal(parsed.summary.modelOnlyUnits, 6);
+  assert.equal(parsed.summary.unitDebtActive, 8);
+  assert.equal(parsed.summary.unitUnconfirmedActive, 15);
+  assert.equal(parsed.summary.modelOnlyUnits, 8);
   assert.equal(parsed.summary.unverifiedModelOnlyUnits, 0);
   assert.equal(parsed.summary.nullableFkOneCardinality, 0);
   assert.equal(parsed.summary.missingEnumWires, 0);
@@ -934,7 +1013,7 @@ test('CLI check-source-link.mjs supports --json, --report-only, and exits 1 on e
   assert.equal(humanPassRun.status, 0, humanPassRun.stderr);
   assert.match(
     humanPassRun.stdout,
-    /Units: 84\/84 matched \| Unit overrides: 0 \| Unit debt: 6 \| Model-only: 6/,
+    /Units: 84\/84 matched \| Unit overrides: 0 \| Unit debt: 8 \| Unit unconfirmed: 15 \| Model-only: 8/,
   );
 
   const workDir = mkdtempSync(join(tmpdir(), 'source-link-cli-'));

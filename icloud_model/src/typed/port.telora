@@ -12,7 +12,7 @@ use ontology::relations as r;
 use ontology::ontology as edsl;
 type PortId = struct(String);
 # 带宽单位为 bit/s，不与 BytesPerSecond 隐式互换
-use ontology::quantity::{BitsPerSecond};
+use ontology::quantity::{BitsPerSecond, IntegerBytes};
 @domain::entity_by("Port")
 type PortById = struct(PortId);
 # 设备内端口名仅作定位方式，非数据集唯一粒度
@@ -85,7 +85,7 @@ type IEnterpriseNetworkLTP = struct {
     ip_address: Option(String),
     @m::column("ifMtu")
     @g::numeric_field
-    if_mtu: Option(Int),
+    if_mtu: Option(IntegerBytes),
     @m::column("parentResId")
     @g::exact_field
     parent_res_id: Option(String),

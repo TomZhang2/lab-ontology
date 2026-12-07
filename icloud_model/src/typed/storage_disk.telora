@@ -71,7 +71,7 @@ type SysStorageDisk = struct {
     remain_life: Option(quantity::TextDays),
     @m::column("wearRate")
     @g::exact_field
-    wear_rate: Option(String),
+    wear_rate: Option(quantity::TextPercent),
     @m::column("speed")
     @g::exact_field
     speed: Option(String),

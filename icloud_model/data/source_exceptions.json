@@ -102,7 +102,29 @@
         "scale": 1
       },
       "source": "icloud_model/src/typed/interface_kpi.telora (PacketsPerSecond) vs icloud_model/data/source_catalog.json (no unit)",
-      "reason": "Source catalog currently omits unitName/unitType; model assumes packets/s (pps) pending upstream metadata confirmation."
+      "reason": "Source catalog currently omits unitName/unitType; model assumes packets/s (pps) pending upstream metadata confirmation.",
+      "inference": {
+        "conclusion": "packets/s (packet_rate, scale 1)",
+        "confidence": "high",
+        "evidence": [
+          {
+            "kind": "upstream_display_unit",
+            "ref": "icloud-corpus@19afe36 metadata/NetworkDeviceInterfaceKPI.logical.yaml ui.valueFormat.unit",
+            "text": "all six columns display packets/s"
+          },
+          {
+            "kind": "human_case",
+            "ref": "icloud-corpus@19afe36 query-cases/ic-query/historical-test-cases/high-quality-cases-zh-2026-11-28.xlsx",
+            "text": "hand-written questions state the threshold as packets/s, for example \"接收包速率不低于90.3178packets/s\""
+          }
+        ],
+        "counter_evidence": [
+          "the catalog carries no unitName for the six columns, so the declaration rests on display metadata and cases",
+          "synthetic bytes per packet fall below 1.3 for every row (ifInPktSpeed against ifHCInOctetsSpeed), so synthetic data does not confirm packets/s"
+        ],
+        "open_question": "Ask upstream to declare unitName for the six columns",
+        "recorded": "2026-12-07"
+      }
     },
     "NetworkDeviceInterfaceKPI.ifInPktSpeed": {
       "kind": "model_only",
@@ -112,7 +134,29 @@
         "scale": 1
       },
       "source": "icloud_model/src/typed/interface_kpi.telora (PacketsPerSecond) vs icloud_model/data/source_catalog.json (no unit)",
-      "reason": "Source catalog currently omits unitName/unitType; model assumes packets/s (pps) pending upstream metadata confirmation."
+      "reason": "Source catalog currently omits unitName/unitType; model assumes packets/s (pps) pending upstream metadata confirmation.",
+      "inference": {
+        "conclusion": "packets/s (packet_rate, scale 1)",
+        "confidence": "high",
+        "evidence": [
+          {
+            "kind": "upstream_display_unit",
+            "ref": "icloud-corpus@19afe36 metadata/NetworkDeviceInterfaceKPI.logical.yaml ui.valueFormat.unit",
+            "text": "all six columns display packets/s"
+          },
+          {
+            "kind": "human_case",
+            "ref": "icloud-corpus@19afe36 query-cases/ic-query/historical-test-cases/high-quality-cases-zh-2026-11-28.xlsx",
+            "text": "hand-written questions state the threshold as packets/s, for example \"接收包速率不低于90.3178packets/s\""
+          }
+        ],
+        "counter_evidence": [
+          "the catalog carries no unitName for the six columns, so the declaration rests on display metadata and cases",
+          "synthetic bytes per packet fall below 1.3 for every row (ifInPktSpeed against ifHCInOctetsSpeed), so synthetic data does not confirm packets/s"
+        ],
+        "open_question": "Ask upstream to declare unitName for the six columns",
+        "recorded": "2026-12-07"
+      }
     },
     "NetworkDeviceInterfaceKPI.ifHCInMulticastPktsSpeed": {
       "kind": "model_only",
@@ -122,7 +166,29 @@
         "scale": 1
       },
       "source": "icloud_model/src/typed/interface_kpi.telora (PacketsPerSecond) vs icloud_model/data/source_catalog.json (no unit)",
-      "reason": "Source catalog currently omits unitName/unitType; model assumes packets/s (pps) pending upstream metadata confirmation."
+      "reason": "Source catalog currently omits unitName/unitType; model assumes packets/s (pps) pending upstream metadata confirmation.",
+      "inference": {
+        "conclusion": "packets/s (packet_rate, scale 1)",
+        "confidence": "high",
+        "evidence": [
+          {
+            "kind": "upstream_display_unit",
+            "ref": "icloud-corpus@19afe36 metadata/NetworkDeviceInterfaceKPI.logical.yaml ui.valueFormat.unit",
+            "text": "all six columns display packets/s"
+          },
+          {
+            "kind": "human_case",
+            "ref": "icloud-corpus@19afe36 query-cases/ic-query/historical-test-cases/high-quality-cases-zh-2026-11-28.xlsx",
+            "text": "hand-written questions state the threshold as packets/s, for example \"接收包速率不低于90.3178packets/s\""
+          }
+        ],
+        "counter_evidence": [
+          "the catalog carries no unitName for the six columns, so the declaration rests on display metadata and cases",
+          "synthetic bytes per packet fall below 1.3 for every row (ifInPktSpeed against ifHCInOctetsSpeed), so synthetic data does not confirm packets/s"
+        ],
+        "open_question": "Ask upstream to declare unitName for the six columns",
+        "recorded": "2026-12-07"
+      }
     },
     "NetworkDeviceInterfaceKPI.ifHCOutMulticastPktsSpeed": {
       "kind": "model_only",
@@ -132,7 +198,29 @@
         "scale": 1
       },
       "source": "icloud_model/src/typed/interface_kpi.telora (PacketsPerSecond) vs icloud_model/data/source_catalog.json (no unit)",
-      "reason": "Source catalog currently omits unitName/unitType; model assumes packets/s (pps) pending upstream metadata confirmation."
+      "reason": "Source catalog currently omits unitName/unitType; model assumes packets/s (pps) pending upstream metadata confirmation.",
+      "inference": {
+        "conclusion": "packets/s (packet_rate, scale 1)",
+        "confidence": "high",
+        "evidence": [
+          {
+            "kind": "upstream_display_unit",
+            "ref": "icloud-corpus@19afe36 metadata/NetworkDeviceInterfaceKPI.logical.yaml ui.valueFormat.unit",
+            "text": "all six columns display packets/s"
+          },
+          {
+            "kind": "human_case",
+            "ref": "icloud-corpus@19afe36 query-cases/ic-query/historical-test-cases/high-quality-cases-zh-2026-11-28.xlsx",
+            "text": "hand-written questions state the threshold as packets/s, for example \"接收包速率不低于90.3178packets/s\""
+          }
+        ],
+        "counter_evidence": [
+          "the catalog carries no unitName for the six columns, so the declaration rests on display metadata and cases",
+          "synthetic bytes per packet fall below 1.3 for every row (ifInPktSpeed against ifHCInOctetsSpeed), so synthetic data does not confirm packets/s"
+        ],
+        "open_question": "Ask upstream to declare unitName for the six columns",
+        "recorded": "2026-12-07"
+      }
     },
     "NetworkDeviceInterfaceKPI.ifHCInBroadtPktSpeed": {
       "kind": "model_only",
@@ -142,7 +230,29 @@
         "scale": 1
       },
       "source": "icloud_model/src/typed/interface_kpi.telora (PacketsPerSecond) vs icloud_model/data/source_catalog.json (no unit)",
-      "reason": "Source catalog currently omits unitName/unitType; model assumes packets/s (pps) pending upstream metadata confirmation."
+      "reason": "Source catalog currently omits unitName/unitType; model assumes packets/s (pps) pending upstream metadata confirmation.",
+      "inference": {
+        "conclusion": "packets/s (packet_rate, scale 1)",
+        "confidence": "high",
+        "evidence": [
+          {
+            "kind": "upstream_display_unit",
+            "ref": "icloud-corpus@19afe36 metadata/NetworkDeviceInterfaceKPI.logical.yaml ui.valueFormat.unit",
+            "text": "all six columns display packets/s"
+          },
+          {
+            "kind": "human_case",
+            "ref": "icloud-corpus@19afe36 query-cases/ic-query/historical-test-cases/high-quality-cases-zh-2026-11-28.xlsx",
+            "text": "hand-written questions state the threshold as packets/s, for example \"接收包速率不低于90.3178packets/s\""
+          }
+        ],
+        "counter_evidence": [
+          "the catalog carries no unitName for the six columns, so the declaration rests on display metadata and cases",
+          "synthetic bytes per packet fall below 1.3 for every row (ifInPktSpeed against ifHCInOctetsSpeed), so synthetic data does not confirm packets/s"
+        ],
+        "open_question": "Ask upstream to declare unitName for the six columns",
+        "recorded": "2026-12-07"
+      }
     },
     "NetworkDeviceInterfaceKPI.ifHCOutBroadPktSpeed": {
       "kind": "model_only",
@@ -152,7 +262,537 @@
         "scale": 1
       },
       "source": "icloud_model/src/typed/interface_kpi.telora (PacketsPerSecond) vs icloud_model/data/source_catalog.json (no unit)",
-      "reason": "Source catalog currently omits unitName/unitType; model assumes packets/s (pps) pending upstream metadata confirmation."
+      "reason": "Source catalog currently omits unitName/unitType; model assumes packets/s (pps) pending upstream metadata confirmation.",
+      "inference": {
+        "conclusion": "packets/s (packet_rate, scale 1)",
+        "confidence": "high",
+        "evidence": [
+          {
+            "kind": "upstream_display_unit",
+            "ref": "icloud-corpus@19afe36 metadata/NetworkDeviceInterfaceKPI.logical.yaml ui.valueFormat.unit",
+            "text": "all six columns display packets/s"
+          },
+          {
+            "kind": "human_case",
+            "ref": "icloud-corpus@19afe36 query-cases/ic-query/historical-test-cases/high-quality-cases-zh-2026-11-28.xlsx",
+            "text": "hand-written questions state the threshold as packets/s, for example \"接收包速率不低于90.3178packets/s\""
+          }
+        ],
+        "counter_evidence": [
+          "the catalog carries no unitName for the six columns, so the declaration rests on display metadata and cases",
+          "synthetic bytes per packet fall below 1.3 for every row (ifInPktSpeed against ifHCInOctetsSpeed), so synthetic data does not confirm packets/s"
+        ],
+        "open_question": "Ask upstream to declare unitName for the six columns",
+        "recorded": "2026-12-07"
+      }
+    },
+    "SYS_StorageDisk.wearRate": {
+      "kind": "model_only",
+      "assumed_unit": {
+        "symbol": "%",
+        "quantity": "ratio",
+        "scale": 0.01
+      },
+      "source": "icloud_model/src/typed/storage_disk.telora (quantity::TextPercent) vs icloud_model/data/source_catalog.json (no unit)",
+      "reason": "Source catalog describes the column as a percentage but carries no unitName; the unit declaration existed in the upstream v0.1.0 snapshot and is absent from the 2026-11-28 export. The model keeps string storage and declares percent, as PhysicalServerDisk.remainingLifespan does.",
+      "inference": {
+        "conclusion": "percent (ratio, scale 0.01); string storage preserved",
+        "confidence": "high for the unit kind, medium for the 0-100 value scale",
+        "evidence": [
+          {
+            "kind": "upstream_description",
+            "ref": "icloud_model/data/source_catalog.json SYS_StorageDisk.wearRate",
+            "text": "description: \"Wear rate, in percentage. ... percentage of the consumed service life of a disk\""
+          },
+          {
+            "kind": "upstream_history",
+            "ref": "icloud-corpus@19afe36 metadata/archive/v0.1.0/SYS_StorageDisk.logical.yaml:536-537",
+            "text": "unitName=percent, unitType=ratio; absent from metadata/archive/v0.1.1 and the 2026-11-28 export, description unchanged"
+          },
+          {
+            "kind": "human_case",
+            "ref": "icloud-corpus@19afe36 query-cases/ic-query/historical-test-cases/classic-cases-2026-11-19.jsonl:1069",
+            "text": "question \"磨损率为13%\", target SQL wearRate = 13"
+          },
+          {
+            "kind": "sibling_column",
+            "ref": "icloud_model/src/typed/server_disk.telora remaining_lifespan",
+            "text": "same percentage description, catalog percent/ratio, declared quantity::TextPercent"
+          }
+        ],
+        "counter_evidence": [
+          "same corpus compares wearRate = '8' as a string literal, so the value scale is not stated by the case",
+          "the synthetic pack generates \"0\" to \"6\" for this column (pack/tables.py:3461), which carries no scale evidence"
+        ],
+        "open_question": "Confirm with upstream why the unit declaration left the 2026-11-28 export and whether stored values range 0-100",
+        "recorded": "2026-12-07"
+      }
+    },
+    "EnterpriseNetworkLTP.ifMtu": {
+      "kind": "model_only",
+      "assumed_unit": {
+        "symbol": "byte",
+        "quantity": "data_size",
+        "scale": 1
+      },
+      "source": "icloud_model/src/typed/port.telora (IntegerBytes) vs icloud_model/data/source_catalog.json (no unit)",
+      "reason": "Source catalog describes the maximum packet size without a unit. MTU is defined in bytes, so the model declares byte.",
+      "inference": {
+        "conclusion": "byte (data_size, scale 1)",
+        "confidence": "medium",
+        "evidence": [
+          {
+            "kind": "definition",
+            "ref": "IF-MIB ifMtu",
+            "text": "the size of the largest packet that can be sent or received on the interface, measured in octets"
+          },
+          {
+            "kind": "upstream_description",
+            "ref": "icloud_model/data/source_catalog.json EnterpriseNetworkLTP.ifMtu",
+            "text": "description: maximum size of a data packet; no unit"
+          },
+          {
+            "kind": "derived_document",
+            "ref": "icloud-corpus@19afe36 query-cases/ic-query/competency-questions/entity.md:25",
+            "text": "capability summary writes \"MTU（integer，字节）\"; written by the corpus authors, not stated in the original questions"
+          }
+        ],
+        "counter_evidence": [
+          "case SQL constants for ifMtu differ across cases (54, 65, 73, 81), so they do not confirm real values",
+          "the synthetic pack uses 1500 for every row, which is a generator assumption"
+        ],
+        "open_question": "Ask upstream to declare unitName=byte on the column",
+        "recorded": "2026-12-07"
+      }
+    }
+  },
+  "unit_unconfirmed": {
+    "PhysicalServerView.serviceDuration": {
+      "kind": "undeclared",
+      "reason": "Neither the catalog nor the model declares a unit. The only magnitude evidence is one hand-written case value; no unit word appears in any source.",
+      "inference": {
+        "conclusion": "second (inferred, not declared)",
+        "confidence": "low",
+        "evidence": [
+          {
+            "kind": "upstream_description",
+            "ref": "icloud_model/data/source_catalog.json PhysicalServerView.serviceDuration",
+            "text": "description: \"Service duration.\"; no unit in any upstream snapshot v0.1.0, v0.1.1 or 2026-11-28"
+          },
+          {
+            "kind": "human_case",
+            "ref": "icloud-corpus@19afe36 query-cases/ic-query/historical-test-cases/classic-cases-2026-11-19.jsonl:780",
+            "text": "question \"服务时长为31536000\"; 31536000 equals 365 x 86400, so seconds is the likely reading"
+          },
+          {
+            "kind": "repo_decision",
+            "ref": "rfcs/0002-typed-model-composition.md:956",
+            "text": "serviceStartTime and serviceDuration stay plain integers; unconfirmed time roles are not inferred from names"
+          }
+        ],
+        "counter_evidence": [
+          "no case or document uses the word 秒, 小时 or 天 for this column",
+          "the synthetic pack generates durations of 90 to 365 independent of serviceStartTime, so (anchor - start) / duration is not tied to any unit"
+        ],
+        "open_question": "With real rows, test (collect time - serviceStartTime) / serviceDuration: a ratio near 1000 means seconds when serviceStartTime is epoch milliseconds",
+        "recorded": "2026-12-07"
+      }
+    },
+    "PhysicalServerMemory.bitWidth": {
+      "kind": "undeclared",
+      "reason": "Neither the catalog nor the model declares a unit. The name states bits but no existing quantity type describes a bit width, so the model keeps a plain integer.",
+      "inference": {
+        "conclusion": "bit (inferred, not declared)",
+        "confidence": "medium",
+        "evidence": [
+          {
+            "kind": "upstream_description",
+            "ref": "icloud_model/data/source_catalog.json PhysicalServerMemory.bitWidth",
+            "text": "description: \"Bit width.\"; no unit in any upstream snapshot"
+          },
+          {
+            "kind": "human_case",
+            "ref": "icloud-corpus@19afe36 query-cases/ic-query/historical-test-cases/classic-cases-2026-11-19.jsonl:36",
+            "text": "question \"位宽为72的内存\", SQL bitWidth = 72; 64 and 72 match data and ECC bus widths"
+          }
+        ],
+        "counter_evidence": [
+          "modeling a width as data_size would make it additive and comparable with capacities"
+        ],
+        "open_question": "Decide whether to add a dedicated bit-width quantity once upstream declares the unit",
+        "recorded": "2026-12-07"
+      }
+    },
+    "PhysicalServerMemory.frequency": {
+      "kind": "undeclared",
+      "reason": "Neither the catalog nor the model declares a unit. Magnitudes 2400 to 3200 read as MHz, the same scale as PhysicalServerProcessor.frequency, which the catalog declares as hertz.",
+      "inference": {
+        "conclusion": "MHz (inferred, not declared)",
+        "confidence": "low",
+        "evidence": [
+          {
+            "kind": "upstream_description",
+            "ref": "icloud_model/data/source_catalog.json PhysicalServerMemory.frequency",
+            "text": "description: \"Current frequency.\"; no unit"
+          },
+          {
+            "kind": "human_case",
+            "ref": "icloud-corpus@19afe36 query-cases/ic-query/historical-test-cases/fixed-target-2026-11-28.xlsx and service-acceptance-2026-12-04.xlsx",
+            "text": "example result row shows \"frequency\": 2400"
+          }
+        ],
+        "counter_evidence": [
+          "no document uses MHz, MT/s or GHz for the memory column",
+          "the processor column of the same family is declared hertz in the catalog while its sample values are MHz scale (see PhysicalServerProcessor.frequency)"
+        ],
+        "open_question": "Resolve together with PhysicalServerProcessor.frequency",
+        "recorded": "2026-12-07"
+      }
+    },
+    "SYS_StorageDisk.speed": {
+      "kind": "undeclared",
+      "reason": "Neither the catalog nor the model declares a unit. The description names rotational speed, so rpm is the likely reading, but no unit word appears.",
+      "inference": {
+        "conclusion": "rpm (inferred, not declared); string storage",
+        "confidence": "low",
+        "evidence": [
+          {
+            "kind": "upstream_description",
+            "ref": "icloud_model/data/source_catalog.json SYS_StorageDisk.speed",
+            "text": "description: \"Disk rotational speed.\" / 硬盘转速; string; no unit in any upstream snapshot"
+          },
+          {
+            "kind": "contrast",
+            "ref": "icloud_model/data/source_catalog.json SYS_StoragePort.speed",
+            "text": "the catalog does declare megabits_per_second for the port speed, so omission here is not a catalog-wide habit"
+          }
+        ],
+        "counter_evidence": [
+          "no case contains rpm, 7200 or 转速 as a value for this column",
+          "the synthetic pack writes \"15000\" for every disk including SSDs, so the data carries no unit evidence"
+        ],
+        "open_question": "Ask upstream for the unit and whether SSDs report a value",
+        "recorded": "2026-12-07"
+      }
+    },
+    "SYS_Chassis.height": {
+      "kind": "undeclared",
+      "reason": "Neither the catalog nor the model declares a unit. The description is \"Height\" and the column is a string.",
+      "inference": {
+        "conclusion": "rack unit U (inferred, not declared); string storage",
+        "confidence": "low",
+        "evidence": [
+          {
+            "kind": "upstream_description",
+            "ref": "icloud_model/data/source_catalog.json SYS_Chassis.height",
+            "text": "description: \"Height.\" / 高度; string; no unit, enum or example"
+          },
+          {
+            "kind": "human_case",
+            "ref": "icloud-corpus@19afe36 query-cases/ic-query/historical-test-cases/classic-cases-2026-11-19.jsonl:750",
+            "text": "question asks for the frame height; the SQL selects p.height without a unit"
+          }
+        ],
+        "counter_evidence": [
+          "chassis models such as 2U and 4U are encoded in SYS_Chassis.model, not in height",
+          "the synthetic pack writes the literal \"2U\" into height, so a string value may carry its own unit"
+        ],
+        "open_question": "Ask upstream for the stored format",
+        "recorded": "2026-12-07"
+      }
+    },
+    "NetworkDeviceInterfaceKPI.ifHCInOctetsSpeed": {
+      "kind": "disputed",
+      "reason": "Catalog unitName and the model agree on byte/s, while the upstream display unit says bps. The model follows the catalog until upstream confirms the stored unit.",
+      "inference": {
+        "conclusion": "byte/s (follows the catalog)",
+        "confidence": "low",
+        "evidence": [
+          {
+            "kind": "upstream_catalog",
+            "ref": "icloud_model/data/source_catalog.json",
+            "text": "unitName=bytes_per_second, unitType=byte_rate"
+          },
+          {
+            "kind": "upstream_history",
+            "ref": "lab-ontology fef7462 (2026-11-30 source snapshot migration)",
+            "text": "the catalog declared bits_per_second for the six columns on NetworkDeviceInterfaceKPI, PonDeviceOnuKPI and PonDevicePonPortKPI before this snapshot; PonDeviceEthernetPortKPI entered with bytes_per_second"
+          },
+          {
+            "kind": "name",
+            "ref": "column name ifHC{In,Out}OctetsSpeed",
+            "text": "octets are bytes, which supports bytes_per_second"
+          }
+        ],
+        "counter_evidence": [
+          "icloud-corpus@19afe36 metadata/*KPI.logical.yaml ui.valueFormat.unit shows \"bps\" for all eight columns, which reads as bits per second"
+        ],
+        "open_question": "Ask upstream whether the stored value is bytes per second or bits per second, and whether bps is only a display label",
+        "recorded": "2026-12-07"
+      }
+    },
+    "NetworkDeviceInterfaceKPI.ifHCOutOctetsSpeed": {
+      "kind": "disputed",
+      "reason": "Catalog unitName and the model agree on byte/s, while the upstream display unit says bps. The model follows the catalog until upstream confirms the stored unit.",
+      "inference": {
+        "conclusion": "byte/s (follows the catalog)",
+        "confidence": "low",
+        "evidence": [
+          {
+            "kind": "upstream_catalog",
+            "ref": "icloud_model/data/source_catalog.json",
+            "text": "unitName=bytes_per_second, unitType=byte_rate"
+          },
+          {
+            "kind": "upstream_history",
+            "ref": "lab-ontology fef7462 (2026-11-30 source snapshot migration)",
+            "text": "the catalog declared bits_per_second for the six columns on NetworkDeviceInterfaceKPI, PonDeviceOnuKPI and PonDevicePonPortKPI before this snapshot; PonDeviceEthernetPortKPI entered with bytes_per_second"
+          },
+          {
+            "kind": "name",
+            "ref": "column name ifHC{In,Out}OctetsSpeed",
+            "text": "octets are bytes, which supports bytes_per_second"
+          }
+        ],
+        "counter_evidence": [
+          "icloud-corpus@19afe36 metadata/*KPI.logical.yaml ui.valueFormat.unit shows \"bps\" for all eight columns, which reads as bits per second"
+        ],
+        "open_question": "Ask upstream whether the stored value is bytes per second or bits per second, and whether bps is only a display label",
+        "recorded": "2026-12-07"
+      }
+    },
+    "PonDeviceEthernetPortKPI.ifHCInOctetsSpeed": {
+      "kind": "disputed",
+      "reason": "Catalog unitName and the model agree on byte/s, while the upstream display unit says bps. The model follows the catalog until upstream confirms the stored unit.",
+      "inference": {
+        "conclusion": "byte/s (follows the catalog)",
+        "confidence": "low",
+        "evidence": [
+          {
+            "kind": "upstream_catalog",
+            "ref": "icloud_model/data/source_catalog.json",
+            "text": "unitName=bytes_per_second, unitType=byte_rate"
+          },
+          {
+            "kind": "upstream_history",
+            "ref": "lab-ontology fef7462 (2026-11-30 source snapshot migration)",
+            "text": "the catalog declared bits_per_second for the six columns on NetworkDeviceInterfaceKPI, PonDeviceOnuKPI and PonDevicePonPortKPI before this snapshot; PonDeviceEthernetPortKPI entered with bytes_per_second"
+          },
+          {
+            "kind": "name",
+            "ref": "column name ifHC{In,Out}OctetsSpeed",
+            "text": "octets are bytes, which supports bytes_per_second"
+          }
+        ],
+        "counter_evidence": [
+          "icloud-corpus@19afe36 metadata/*KPI.logical.yaml ui.valueFormat.unit shows \"bps\" for all eight columns, which reads as bits per second"
+        ],
+        "open_question": "Ask upstream whether the stored value is bytes per second or bits per second, and whether bps is only a display label",
+        "recorded": "2026-12-07"
+      }
+    },
+    "PonDeviceEthernetPortKPI.ifHCOutOctetsSpeed": {
+      "kind": "disputed",
+      "reason": "Catalog unitName and the model agree on byte/s, while the upstream display unit says bps. The model follows the catalog until upstream confirms the stored unit.",
+      "inference": {
+        "conclusion": "byte/s (follows the catalog)",
+        "confidence": "low",
+        "evidence": [
+          {
+            "kind": "upstream_catalog",
+            "ref": "icloud_model/data/source_catalog.json",
+            "text": "unitName=bytes_per_second, unitType=byte_rate"
+          },
+          {
+            "kind": "upstream_history",
+            "ref": "lab-ontology fef7462 (2026-11-30 source snapshot migration)",
+            "text": "the catalog declared bits_per_second for the six columns on NetworkDeviceInterfaceKPI, PonDeviceOnuKPI and PonDevicePonPortKPI before this snapshot; PonDeviceEthernetPortKPI entered with bytes_per_second"
+          },
+          {
+            "kind": "name",
+            "ref": "column name ifHC{In,Out}OctetsSpeed",
+            "text": "octets are bytes, which supports bytes_per_second"
+          }
+        ],
+        "counter_evidence": [
+          "icloud-corpus@19afe36 metadata/*KPI.logical.yaml ui.valueFormat.unit shows \"bps\" for all eight columns, which reads as bits per second"
+        ],
+        "open_question": "Ask upstream whether the stored value is bytes per second or bits per second, and whether bps is only a display label",
+        "recorded": "2026-12-07"
+      }
+    },
+    "PonDeviceOnuKPI.ifHCInOctetsSpeed": {
+      "kind": "disputed",
+      "reason": "Catalog unitName and the model agree on byte/s, while the upstream display unit says bps. The model follows the catalog until upstream confirms the stored unit.",
+      "inference": {
+        "conclusion": "byte/s (follows the catalog)",
+        "confidence": "low",
+        "evidence": [
+          {
+            "kind": "upstream_catalog",
+            "ref": "icloud_model/data/source_catalog.json",
+            "text": "unitName=bytes_per_second, unitType=byte_rate"
+          },
+          {
+            "kind": "upstream_history",
+            "ref": "lab-ontology fef7462 (2026-11-30 source snapshot migration)",
+            "text": "the catalog declared bits_per_second for the six columns on NetworkDeviceInterfaceKPI, PonDeviceOnuKPI and PonDevicePonPortKPI before this snapshot; PonDeviceEthernetPortKPI entered with bytes_per_second"
+          },
+          {
+            "kind": "name",
+            "ref": "column name ifHC{In,Out}OctetsSpeed",
+            "text": "octets are bytes, which supports bytes_per_second"
+          }
+        ],
+        "counter_evidence": [
+          "icloud-corpus@19afe36 metadata/*KPI.logical.yaml ui.valueFormat.unit shows \"bps\" for all eight columns, which reads as bits per second"
+        ],
+        "open_question": "Ask upstream whether the stored value is bytes per second or bits per second, and whether bps is only a display label",
+        "recorded": "2026-12-07"
+      }
+    },
+    "PonDeviceOnuKPI.ifHCOutOctetsSpeed": {
+      "kind": "disputed",
+      "reason": "Catalog unitName and the model agree on byte/s, while the upstream display unit says bps. The model follows the catalog until upstream confirms the stored unit.",
+      "inference": {
+        "conclusion": "byte/s (follows the catalog)",
+        "confidence": "low",
+        "evidence": [
+          {
+            "kind": "upstream_catalog",
+            "ref": "icloud_model/data/source_catalog.json",
+            "text": "unitName=bytes_per_second, unitType=byte_rate"
+          },
+          {
+            "kind": "upstream_history",
+            "ref": "lab-ontology fef7462 (2026-11-30 source snapshot migration)",
+            "text": "the catalog declared bits_per_second for the six columns on NetworkDeviceInterfaceKPI, PonDeviceOnuKPI and PonDevicePonPortKPI before this snapshot; PonDeviceEthernetPortKPI entered with bytes_per_second"
+          },
+          {
+            "kind": "name",
+            "ref": "column name ifHC{In,Out}OctetsSpeed",
+            "text": "octets are bytes, which supports bytes_per_second"
+          }
+        ],
+        "counter_evidence": [
+          "icloud-corpus@19afe36 metadata/*KPI.logical.yaml ui.valueFormat.unit shows \"bps\" for all eight columns, which reads as bits per second"
+        ],
+        "open_question": "Ask upstream whether the stored value is bytes per second or bits per second, and whether bps is only a display label",
+        "recorded": "2026-12-07"
+      }
+    },
+    "PonDevicePonPortKPI.ifHCInOctetsSpeed": {
+      "kind": "disputed",
+      "reason": "Catalog unitName and the model agree on byte/s, while the upstream display unit says bps. The model follows the catalog until upstream confirms the stored unit.",
+      "inference": {
+        "conclusion": "byte/s (follows the catalog)",
+        "confidence": "low",
+        "evidence": [
+          {
+            "kind": "upstream_catalog",
+            "ref": "icloud_model/data/source_catalog.json",
+            "text": "unitName=bytes_per_second, unitType=byte_rate"
+          },
+          {
+            "kind": "upstream_history",
+            "ref": "lab-ontology fef7462 (2026-11-30 source snapshot migration)",
+            "text": "the catalog declared bits_per_second for the six columns on NetworkDeviceInterfaceKPI, PonDeviceOnuKPI and PonDevicePonPortKPI before this snapshot; PonDeviceEthernetPortKPI entered with bytes_per_second"
+          },
+          {
+            "kind": "name",
+            "ref": "column name ifHC{In,Out}OctetsSpeed",
+            "text": "octets are bytes, which supports bytes_per_second"
+          }
+        ],
+        "counter_evidence": [
+          "icloud-corpus@19afe36 metadata/*KPI.logical.yaml ui.valueFormat.unit shows \"bps\" for all eight columns, which reads as bits per second"
+        ],
+        "open_question": "Ask upstream whether the stored value is bytes per second or bits per second, and whether bps is only a display label",
+        "recorded": "2026-12-07"
+      }
+    },
+    "PonDevicePonPortKPI.ifHCOutOctetsSpeed": {
+      "kind": "disputed",
+      "reason": "Catalog unitName and the model agree on byte/s, while the upstream display unit says bps. The model follows the catalog until upstream confirms the stored unit.",
+      "inference": {
+        "conclusion": "byte/s (follows the catalog)",
+        "confidence": "low",
+        "evidence": [
+          {
+            "kind": "upstream_catalog",
+            "ref": "icloud_model/data/source_catalog.json",
+            "text": "unitName=bytes_per_second, unitType=byte_rate"
+          },
+          {
+            "kind": "upstream_history",
+            "ref": "lab-ontology fef7462 (2026-11-30 source snapshot migration)",
+            "text": "the catalog declared bits_per_second for the six columns on NetworkDeviceInterfaceKPI, PonDeviceOnuKPI and PonDevicePonPortKPI before this snapshot; PonDeviceEthernetPortKPI entered with bytes_per_second"
+          },
+          {
+            "kind": "name",
+            "ref": "column name ifHC{In,Out}OctetsSpeed",
+            "text": "octets are bytes, which supports bytes_per_second"
+          }
+        ],
+        "counter_evidence": [
+          "icloud-corpus@19afe36 metadata/*KPI.logical.yaml ui.valueFormat.unit shows \"bps\" for all eight columns, which reads as bits per second"
+        ],
+        "open_question": "Ask upstream whether the stored value is bytes per second or bits per second, and whether bps is only a display label",
+        "recorded": "2026-12-07"
+      }
+    },
+    "PhysicalServerProcessor.frequency": {
+      "kind": "disputed",
+      "reason": "Catalog unitName and the model agree on Hz, while every observed sample value is MHz scale. The model follows the catalog until production data settles it.",
+      "inference": {
+        "conclusion": "Hz (follows the catalog)",
+        "confidence": "low",
+        "evidence": [
+          {
+            "kind": "upstream_catalog",
+            "ref": "icloud_model/data/source_catalog.json PhysicalServerProcessor.frequency",
+            "text": "unitName=hertz, unitType=frequency"
+          },
+          {
+            "kind": "upstream_ui",
+            "ref": "icloud-corpus MD-7 in metadata/audit-log/metadata-defects.md",
+            "text": "upstream formats the column by frequency"
+          }
+        ],
+        "counter_evidence": [
+          "icloud-corpus@19afe36 metadata/audit-log/metadata-defects.md MD-7 lists observed values 2600, 2800, 2900, 3200 for this column; the synthetic pack uses the same pool",
+          "dataseer-ic-exam question C8-022 reads the column as at least 2800 MHz",
+          "a wrong Hz declaration scales every display and comparison by 10^6"
+        ],
+        "open_question": "Check production rows; if the values are MHz, change the model unit to MHz and move the evidence into unit_overrides",
+        "recorded": "2026-12-07"
+      }
+    },
+    "PhysicalServerDisk.capacity": {
+      "kind": "disputed",
+      "reason": "Catalog unitName and the model agree on MB, while the sample values observed in the pack read as GB scale. The model follows the catalog until production data settles it.",
+      "inference": {
+        "conclusion": "MB (follows the catalog)",
+        "confidence": "low",
+        "evidence": [
+          {
+            "kind": "upstream_catalog",
+            "ref": "icloud_model/data/source_catalog.json PhysicalServerDisk.capacity",
+            "text": "unitName=megabyte, unitType=data_size"
+          },
+          {
+            "kind": "fix",
+            "ref": "hh9527/lab-ontology#147",
+            "text": "declared MB from the catalog"
+          }
+        ],
+        "counter_evidence": [
+          "icloud-corpus@19afe36 metadata/audit-log/metadata-defects.md MD-7 lists observed values 480, 960, 2000, 3740, 4000, 4800, 7480; read as MB these are under 8 GB, which is atypical for server disks",
+          "the pack values are synthetic, so this is a counter-signal and not a measurement"
+        ],
+        "open_question": "Check production rows for a known disk model, for example a 960 GB SSD, and compare the stored number",
+        "recorded": "2026-12-07"
+      }
     }
   }
 }
