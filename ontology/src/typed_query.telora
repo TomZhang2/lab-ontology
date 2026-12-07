@@ -1061,12 +1061,8 @@ def check_type: Fn(edsl::PreparedPayload, Array(Dataset), Request, Dialect) -> V
                 fail!("Remote top_per requires final order_by and take, and a projection without not_none")
             } else { () };
             let plan = match ast.plan {
-                qb::QueryPlan::Rows(plan) => if plan.grouping == [] {
-                    fail!("Remote top_per requires a grouped projection")
-                } else {
-                    plan
-                },
-                _ => fail!("Remote top_per requires a grouped projection"),
+                qb::QueryPlan::Rows(plan) => plan,
+                _ => fail!("Remote top_per requires a row or grouped projection"),
             };
             let target = fn(name: String) {
                 let p = match array::find(request.projections, fn(p) { p.name == name }) {

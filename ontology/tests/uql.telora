@@ -439,6 +439,49 @@ def correlated: qb::Exists = qb::exists(
     ],
     Some(qb::scalar(qb::ScalarFunction::Eq, [qb::column(peer.1, "kind"), needle.1]))
 );
+type CorrelatedJoinCase = struct { join: qb::Join, filter: Option(qb::Expr), inner: Bool };
+
+pub def correlated_left_join_rewrites_only_when_where_rejects_null: test::Test = test::should_ok(fn() {
+    let target = qb::source_with_hint(null_time.0, "devices", "device");
+    let target_id = qb::column(target.1, "id");
+    let target_kind = qb::column(target.1, "kind");
+    let key = qb::on_eq(
+        qb::source_column_ref(source.1, "id"),
+        qb::source_column_ref(target.1, "id")
+    );
+    let lookup = qb::on_and([key, qb::on_exists(qb::exists_not(correlated))]);
+    let correlated_join = qb::join_on(qb::JoinKind::Left, target.1, lookup);
+    let ordinary_join = qb::join_on(qb::JoinKind::Left, target.1, key);
+    let target_eq = qb::scalar(qb::ScalarFunction::Eq, [target_kind, needle.1]);
+    let target_present = qb::scalar(qb::ScalarFunction::IsNotNull, [target_id]);
+    let cases: Array(CorrelatedJoinCase) = [
+        {join: correlated_join, filter: None, inner: False},
+        {join: correlated_join, filter: Some(target_eq), inner: True},
+        {join: correlated_join, filter: Some(qb::scalar(qb::ScalarFunction::And, [predicate, target_eq])), inner: True},
+        {join: correlated_join, filter: Some(qb::scalar(qb::ScalarFunction::Or, [target_present, target_eq])), inner: True},
+        {join: correlated_join, filter: Some(qb::scalar(qb::ScalarFunction::Or, [predicate, target_eq])), inner: False},
+        {join: correlated_join, filter: Some(qb::scalar(qb::ScalarFunction::Not, [target_present])), inner: False},
+        {join: ordinary_join, filter: Some(target_eq), inner: False},
+    ];
+    array::fold(cases, (), fn(state, item) {
+        let partition = qb::partitioned_top_n_bound(
+            [id], [qb::order_by(qb::OrderKey::Expr(id), qb::Ordering::Asc)], take.1
+        );
+        array::fold([None, Some(partition)], (), fn(state, ranking) {
+            let query = uql::build_query(qb::finish(target.0, qb::QueryPlan::Rows(
+                plan <~ {joins: [item.join], filter: item.filter, ordering: [], partition: ranking}
+            )));
+            let join_sql = if item.inner { "INNER JOIN" } else { "LEFT JOIN" };
+            if !string::contains(query.sql, join_sql) {
+                fail!("unexpected join kind for the WHERE predicate", item, query.sql)
+            } else { () };
+            if item.join == correlated_join && !string::contains(query.sql, "NOT EXISTS") {
+                fail!("correlated condition must survive join conversion", query.sql)
+            } else { () }
+        })
+    })
+});
+
 def scalar_inner: qb::ScalarSubquery = qb::scalar_subquery_spec(
     peer.1,
     [],

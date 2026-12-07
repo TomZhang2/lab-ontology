@@ -81,6 +81,7 @@ def profile: q::PlanProfile = {
         q::Operator::Aggregate,
         q::Operator::Order,
         q::Operator::Limit,
+        q::Operator::Partition,
         q::Operator::Join
     ],
     allowed_scalars: [
@@ -334,3 +335,12 @@ pub def plain_time_projections_without_not_none_preserve_nullable: test::Test = 
         )
     }
 );
+
+pub def remote_top_per_accepts_ungrouped_time_projection: test::Test = test::should_ok(fn() {
+    let request = r#"{"root":"d","nodes":[{"id":"d","dataset":"lab::device"}],"steps":[{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"id","value":{"kind":"member","node":"d","member":"id"}},{"name":"ts","value":{"kind":"member","node":"d","member":"ts_opt"}}]}},{"id":"r","kind":"top_per","body":{"keys":["id"],"terms":[{"direction":"Desc","column":"ts"}],"count":1}},{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Desc","value":{"kind":"output","name":"ts"}}]}},{"id":"t","kind":"take","body":{"count":50}}]}"#;
+    array::fold(["Sqlite", "Postgres", "Uql"], (), fn(state, dialect) {
+        let sql = sql_of(transform_with(dialect, request));
+        assert_true(string::contains(sql, "row_number() OVER (PARTITION BY"), sql);
+        assert_true(!string::contains(sql, "GROUP BY"), sql)
+    })
+});

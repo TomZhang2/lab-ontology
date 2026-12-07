@@ -1012,6 +1012,49 @@ def partition_order_key: Fn(qb::OrderBy, Int, PartitionKeys) -> PartitionKeys = 
 
 # Window PARTITION BY/ORDER BY and GROUP BY restate expressions so each
 # occurrence emits its own positional `?`.
+def on_has_exists: Fn(qb::JoinCondition) -> Bool = fn(condition) {
+    match condition {
+        qb::JoinCondition::Exists(_) => True,
+        qb::JoinCondition::And(parts) => array::any(parts, on_has_exists),
+        qb::JoinCondition::Or(parts) => array::any(parts, on_has_exists),
+        _ => False,
+    }
+};
+
+def is_direct_column_of: Fn(qb::Expr, String) -> Bool = fn(expr, alias) {
+    match expr {
+        qb::Expr::Column(column) => column.source == alias,
+        _ => False,
+    }
+};
+
+# Prove the WHERE expression cannot be true on a NULL-extended row.
+def rejects_null_join_row: Fn(qb::Expr, String) -> Bool = fn(expr, alias) {
+    match expr {
+        qb::Expr::Scalar(call) => match call.function {
+            qb::ScalarFunction::And => array::any(call.args, fn(arg) { rejects_null_join_row(arg, alias) }),
+            qb::ScalarFunction::Or => array::all(call.args, fn(arg) { rejects_null_join_row(arg, alias) }),
+            qb::ScalarFunction::Eq => array::any(call.args, fn(arg) { is_direct_column_of(arg, alias) }),
+            qb::ScalarFunction::IsNotNull => is_direct_column_of(call.args[0], alias),
+            _ => False,
+        },
+        _ => False,
+    }
+};
+
+def filter_join: Fn(qb::Join, Option(qb::Expr)) -> qb::Join = fn(join, filter) {
+    if join.kind == qb::JoinKind::Left && on_has_exists(join.condition) && (
+        match filter {
+            Some(predicate) => rejects_null_join_row(predicate, join.source.alias),
+            None => False,
+        }
+    ) {
+        join <~ {kind: qb::JoinKind::Inner}
+    } else {
+        join
+    }
+};
+
 def emit_partitioned: Fn(qb::Plan, qb::PartitionedTopN, RenderCtx) -> Emitted = fn(plan, pt, ctx) {
     let selected_initial: PartitionItems = {sql: [], aliases: [], expressions: [], ctx};
     let selected = array::fold(
@@ -1083,7 +1126,7 @@ def emit_partitioned: Fn(qb::Plan, qb::PartitionedTopN, RenderCtx) -> Emitted = 
         plan.joins,
         join_initial,
         fn(state, join) {
-            let rendered = render_join(join, state.ctx);
+            let rendered = render_join(filter_join(join, plan.filter), state.ctx);
             {sql: array::push(state.sql, rendered.sql), ctx: rendered.ctx}
         }
     );
@@ -1203,7 +1246,7 @@ def emit_rows_from: Fn(qb::Plan, Bool, RenderCtx, Option(String)) -> Emitted = f
                     plan.joins,
                     join_initial,
                     fn(state, join) {
-                        let value = render_join(join, state.ctx);
+                        let value = render_join(filter_join(join, plan.filter), state.ctx);
                         {sql: array::push(state.sql, value.sql), ctx: value.ctx}
                     }
                 );
