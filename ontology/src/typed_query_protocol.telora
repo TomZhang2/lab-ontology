@@ -131,6 +131,7 @@ type State = struct {
     container: String,
     projections: Array(typed::Projection),
     order_by: Array(typed::Order),
+    partition: Option(typed::Partition),
     rank: Option(pair::Rank),
     predicate: Array(typed::Threshold),
     row_predicates: Array(typed::RowPredicate),
@@ -1050,6 +1051,7 @@ def check_leaf: Fn(
         rank: None,
         predicate: [],
         row_predicates: [],
+        partition: None,
         consumed: []
     }.ty!(State);
     let state = array::fold(
@@ -1216,6 +1218,11 @@ def check_leaf: Fn(
                     }
                 );
                 state <~ {projected: True, projections}
+            } else if step.kind == "top_per" {
+                if !state.projected || state.ordered || state.partition != None || request.pair != None {
+                    fail!("Remote top_per requires one preceding model projection")
+                } else { () };
+                state <~ {partition: Some(codec::decode@[typed::Partition](step.body).unwrap!())}
             } else if step.kind == "order_by" {
                 if !state.projected || state.ordered {
                     fail!("ordering requires one preceding projection")
@@ -1386,6 +1393,7 @@ def check_leaf: Fn(
         predicate: state.predicate,
         row_predicates: state.row_predicates,
         order_by: state.order_by,
+        partition: state.partition,
         take,
         identity: state.identity
     }.ty!(typed::Request);

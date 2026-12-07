@@ -117,6 +117,8 @@ type RowPredicate = enum {
     Or(BooleanPredicate),
 };
 type Existence = struct { anchor: String, peer: edsl::GraphNode, edge: edsl::GraphEdge, predicate: RowPredicate };
+type PartitionTerm = struct { direction: qb::Ordering, column: String };
+type Partition = struct { keys: Array(String), terms: Array(PartitionTerm), count: Int };
 type Request = struct {
     existence: Option(Array(Existence)),
     node: String,
@@ -126,6 +128,7 @@ type Request = struct {
     predicate: Array(Threshold),
     row_predicates: Array(RowPredicate),
     order_by: Array(Order),
+    partition: Option(Partition),
     take: Option(Int),
     identity: Array(String),
 };
@@ -1051,6 +1054,67 @@ def check_type: Fn(edsl::PreparedPayload, Array(Dataset), Request, Dialect) -> V
             }
         }
     );
+    let ast = match request.partition {
+        None => ast,
+        Some(spec) => {
+            if ast.selection == None || array::any(request.projections, fn(p) { p.not_none }) {
+                fail!("Remote top_per requires final order_by and take, and a projection without not_none")
+            } else { () };
+            let plan = match ast.plan {
+                qb::QueryPlan::Rows(plan) => if plan.grouping == [] {
+                    fail!("Remote top_per requires a grouped projection")
+                } else {
+                    plan
+                },
+                _ => fail!("Remote top_per requires a grouped projection"),
+            };
+            let target = fn(name: String) {
+                let p = match array::find(request.projections, fn(p) { p.name == name }) {
+                    Some(p) => p,
+                    None => fail!("Unknown projected top_per column", name),
+                };
+                let alias = `\{p.node}_\{p.id}`;
+                match array::find(plan.projection, fn(item) {
+                    match item {
+                        qb::SelectItem::NamedExpr(e) => e.alias == alias,
+                        qb::SelectItem::Aggregate(e) => e.alias == alias,
+                        qb::SelectItem::Computed(e) => e.alias == alias,
+                        _ => False,
+                    }
+                }) {
+                    Some(item) => (p, item, alias),
+                    None => fail!("Missing projected top_per column", name),
+                }
+            };
+            let keys = array::map(spec.keys, fn(name) {
+                match target(name).1 {
+                    qb::SelectItem::NamedExpr(e) => e.expr,
+                    _ => fail!("Remote top_per partition keys must be dimensions", name),
+                }
+            });
+            let terms = array::map(spec.terms, fn(term) {
+                let (p, item, alias) = target(term.column);
+                if !find(p.node, p.kind, p.id).orderable {
+                    fail!("Projected top_per column has no declared business ordering", term.column)
+                } else { () };
+                let key = match item {
+                    qb::SelectItem::NamedExpr(e) => qb::OrderKey::Expr(e.expr),
+                    _ => qb::OrderKey::AggregateRef({alias}.ty!(qb::AggregateRef)),
+                };
+                qb::order_by(key, term.direction)
+            });
+            let ties = array::filter(plan.grouping, fn(expr) {
+                !array::any(keys, fn(key) { key == expr }) &&
+                !array::any(terms, fn(term) { term.key == qb::OrderKey::Expr(expr) })
+            });
+            let ordering = array::concat([terms, array::map(ties, fn(expr) {
+                qb::order_by(qb::OrderKey::Expr(expr), qb::Ordering::Asc)
+            })]);
+            let bound = qb::take_bound(ast.ctx, spec.count);
+            let ranked = qb::validate(plan <~ {partition: Some(qb::partitioned_top_n_bound(keys, ordering, bound.1))}, payload.profile);
+            ast <~ {ctx: bound.0, plan: qb::QueryPlan::Rows(ranked)}
+        },
+    };
     let nonnull_columns = array::map(
         array::filter(request.projections, fn(p) { p.not_none }),
         fn(p) { `\{p.node}_\{p.id}` }
@@ -1231,4 +1295,4 @@ pub use self::{aggregate_threshold};
 
 pub use self::{Existence};
 
-pub use self::{Projection, Order, Threshold, RowPredicate, ComparisonPredicate, NullPredicate, MemberPredicate, DefaultPredicate, BooleanPredicate};
+pub use self::{Partition, Projection, Order, Threshold, RowPredicate, ComparisonPredicate, NullPredicate, MemberPredicate, DefaultPredicate, BooleanPredicate};
