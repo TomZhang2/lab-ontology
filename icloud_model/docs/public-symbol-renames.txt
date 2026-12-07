@@ -1009,6 +1009,7 @@ ic::icloud_model::typed::metric_values::OnlineProportion -> ic::OnlineProportion
 ic::ontology::quantity::EffectiveCount -> ic::EffectiveCount
 ic::icloud_model::typed::server_disk::DiskCapacity -> ic::DiskCapacity
 ic::icloud_model::typed::server_disk::ServerDiskById -> ic::ServerDiskById
+ic::ontology::quantity::TextPercent -> ic::TextPercent
 ic::icloud_model::typed::server_disk::ServerDiskInterfaceType -> ic::ServerDiskInterfaceType
 ic::icloud_model::typed::server_disk::ServerDiskMediaType -> ic::ServerDiskMediaType
 ic::icloud_model::typed::component_health::DiskHealthStatus -> ic::DiskHealthStatus

@@ -381,11 +381,54 @@ def subjects_of: Fn(Type) -> Array(policy::Subject) = fn(row) {
 def raw_dataset: Fn(t::Declaration, edsl::EntityEntry) -> Value = fn(d, dataset) {
     let references = dataset.references;
     let fields = td::fields(resolved(d.dataset.row));
+    let to_member_text: Fn(
+        edsl::MemberAliasKind,
+        String,
+        String,
+        String
+    ) -> edsl::LocalizedMemberText = fn(kind, id, label, summary) {
+        {
+            kind,
+            id,
+            text: {locale: "", label, summary}.ty!(edsl::LocalizedKnowledgeText)
+        }.ty!(edsl::LocalizedMemberText)
+    };
     let member_texts = array::flat_map(fields, fn(field) {
-        match property::get_field_prop(d.dataset.row, field.index, edsl::LocalizedMemberTexts.type) {
+        let dimensions = match property::get_field_prop(
+            d.dataset.row,
+            field.index,
+            edsl::DimensionDescriptions.type
+        ) {
+            Some(value) => array::map(
+                value.notes,
+                fn(note) {
+                    to_member_text(edsl::MemberAliasKind::Dimension, note.id, note.label, note.summary)
+                }
+            ),
+            None => []
+        };
+        let measures = match property::get_field_prop(
+            d.dataset.row,
+            field.index,
+            edsl::MeasureDescriptions.type
+        ) {
+            Some(value) => array::map(
+                value.notes,
+                fn(note) {
+                    to_member_text(edsl::MemberAliasKind::Measure, note.id, note.label, note.summary)
+                }
+            ),
+            None => []
+        };
+        let localized = match property::get_field_prop(
+            d.dataset.row,
+            field.index,
+            edsl::LocalizedMemberTexts.type
+        ) {
             Some(value) => value.notes,
             None => []
-        }
+        };
+        array::concat([dimensions, measures, localized])
     });
     let member_aliases = array::flat_map(fields, fn(field) {
         match property::get_field_prop(d.dataset.row, field.index, edsl::MemberAliasesDef.type) {

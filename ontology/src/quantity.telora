@@ -454,6 +454,8 @@ type TextDegreesCelsius = struct(String);
 type TextMegabytes = struct(String);
 @unit("day", "time", 86400.0)
 type TextDays = struct(String);
+@unit("%", "ratio", 0.01)
+type TextPercent = struct(String);
 @unit("Mbit/s", "bit_rate", 1000000.0)
 type TextMegabitsPerSecond = struct(String);
 @unit("Gbit/s", "bit_rate", 1000000000.0)
@@ -615,6 +617,7 @@ pub use self::{
     TextDegreesCelsius,
     TextMegabytes,
     TextDays,
+    TextPercent,
     TextMegabitsPerSecond,
     TextGigabitsPerSecond,
     KiB,

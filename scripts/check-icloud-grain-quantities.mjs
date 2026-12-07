@@ -49,7 +49,7 @@ try {
   const utilization = program(`let a = from(ic::pon_port_kpi); a |> project({usage:a.pon_port_receive_usage}) |> take(1)`);
   const usageType = base(utilization.bindings.get('result').type.inner.fields.usage);
   assert.match(usageType.name, /PortUtilization/);
-  assert.equal(usageType.presentation, undefined, 'Source utilization does not imply Percent or Ratio display scaling');
+  assert.equal(usageType.presentation, undefined, 'Declaring the % unit does not add display scaling');
   const opaqueRate = host.model.datasets['ic::interface_kpi'].members.interface_rx_rate;
   assert(opaqueRate, 'Interface octet-rate member is still available');
   assert(!base(opaqueRate.type).codec.operations.includes('Multiply'));

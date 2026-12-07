@@ -39,7 +39,7 @@ function sha256(text) {
   }
   return hash.map(value => (value >>> 0).toString(16).padStart(8, '0')).join('');
 }
-function initialize(revision) { return { revision, facts: new Map(), types: new Map(), fieldTypes: new Map(), pendingTypes: [] }; }
+function initialize(revision) { return { revision, facts: new Map(), types: new Map(), fieldTypes: new Map(), pendingTypes: [], memberDescriptions: [] }; }
 function merge(state, key, value, references = []) {
   const previous = state.facts.get(key);
   if (previous) {
@@ -134,18 +134,24 @@ function dataset(s, d) {
   for (const b of d.bindings) binding(s, d.id, b);
   for (const b of d.domains) domain(s, d.id, b);
   for (const b of d.samples) sample(s, d.id, b);
-  for (const entry of d.member_texts ?? []) {
-    const category = entry.kind === 'Measure' ? 'measures' : 'dimensions';
-    const value = s.facts.get(member(d.id, category, entry.id))?.value;
-    if (value) {
-      value.names = [...(value.names ?? []), entry.text.label];
-      value.doc = [value.doc, entry.text.summary].filter(Boolean).join('\n');
+  s.memberDescriptions.push({ dataset: d.id, texts: d.member_texts ?? [], aliases: d.member_aliases ?? [] });
+}
+// capabilities 阶段才创建计数类度量，成员文本与别名在全部事实建立后统一写入。
+function applyMemberDescriptions(s) {
+  for (const {dataset, texts, aliases} of s.memberDescriptions) {
+    for (const entry of texts) {
+      const category = entry.kind === 'Measure' ? 'measures' : 'dimensions';
+      const value = s.facts.get(member(dataset, category, entry.id))?.value;
+      if (value) {
+        value.names = [...(value.names ?? []), entry.text.label];
+        value.doc = [value.doc, entry.text.summary].filter(Boolean).join('\n');
+      }
     }
-  }
-  for (const entry of d.member_aliases ?? []) {
-    const category = entry.kind === 'Measure' ? 'measures' : 'dimensions';
-    const value = s.facts.get(member(d.id, category, entry.id))?.value;
-    if (value) value.names = [...(value.names ?? []), entry.label];
+    for (const entry of aliases) {
+      const category = entry.kind === 'Measure' ? 'measures' : 'dimensions';
+      const value = s.facts.get(member(dataset, category, entry.id))?.value;
+      if (value) value.names = [...(value.names ?? []), entry.label];
+    }
   }
 }
 function relationkey(from, to, key) {
@@ -290,6 +296,7 @@ function memberOrigins(s) {
   }
 }
 function finish(s) {
+  applyMemberDescriptions(s);
   memberOrigins(s);
   conceptualProperties(s);
   const kinds = { entities: 'Entity', datasets: 'Dataset', dimension_groups: 'DimensionGroup', measure_groups: 'MeasureGroup', types: 'Ty', relations: 'Relation',

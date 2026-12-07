@@ -118,6 +118,25 @@ pub def sentinel_view_is_nullable_and_keeps_raw_input: test::Test = verify(
         })
     }
 );
+type SentinelHertz = struct(Int);
+@s::dataset("nominal_sentinels", "nominal_sentinels", ["id"])
+type NominalSentinelRow = struct {
+    @g::exact("sentinel_id")
+    id: Int,
+    @g::null_if_view("nominal_frequency", SentinelHertz.type, SentinelHertz(-1))
+    frequency: Option(SentinelHertz)
+};
+pub def sentinel_view_keeps_a_nominal_integer_type: test::Test = verify(
+    fn() {
+        let local = preparation::local_definition(preparation::mapping("nominal_sentinels", NominalSentinelRow.type));
+        array::any(local.declaration.groups, fn(group) {
+            array::any(group.members, fn(member) {
+                member.id == "nominal_frequency" && member.nullable && member.value == SentinelHertz.type &&
+                member.filters == g::numeric_filters
+            })
+        })
+    }
+);
 pub def sentinel_view_rejects_a_different_source_type: test::Test = test::should_fail_with(
     fn() {
         let apply = g::null_if_view("invalid", Int.type, -1);

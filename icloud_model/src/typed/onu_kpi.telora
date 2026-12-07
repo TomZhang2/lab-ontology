@@ -141,7 +141,7 @@ type PonDeviceOnuKPI = struct {
     @m::column("ifHCInOctetsSpeed")
     @g::view("if_hc_in_octets_speed", True, g::numeric_filters)
     @samples::field(
-        q::BitsPerSecond_statistics,
+        q::BytesPerSecond_statistics,
         [
             {statistic: samples::Statistic::Mean, publish: "onu_rx"},
             {statistic: samples::Statistic::Max, publish: "onu_rx_max"},
@@ -149,11 +149,11 @@ type PonDeviceOnuKPI = struct {
         ]
     )
     @domain::count("onu_rx_observation_count")
-    if_hc_in_octets_speed: Option(q::BitsPerSecond),
+    if_hc_in_octets_speed: Option(q::BytesPerSecond),
     @m::column("ifHCOutOctetsSpeed")
     @g::view("if_hc_out_octets_speed", True, g::numeric_filters)
     @samples::field(
-        q::BitsPerSecond_statistics,
+        q::BytesPerSecond_statistics,
         [
             {statistic: samples::Statistic::Mean, publish: "onu_tx"},
             {statistic: samples::Statistic::Max, publish: "onu_tx_max"},
@@ -161,7 +161,7 @@ type PonDeviceOnuKPI = struct {
         ]
     )
     @domain::count("onu_tx_observation_count")
-    if_hc_out_octets_speed: Option(q::BitsPerSecond),
+    if_hc_out_octets_speed: Option(q::BytesPerSecond),
     @m::column("ifOutBandRate")
     @g::view("if_out_band_rate", True, g::numeric_filters)
     @samples::field(

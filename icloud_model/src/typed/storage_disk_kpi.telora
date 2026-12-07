@@ -16,7 +16,6 @@ use ontology::quantity::{EffectiveCount};
 use super::storage_disk as disk;
 use super::storage as storage;
 type StorageDiskSampledById = disk::StorageDiskById;
-# KB 字节倍率待生产确认，当前不提供隐式换算
 @presentation::calculations(
     [
         presentation::Calculation::Compare,
@@ -26,13 +25,14 @@ type StorageDiskSampledById = disk::StorageDiskById;
         presentation::Calculation::Round
     ]
 )
+@presentation::unit("KB", "data_size", 1000.0)
 type StorageIoSize = struct(Float);
 def io_size_statistics: samples::Group(StorageIoSize) = samples::group(
     "storage_io_size_kb",
     StorageIoSize.type,
     samples::Statistic::Mean,
     [samples::Statistic::Max, samples::Statistic::Min],
-    Some("KB")
+    None
 );
 @domain::bind(StorageDiskSampledById.type, "raw_res_id")
 @domain::dataset("source_StorageHardDriveKPI", "StorageHardDriveKPI", ["raw_res_id", "raw_ts"])

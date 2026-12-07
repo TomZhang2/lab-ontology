@@ -626,7 +626,11 @@
             "nullable": true,
             "scalar": "Float",
             "time": null,
-            "unit": null
+            "unit": {
+              "quantity": "data_rate",
+              "scale": 1,
+              "symbol": "byte/s"
+            }
           },
           {
             "column": "ifHCOutBroadPktSpeed",
@@ -661,7 +665,11 @@
             "nullable": true,
             "scalar": "Float",
             "time": null,
-            "unit": null
+            "unit": {
+              "quantity": "data_rate",
+              "scale": 1,
+              "symbol": "byte/s"
+            }
           },
           {
             "column": "ifInBandRate",
@@ -805,7 +813,7 @@
             "field": "if_hc_in_octets_speed",
             "id": "interface_rx_rate",
             "role": "Primary",
-            "unit": null
+            "unit": "byte/s"
           },
           {
             "aggregate": "Avg",
@@ -826,7 +834,7 @@
             "field": "if_hc_out_octets_speed",
             "id": "interface_tx_rate",
             "role": "Primary",
-            "unit": null
+            "unit": "byte/s"
           },
           {
             "aggregate": "Avg",
@@ -3286,9 +3294,9 @@
             "scalar": "Float",
             "time": null,
             "unit": {
-              "quantity": "bit_rate",
+              "quantity": "data_rate",
               "scale": 1,
-              "symbol": "bit/s"
+              "symbol": "byte/s"
             }
           },
           {
@@ -3299,9 +3307,9 @@
             "scalar": "Float",
             "time": null,
             "unit": {
-              "quantity": "bit_rate",
+              "quantity": "data_rate",
               "scale": 1,
-              "symbol": "bit/s"
+              "symbol": "byte/s"
             }
           },
           {
@@ -3500,42 +3508,42 @@
             "field": "if_hc_in_octets_speed",
             "id": "onu_rx",
             "role": "Primary",
-            "unit": "bit/s"
+            "unit": "byte/s"
           },
           {
             "aggregate": "Max",
             "field": "if_hc_in_octets_speed",
             "id": "onu_rx_max",
             "role": "SampleSummary",
-            "unit": "bit/s"
+            "unit": "byte/s"
           },
           {
             "aggregate": "Min",
             "field": "if_hc_in_octets_speed",
             "id": "onu_rx_min",
             "role": "SampleSummary",
-            "unit": "bit/s"
+            "unit": "byte/s"
           },
           {
             "aggregate": "Avg",
             "field": "if_hc_out_octets_speed",
             "id": "onu_tx",
             "role": "Primary",
-            "unit": "bit/s"
+            "unit": "byte/s"
           },
           {
             "aggregate": "Max",
             "field": "if_hc_out_octets_speed",
             "id": "onu_tx_max",
             "role": "SampleSummary",
-            "unit": "bit/s"
+            "unit": "byte/s"
           },
           {
             "aggregate": "Min",
             "field": "if_hc_out_octets_speed",
             "id": "onu_tx_min",
             "role": "SampleSummary",
-            "unit": "bit/s"
+            "unit": "byte/s"
           },
           {
             "aggregate": "Avg",
@@ -3796,7 +3804,11 @@
             "nullable": true,
             "scalar": "Float",
             "time": null,
-            "unit": null
+            "unit": {
+              "quantity": "ratio",
+              "scale": 0.01,
+              "symbol": "%"
+            }
           },
           {
             "column": "parentId",
@@ -3846,9 +3858,9 @@
             "scalar": "Float",
             "time": null,
             "unit": {
-              "quantity": "bit_rate",
+              "quantity": "data_rate",
               "scale": 1,
-              "symbol": "bit/s"
+              "symbol": "byte/s"
             }
           },
           {
@@ -3859,9 +3871,9 @@
             "scalar": "Float",
             "time": null,
             "unit": {
-              "quantity": "bit_rate",
+              "quantity": "data_rate",
               "scale": 1,
-              "symbol": "bit/s"
+              "symbol": "byte/s"
             }
           },
           {
@@ -3871,7 +3883,11 @@
             "nullable": true,
             "scalar": "Float",
             "time": null,
-            "unit": null
+            "unit": {
+              "quantity": "ratio",
+              "scale": 0.01,
+              "symbol": "%"
+            }
           },
           {
             "column": "onuHwOpticsTxPower",
@@ -3936,21 +3952,21 @@
             "field": "if_in_band_rate",
             "id": "pon_port_receive_usage",
             "role": "Primary",
-            "unit": null
+            "unit": "%"
           },
           {
             "aggregate": "Max",
             "field": "if_in_band_rate",
             "id": "pon_port_receive_sample_max",
             "role": "SampleSummary",
-            "unit": null
+            "unit": "%"
           },
           {
             "aggregate": "Min",
             "field": "if_in_band_rate",
             "id": "pon_port_receive_sample_min",
             "role": "SampleSummary",
-            "unit": null
+            "unit": "%"
           },
           {
             "aggregate": "Avg",
@@ -3978,63 +3994,63 @@
             "field": "if_hc_in_octets_speed",
             "id": "pon_port_rx_rate",
             "role": "Primary",
-            "unit": "bit/s"
+            "unit": "byte/s"
           },
           {
             "aggregate": "Max",
             "field": "if_hc_in_octets_speed",
             "id": "pon_port_rx_rate_max",
             "role": "SampleSummary",
-            "unit": "bit/s"
+            "unit": "byte/s"
           },
           {
             "aggregate": "Min",
             "field": "if_hc_in_octets_speed",
             "id": "pon_port_rx_rate_min",
             "role": "SampleSummary",
-            "unit": "bit/s"
+            "unit": "byte/s"
           },
           {
             "aggregate": "Avg",
             "field": "if_hc_out_octets_speed",
             "id": "pon_port_tx_rate",
             "role": "Primary",
-            "unit": "bit/s"
+            "unit": "byte/s"
           },
           {
             "aggregate": "Max",
             "field": "if_hc_out_octets_speed",
             "id": "pon_port_tx_rate_max",
             "role": "SampleSummary",
-            "unit": "bit/s"
+            "unit": "byte/s"
           },
           {
             "aggregate": "Min",
             "field": "if_hc_out_octets_speed",
             "id": "pon_port_tx_rate_min",
             "role": "SampleSummary",
-            "unit": "bit/s"
+            "unit": "byte/s"
           },
           {
             "aggregate": "Avg",
             "field": "if_out_band_rate",
             "id": "pon_port_transmit_usage",
             "role": "Primary",
-            "unit": null
+            "unit": "%"
           },
           {
             "aggregate": "Max",
             "field": "if_out_band_rate",
             "id": "pon_port_transmit_usage_max",
             "role": "SampleSummary",
-            "unit": null
+            "unit": "%"
           },
           {
             "aggregate": "Min",
             "field": "if_out_band_rate",
             "id": "pon_port_transmit_usage_min",
             "role": "SampleSummary",
-            "unit": null
+            "unit": "%"
           },
           {
             "aggregate": "Avg",
@@ -6918,7 +6934,11 @@
             "nullable": true,
             "scalar": "Int",
             "time": null,
-            "unit": null
+            "unit": {
+              "quantity": "data_size",
+              "scale": 1000000,
+              "symbol": "MB"
+            }
           },
           {
             "column": "id",
@@ -6999,7 +7019,11 @@
             "nullable": true,
             "scalar": "String",
             "time": null,
-            "unit": null
+            "unit": {
+              "quantity": "ratio",
+              "scale": 0.01,
+              "symbol": "%"
+            }
           },
           {
             "column": "serialNumber",
@@ -7456,7 +7480,11 @@
             "nullable": true,
             "scalar": "Int",
             "time": null,
-            "unit": null
+            "unit": {
+              "quantity": "frequency",
+              "scale": 1,
+              "symbol": "Hz"
+            }
           },
           {
             "column": "id",
@@ -8082,7 +8110,11 @@
             "nullable": true,
             "scalar": "String",
             "time": null,
-            "unit": null
+            "unit": {
+              "quantity": "time",
+              "scale": 86400,
+              "symbol": "day"
+            }
           },
           {
             "column": "runningStatus",
@@ -9599,7 +9631,11 @@
             "nullable": true,
             "scalar": "Float",
             "time": null,
-            "unit": null
+            "unit": {
+              "quantity": "data_size",
+              "scale": 1000,
+              "symbol": "KB"
+            }
           },
           {
             "column": "avgwriteiosize",
@@ -9608,7 +9644,11 @@
             "nullable": true,
             "scalar": "Float",
             "time": null,
-            "unit": null
+            "unit": {
+              "quantity": "data_size",
+              "scale": 1000,
+              "symbol": "KB"
+            }
           },
           {
             "column": "parentId",

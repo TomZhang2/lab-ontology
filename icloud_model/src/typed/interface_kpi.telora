@@ -23,6 +23,7 @@ use ontology::quantity::{Percent};
         presentation::Calculation::Round
     ]
 )
+@presentation::unit("byte/s", "data_rate", 1.0)
 type ReportedOctetsRate = struct(Float);
 @domain::bind(p::PortById.type, "res_id")
 @r::sources("interface_kpi_of_port", ["source_EnterpriseNetworkLTP_NetworkDeviceInterfaceKPI"])

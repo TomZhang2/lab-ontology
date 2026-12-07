@@ -1293,7 +1293,8 @@ def null_if_view: for(T) Fn(
     sentinel
 ) {
     property_contract::publish_name(id);
-    if value != Int.type && value != String.type {
+    let storage = representation(value);
+    if storage != Int.type && storage != String.type {
         fail!("Null-if view requires an integer or text input type", id)
     } else {
         ()
@@ -1322,7 +1323,7 @@ def null_if_view: for(T) Fn(
                     value,
                     input_nullable: ctx.ty != value,
                     kind: FieldExpressionKind::NullIf(marker),
-                    filters: if value == Int.type { numeric_filters } else { text_search_filters }
+                    filters: if storage == Int.type { numeric_filters } else { text_search_filters }
                 }.ty!(FieldExpression)
             )
         }
