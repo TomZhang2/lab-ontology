@@ -245,6 +245,77 @@ def check_parameter: Fn(BoundMember, Parameter) -> () = fn(field, parameter) {
     }
 };
 
+def comparison_filter_op: Fn(String) -> Option(edsl::FilterOp) = fn(op) {
+    match op {
+        "==" => Some(edsl::FilterOp::Eq),
+        "!=" => Some(edsl::FilterOp::Ne),
+        ">" => Some(edsl::FilterOp::Gt),
+        ">=" => Some(edsl::FilterOp::Ge),
+        "<" => Some(edsl::FilterOp::Lt),
+        "<=" => Some(edsl::FilterOp::Le),
+        _ => None,
+    }
+};
+def aggregate_threshold: Fn(BoundMember, edsl::FilterOp, Value) -> Threshold = fn(
+    field,
+    op,
+    right
+) {
+    if wire_kind(right) != "parameter" {
+        fail!("aggregate threshold requires a parameter on the right")
+    } else {
+        ()
+    };
+    let parameter = codec::decode@[Parameter](right).unwrap!();
+    if parameter.kind != "parameter" || parameter.nullable || parameter.index < 0 {
+        fail!(
+            "Nullable filter parameter requires explicit unwrap_or!(comparison, False) or True; aggregate thresholds require a nonnullable typed parameter"
+        )
+    } else {
+        ()
+    };
+    check_parameter(field, parameter);
+    {
+        node: field.node,
+        measure: field.id,
+        op,
+        parameter: parameter.index,
+        input_type: parameter.input_type
+    }.ty!(Threshold)
+};
+def unwrap_or_threshold: Fn(
+    Call,
+    Binary,
+    BoundMember,
+    edsl::FilterOp,
+    Fn(Value) -> BoundMember,
+    Value
+) -> Threshold = fn(call, inner, field, op, member, body) {
+    if wire_kind(call.args[1]) != "parameter" {
+        fail!("unwrap_or! requires a nullable predicate and a nonnullable Bool fallback")
+    } else {
+        ()
+    };
+    let fallback = codec::decode@[Parameter](call.args[1]).unwrap!();
+    if fallback.nullable || fallback.input_type != intent::ResultType::Bool || fallback.index < 0 {
+        fail!("unwrap_or! predicate fallback must be a nonnullable Bool")
+    } else {
+        ()
+    };
+    # SQL HAVING 会丢弃 UNKNOWN 行，只有字面量 False fallback 与之语义等价。
+    if fallback.literal_false != Some(True) {
+        fail!("aggregate threshold unwrap_or! requires False fallback", body)
+    } else {
+        ()
+    };
+    if !predicate_nullable(call.args[0], member) {
+        fail!("unwrap_or! requires Option(Bool); this predicate is already Bool")
+    } else {
+        ()
+    };
+    aggregate_threshold(field, op, inner.right)
+};
+
 def predicate_nullable: Fn(Value, Fn(Value) -> BoundMember) -> Bool = fn(value, member) {
     let kind = wire_kind(value);
     if kind == "parameter" {
@@ -447,14 +518,9 @@ def row_expression: Fn(Value, Fn(Value) -> BoundMember, Bool) -> Value = fn(
             } else {
                 ()
             };
-            let op = match expr.op {
-                "==" => edsl::FilterOp::Eq,
-                "!=" => edsl::FilterOp::Ne,
-                ">" => edsl::FilterOp::Gt,
-                ">=" => edsl::FilterOp::Ge,
-                "<" => edsl::FilterOp::Lt,
-                "<=" => edsl::FilterOp::Le,
-                _ => fail!("unsupported dimension comparison", expr.op),
+            let op = match comparison_filter_op(expr.op) {
+                Some(op) => op,
+                None => fail!("unsupported dimension comparison", expr.op),
             };
             codec::encode(
                 {
@@ -531,14 +597,24 @@ def prepare_time_projections: Fn(
                     record.fields,
                     {payload: state.payload, catalog: state.catalog, fields: []}.ty!(BucketFields),
                     fn(current, field) {
-                        if wire_kind(field.value) != "utc_bucket" && wire_kind(field.value) != "calendar_bucket" && wire_kind(
-                            field.value
+                        let (wrap_not_none, expr) = if wire_kind(field.value) == "call" {
+                            let call = codec::decode@[Call](field.value).unwrap!();
+                            if call.name == "not_none" && array::length(call.args) == 1 {
+                                (True, call.args[0])
+                            } else {
+                                (False, field.value)
+                            }
+                        } else {
+                            (False, field.value)
+                        };
+                        if wire_kind(expr) != "utc_bucket" && wire_kind(expr) != "calendar_bucket" && wire_kind(
+                            expr
                         ) != "to_datetime_utc" {
                             current <~ {fields: array::push(current.fields, field)}
                         } else {
-                            let zoned = wire_kind(field.value) == "calendar_bucket";
+                            let zoned = wire_kind(expr) == "calendar_bucket";
                             let region = if zoned {
-                                Some(codec::decode@[ZonedUtcBucket](field.value).unwrap!())
+                                Some(codec::decode@[ZonedUtcBucket](expr).unwrap!())
                             } else {
                                 None
                             };
@@ -567,15 +643,15 @@ def prepare_time_projections: Fn(
                                         UtcBucket
                                     )
                                 ),
-                                None => if wire_kind(field.value) == "utc_bucket" {
-                                    Some(codec::decode@[UtcBucket](field.value).unwrap!())
+                                None => if wire_kind(expr) == "utc_bucket" {
+                                    Some(codec::decode@[UtcBucket](expr).unwrap!())
                                 } else {
                                     None
                                 }
                             };
                             let input = match bucket {
                                 Some(b) => b.value,
-                                None => field.value
+                                None => expr
                             };
                             let converted = wire_kind(input) == "to_datetime_utc";
                             let original = if converted {
@@ -759,6 +835,20 @@ def prepare_time_projections: Fn(
                                 storage: intent::ResultType::DateTimeUtc,
                                 nullable: member.nullable
                             }.ty!(typed::Member);
+                            let member_ref = codec::encode(
+                                {kind: "member", node: source.node, member: id}.ty!(
+                                    Member
+                                )
+                            );
+                            let rewritten = if wrap_not_none {
+                                codec::encode(
+                                    {kind: "call", name: "not_none", args: [member_ref]}.ty!(
+                                        Call
+                                    )
+                                )
+                            } else {
+                                member_ref
+                            };
                             {
                                 payload: current.payload <~ {
                                     dimensions: array::push(current.payload.dimensions, derived),
@@ -785,13 +875,7 @@ def prepare_time_projections: Fn(
                                 ),
                                 fields: array::push(
                                     current.fields,
-                                    field <~ {
-                                        value: codec::encode(
-                                            {kind: "member", node: source.node, member: id}.ty!(
-                                                Member
-                                            )
-                                        )
-                                    }
+                                    field <~ {value: rewritten}
                                 )
                             }
                         }
@@ -1104,11 +1188,42 @@ def check_leaf: Fn(
                     ()
                 };
                 if expression_kind(step.body) == "call" || expression_kind(step.body) == "mapped_comparison" || expression_kind(step.body) == "subnet" {
-                    state <~ {
-                        row_predicates: array::push(
-                            state.row_predicates,
-                            row_expression(step.body, member, False)
-                        )
+                    let threshold = if expression_kind(step.body) == "call" {
+                        let call = codec::decode@[Call](step.body).unwrap!();
+                        if call.name == "unwrap_or" && array::length(call.args) == 2 && wire_kind(call.args[0]) == "binary" {
+                            let inner = codec::decode@[Binary](call.args[0]).unwrap!();
+                            match comparison_filter_op(inner.op) {
+                                Some(op) => if wire_kind(inner.left) == "member" {
+                                    let field = member(inner.left);
+                                    if field.kind == "measure" {
+                                        Some((call, inner, field, op))
+                                    } else {
+                                        None
+                                    }
+                                } else {
+                                    None
+                                },
+                                None => None,
+                            }
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    };
+                    match threshold {
+                        Some(item) => state <~ {
+                            predicate: array::push(
+                                state.predicate,
+                                unwrap_or_threshold(item.0, item.1, item.2, item.3, member, step.body)
+                            )
+                        },
+                        None => state <~ {
+                            row_predicates: array::push(
+                                state.row_predicates,
+                                row_expression(step.body, member, False)
+                            )
+                        },
                     }
                 } else {
                     if expression_kind(step.body) != "binary" {
@@ -1132,37 +1247,28 @@ def check_leaf: Fn(
                             )
                         }
                     } else {
-                        if !array::any(
-                            ["==", "!=", ">", ">=", "<", "<="],
-                            fn(op) {
-                                op == expr.op
-                            }
-                        ) || expression_kind(expr.left) != "member" || expression_kind(expr.right) != "parameter" {
-                            fail!(
+                        let op = match comparison_filter_op(expr.op) {
+                            Some(op) => if expression_kind(expr.left) == "member" && expression_kind(expr.right) == "parameter" {
+                                op
+                            } else {
+                                fail!(
+                                    "model filter requires a single comparison with a member on the left and a parameter on the right"
+                                )
+                            },
+                            None => fail!(
                                 "model filter requires a single comparison with a member on the left and a parameter on the right"
-                            )
-                        } else {
-                            ()
+                            ),
                         };
                         let field = member(expr.left);
-                        let parameter = codec::decode@[Parameter](expr.right).unwrap!();
-                        if parameter.kind != "parameter" || parameter.nullable || parameter.index < 0 {
-                            fail!(
-                                "Nullable filter parameter requires explicit unwrap_or!(comparison, False) or True; aggregate thresholds require a nonnullable typed parameter"
-                            )
-                        } else {
-                            ()
-                        };
-                        let op = match expr.op {
-                            "==" => edsl::FilterOp::Eq,
-                            "!=" => edsl::FilterOp::Ne,
-                            ">" => edsl::FilterOp::Gt,
-                            ">=" => edsl::FilterOp::Ge,
-                            "<" => edsl::FilterOp::Lt,
-                            "<=" => edsl::FilterOp::Le,
-                            _ => fail!("unsupported model comparison", expr.op),
-                        };
                         if field.kind == "dimension" {
+                            let parameter = codec::decode@[Parameter](expr.right).unwrap!();
+                            if parameter.kind != "parameter" || parameter.nullable || parameter.index < 0 {
+                                fail!(
+                                    "Nullable filter parameter requires explicit unwrap_or!(comparison, False) or True; aggregate thresholds require a nonnullable typed parameter"
+                                )
+                            } else {
+                                ()
+                            };
                             state <~ {
                                 row_predicates: array::push(
                                     state.row_predicates,
@@ -1173,13 +1279,7 @@ def check_leaf: Fn(
                             state <~ {
                                 predicate: array::push(
                                     state.predicate,
-                                    {
-                                        node: field.node,
-                                        measure: field.id,
-                                        op,
-                                        parameter: parameter.index,
-                                        input_type: parameter.input_type
-                                    }.ty!(Threshold)
+                                    aggregate_threshold(field, op, expr.right)
                                 )
                             }
                         }
@@ -1629,7 +1729,21 @@ def project_cast: Fn(UnionLeaf, Intent, typed::Dialect) -> UnionLeaf = fn(result
     }
 };
 
-pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(typed::Relation), String, Array(DeviceCast), Value) -> Value = fn(payload, catalog, relations, contract_id, casts, input) {
+def union_enum_order_key: Fn(Type, intent::ResultType, String, Value) -> String = fn(ty, storage, name, context) {
+    let ranks = ev::itag_order(ty);
+    if ranks == [] {
+        fail!("union_all enum ordering requires declared business ordering", context)
+    } else if storage == intent::ResultType::Int {
+        name
+    } else {
+        let cases = string::join(array::map(array::enumerate(ranks), fn(rank) {
+            let label = string::replace(rank.1, "'", "''");
+            `WHEN '\{label}' THEN \{rank.0}`
+        }), " ");
+        `(CASE \{name} \{cases} END)`
+    }
+};
+pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(typed::Relation), String, Array(DeviceCast), Array(typed::TypeRef), Value) -> Value = fn(payload, catalog, relations, contract_id, casts, published_types, input) {
     let envelope = codec::decode@[Envelope](input).unwrap!();
     let request = codec::decode@[Intent](envelope.intent).unwrap!();
     let dialect = match envelope.dialect { Some(d) => d, None => typed::Dialect::Sqlite };
@@ -1870,7 +1984,6 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
                 let groups = codec::decode@[Record](request.steps[0].body).unwrap!().fields;
                 let fields = codec::decode@[Record](request.steps[1].body).unwrap!().fields;
                 if fields == [] { fail!("grouped union_all requires output columns") } else { () };
-                let published = typed::collect(payload, "").types;
                 let keys = array::map(groups, fn(field) { quote(source(field.value).name) });
                 let output = array::map(fields, fn(field: Field) {
                     if !qb::is_sql_identifier(field.name) ||
@@ -1896,15 +2009,38 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
                             (`COUNT(*) AS \{target}`, result)
                         } else if sum && array::any(payload.profile.allowed_aggregates, fn(op) { op == qb::AggregateFunction::Sum }) {
                             let column = source(agg.args[0]);
-                            if column.logical != "Int" && column.logical != "Float" {
-                                fail!("union_all sum requires Int or Float", field.value)
-                            } else { () };
-                            (`SUM(\{quote(column.name)}) AS \{target}`, column <~ {name: field.name})
+                            let storage = if column.logical == "Int" {
+                                intent::ResultType::Int
+                            } else if column.logical == "Float" {
+                                intent::ResultType::Float
+                            } else {
+                                let declared = match array::find(published_types, fn(t) { t.logical == column.logical }) {
+                                    Some(t) => t,
+                                    None => fail!("union_all sum requires a published numeric type", field.value)
+                                };
+                                match quantity::calculation_policy(declared.ty) {
+                                    Some(ops) => if array::any(ops, fn(op) { op == quantity::Calculation::Sum }) { () }
+                                        else { fail!("union_all sum requires Sum", field.value) },
+                                    None => fail!("union_all sum requires Sum", field.value)
+                                };
+                                if !(declared.storage == intent::ResultType::Int) && !(declared.storage == intent::ResultType::Float) {
+                                    fail!("union_all sum requires numeric storage", field.value)
+                                } else { () };
+                                declared.storage
+                            };
+                            let total = `SUM(\{quote(column.name)})`;
+                            let expression = if postgres {
+                                match storage {
+                                    intent::ResultType::Int => `CAST(\{total} AS BIGINT)`,
+                                    _ => `CAST(\{total} AS DOUBLE PRECISION)`,
+                                }
+                            } else { total };
+                            (`\{expression} AS \{target}`, column <~ {name: field.name, nullable: True})
                         } else if agg.kind == "call" && agg.name == "avg" && array::length(agg.args) == 1 &&
                             array::any(payload.profile.allowed_aggregates, fn(op) { op == qb::AggregateFunction::Avg }) {
                             let column = source(agg.args[0]);
                             let logical = if column.logical == "Int" || column.logical == "Float" { "Float" } else {
-                                let declared = match array::find(published, fn(t) { t.logical == column.logical }) {
+                                let declared = match array::find(published_types, fn(t) { t.logical == column.logical }) {
                                     Some(t) => t,
                                     None => fail!("union_all avg requires a published numeric type", field.value)
                                 };
@@ -1972,7 +2108,6 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
             } else {
                 let order = codec::decode@[Ordering](request.steps[order_index].body).unwrap!();
                 if order.terms == [] { fail!("union_all requires a global ordering", request.steps[0].body) } else { () };
-                let published = typed::collect(payload, "").types;
                 let order_sql = string::join(array::map(order.terms, fn(term) {
                     let key = codec::decode@[Output](term.value).unwrap!();
                     let column = match array::find(columns, fn(c) { key.kind == "output" && c.name == key.name }) {
@@ -1983,29 +2118,22 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
                     let order_key = if typed::primary(column.logical) && column.logical != "Bool" {
                         name
                     } else {
-                        match array::find(published, fn(t) { t.logical == column.logical }) {
+                        match array::find(published_types, fn(t) { t.logical == column.logical }) {
                             None => fail!("union_all ordering requires a projected scalar with declared ordering", term.value),
                             Some(t) => if scalars::time_role(t.ty) != None {
                                 name
                             } else if types::describe(t.ty).variants != [] {
-                                let ranks = ev::itag_order(t.ty);
-                                if ranks == [] {
-                                    fail!("union_all enum ordering requires declared business ordering", term.value)
-                                } else if t.storage == intent::ResultType::Int {
-                                    name
-                                } else {
-                                    let cases = string::join(array::map(array::enumerate(ranks), fn(rank) {
-                                        let label = string::replace(rank.1, "'", "''");
-                                        `WHEN '\{label}' THEN \{rank.0}`
-                                    }), " ");
-                                    `(CASE \{name} \{cases} END)`
-                                }
+                                union_enum_order_key(t.ty, t.storage, name, term.value)
                             } else {
                                 match quantity::calculation_policy(t.ty) {
                                     Some(ops) => if array::any(ops, fn(op) { op == quantity::Calculation::Compare }) {
                                         name
                                     } else { fail!("union_all ordering requires Compare", term.value) },
-                                    None => fail!("union_all ordering requires a projected scalar with declared ordering", term.value)
+                                    None => if t.ty != scalars::Ipv4.type && t.storage != intent::ResultType::Bool {
+                                        name
+                                    } else {
+                                        fail!("union_all ordering requires a projected scalar with declared ordering", term.value)
+                                    }
                                 }
                             }
                         }
@@ -2026,5 +2154,6 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
 };
 pub def check_type: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(typed::Relation), String, Value) -> Value =
     fn(payload, catalog, relations, contract_id, input) {
-        check_with_casts(payload, catalog, relations, contract_id, [], input)
+        let published_types = typed::collect(payload, "").types;
+        check_with_casts(payload, catalog, relations, contract_id, [], published_types, input)
     };

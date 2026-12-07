@@ -295,7 +295,7 @@ pub def time_projections_keep_logical_types: test::Test = test::should_ok(
             [
                 r#"{"name":"r_ts","type":"DateTimeUtc","nullable":false}"#,
                 r#"{"name":"r_epoch","type":"EpochMillis","nullable":false}"#,
-                r#"{"name":"r_ts_day","type":"DateTimeUtc","nullable":true}"#,
+                r#"{"name":"r_ts_day","type":"DateTimeUtc","nullable":false}"#,
                 r#"{"name":"r_epoch_day","type":"EpochMillis","nullable":true}"#,
             ],
             expected

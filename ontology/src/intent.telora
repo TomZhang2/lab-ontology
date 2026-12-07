@@ -1517,7 +1517,7 @@ def result_order_dimensions: Fn(
     }
 };
 pub def dimension_orderable: Fn(edsl::DimensionEntry) -> Bool = fn(d) {
-    !((d.canonical_values != [] && d.canonical_order == []) || d.output_type == edsl::OutputType::Boolean || array::any(
+    d.comparable && !((d.canonical_values != [] && d.canonical_order == []) || d.output_type == edsl::OutputType::Boolean || array::any(
             d.input_kinds,
             fn(kind) {
                 kind == edsl::FilterInputKind::Ipv4
@@ -2077,9 +2077,9 @@ def graph_columns: Fn(edsl::PreparedPayload, Value, qb::Plan, qb::BuildCtx) -> A
             let column: ResultColumn = {
                 name,
                 type: dimension_result_type(dimension),
-                nullable: payload.entities[dimension.entity].fields[dimension.field].nullable || item.node != as_string(
+                nullable: dimension.nullable || item.node != as_string(
                     field(obj, "root")
-                ) || dimension.computed || dimension.utc_bucket != None
+                )
             };
             if dimension.half_open {
                 [column, result_column(`\{name}__kind`, edsl::OutputType::Text, True)]

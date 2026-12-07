@@ -1,0 +1,275 @@
+use ontology::semantic as s;
+use ontology::ontology as edsl;
+use ontology::publication as p;
+use ontology::query as qb;
+use ontology::intent;
+use ontology::typed_query;
+use ontology::groups as g;
+use ontology::relations as r;
+use ontology::scalars;
+use std::test;
+use std::array as array;
+use std::codec;
+use std::json;
+use std::dict;
+use std::value::{Value};
+
+@s::entity_by("Device")
+type DeviceId = struct(String);
+
+@s::dataset("devices", "devices", ["id"])
+type Device = struct {
+    @g::exact("device_id")
+    id: DeviceId,
+    @g::utc_bucket_view("created_day", qb::UtcBucketUnit::Day)
+    created_at: scalars::DateTimeUtc
+};
+
+def device_endpoint: r::Endpoint = s::endpoint(Device.type, "id");
+
+@s::dataset("samples", "samples", ["id"])
+@s::relations(
+    [
+        r::relation(
+            "inner_device",
+            s::endpoint(Sample.type, "required_device"),
+            device_endpoint,
+            {from: edsl::Cardinality::Many0, to: edsl::Cardinality::One}
+        ),
+        r::relation(
+            "left_device",
+            s::endpoint(Sample.type, "optional_device"),
+            device_endpoint,
+            {from: edsl::Cardinality::Many0, to: edsl::Cardinality::Optional}
+        )
+    ]
+)
+type Sample = struct {
+    @g::exact("sample_id")
+    id: Int,
+    required_device: s::Reference(DeviceId),
+    optional_device: Option(s::Reference(DeviceId)),
+    @g::utc_bucket_view("ts_day", qb::UtcBucketUnit::Day)
+    ts: scalars::DateTimeUtc,
+    @g::utc_bucket_view("opt_ts_day", qb::UtcBucketUnit::Day)
+    opt_ts: Option(scalars::DateTimeUtc),
+    @g::utc_bucket_view("epoch_day", qb::UtcBucketUnit::Day)
+    epoch: scalars::EpochMillis
+};
+
+def profile: qb::PlanProfile = {
+    allowed_operators: [
+        qb::Operator::Source,
+        qb::Operator::Column,
+        qb::Operator::Project,
+        qb::Operator::Order,
+        qb::Operator::Limit,
+        qb::Operator::Bind,
+        qb::Operator::Scalar,
+        qb::Operator::Filter,
+        qb::Operator::Join
+    ],
+    allowed_join_kinds: [qb::JoinKind::Inner, qb::JoinKind::Left],
+    allowed_aggregates: [],
+    allowed_scalars: [
+        qb::ScalarFunction::Eq,
+        qb::ScalarFunction::Ne,
+        qb::ScalarFunction::Gt,
+        qb::ScalarFunction::Ge,
+        qb::ScalarFunction::Lt,
+        qb::ScalarFunction::Le,
+        qb::ScalarFunction::IsNotNull,
+        qb::ScalarFunction::And,
+        qb::ScalarFunction::UtcTimeBucket(
+            {unit: qb::UtcBucketUnit::Day, encoding: qb::UtcBucketEncoding::DateTimeUtc}
+        ),
+        qb::ScalarFunction::UtcTimeBucket(
+            {unit: qb::UtcBucketUnit::Day, encoding: qb::UtcBucketEncoding::EpochMillis}
+        )
+    ],
+    allow_distinct: False
+};
+
+def payload: edsl::PreparedPayload = s::payload(
+    "utc-bucket-nullability-test",
+    [Device.type, Sample.type],
+    profile
+);
+def program: p::Program = p::prepare(payload, "lab", []);
+def contract: p::Contract = codec::decode@[p::Contract](program.contract).unwrap!();
+
+type Request = struct {
+    method: String,
+    input: Value
+};
+type CheckedColumn = struct {
+    name: String,
+    type: intent::ResultType,
+    logical: String,
+    nullable: Bool
+};
+
+def parse: Fn(String) -> Value = fn(text) {
+    json::parse(text).unwrap!()
+};
+def field: Fn(Value, String) -> Value = fn(value, name) {
+    match value {
+        Value::Object(fields) => match dict::get(fields, name) {
+            Some(value) => value,
+            None => fail!("missing field", name),
+        },
+        _ => fail!("expected object"),
+    }
+};
+def transform: Fn(String) -> Array(CheckedColumn) = fn(wire) {
+    let checked = p::dispatch(
+        program,
+        codec::encode({method: "transform", input: parse(wire)}.ty!(Request))
+    );
+    codec::decode@[Array(CheckedColumn)](field(checked, "columns")).unwrap!()
+};
+def contract_member: Fn(String, String) -> typed_query::Member = fn(dataset_id, member_id) {
+    let dataset = match array::find(
+        contract.datasets,
+        fn(d) {
+            d.id == dataset_id
+        }
+    ) {
+        Some(d) => d,
+        None => fail!("missing dataset in contract", dataset_id),
+    };
+    match array::find(
+        dataset.members,
+        fn(m) {
+            m.id == member_id
+        }
+    ) {
+        Some(m) => m,
+        None => fail!("missing member in contract", dataset_id, member_id),
+    }
+};
+def relation_symbol: Fn(String) -> String = fn(relation_id) {
+    match array::find(
+        contract.relations,
+        fn(r) {
+            r.id == relation_id
+        }
+    ) {
+        Some(r) => r.symbol,
+        None => fail!("missing relation in contract", relation_id),
+    }
+};
+def verify: Fn(Fn() -> Bool) -> test::Test = fn(check) {
+    test::should_ok(
+        fn() {
+            if check() {
+                ()
+            } else {
+                fail!("utc bucket nullability assertion failed")
+            }
+        }
+    )
+};
+
+def expect_column: Fn(
+    Array(CheckedColumn),
+    intent::ResultType,
+    String,
+    Bool
+) -> Bool = fn(columns, storage, logical, nullable) {
+    columns == [{name: "value", type: storage, logical, nullable}.ty!(CheckedColumn)]
+};
+
+# (a) 根表非空 DateTimeUtc 的 utc_bucket_view：Contract 与 transform 均为 non-null
+pub def root_nonnull_datetime_utc_bucket_stays_nonnull: test::Test = verify(
+    fn() {
+        let member = contract_member("samples", "ts_day");
+        let columns = transform(
+            `{"intent":{"root":"s","nodes":[{"id":"s","dataset":"lab::samples"}],"steps":[{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"value","value":{"kind":"member","node":"s","member":"\{member.symbol}"}}]}},{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"value"}}]}},{"id":"t","kind":"take","body":{"count":5}}]}}`
+        );
+        !member.nullable && member.storage == intent::ResultType::DateTimeUtc && member.logical == "DateTimeUtc" && expect_column(
+            columns,
+            intent::ResultType::DateTimeUtc,
+            "DateTimeUtc",
+            False
+        )
+    }
+);
+
+# (a) 根表非空 DateTimeUtc 的 utc_bucket_view 在入口即拒绝 is_some 过滤
+pub def root_nonnull_datetime_utc_bucket_rejects_is_some: test::Test = test::should_fail_with(
+    fn() {
+        let member = contract_member("samples", "ts_day");
+        transform(
+            `{"intent":{"root":"s","nodes":[{"id":"s","dataset":"lab::samples"}],"steps":[{"id":"f","kind":"filter","body":{"kind":"call","name":"is_some","args":[{"kind":"member","node":"s","member":"\{member.symbol}"}]}},{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"value","value":{"kind":"member","node":"s","member":"\{member.symbol}"}}]}},{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"value"}}]}},{"id":"t","kind":"take","body":{"count":5}}]}}`
+        );
+        ()
+    },
+    "null filter requires an optional dimension member"
+);
+
+# (b) INNER JOIN（Many0/One 非可选路径）上的非空 DateTimeUtc utc_bucket_view 保持 nullable: false
+pub def inner_join_nonnull_datetime_utc_bucket_stays_nonnull: test::Test = verify(
+    fn() {
+        let rel = relation_symbol("inner_device");
+        let member = contract_member("devices", "created_day");
+        let columns = transform(
+            `{"intent":{"root":"s","nodes":[{"id":"s","dataset":"lab::samples"},{"id":"d","dataset":"lab::devices"}],"steps":[{"id":"c","kind":"connect","body":{"relation":"\{rel}","from":"s","to":"d"}},{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"value","value":{"kind":"member","node":"d","member":"\{member.symbol}"}}]}},{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"value"}}]}},{"id":"t","kind":"take","body":{"count":5}}]}}`
+        );
+        !member.nullable && expect_column(
+            columns,
+            intent::ResultType::DateTimeUtc,
+            "DateTimeUtc",
+            False
+        )
+    }
+);
+
+# (c) LEFT JOIN（Optional 路径）上的非空 DateTimeUtc utc_bucket_view 提升为 nullable: true 且允许 is_some
+pub def left_join_datetime_utc_bucket_elevates_nullable_and_allows_is_some: test::Test = verify(
+    fn() {
+        let rel = relation_symbol("left_device");
+        let member = contract_member("devices", "created_day");
+        let columns = transform(
+            `{"intent":{"root":"s","nodes":[{"id":"s","dataset":"lab::samples"},{"id":"d","dataset":"lab::devices"}],"steps":[{"id":"c","kind":"connect","body":{"relation":"\{rel}","from":"s","to":"d"}},{"id":"f","kind":"filter","body":{"kind":"call","name":"is_some","args":[{"kind":"member","node":"d","member":"\{member.symbol}"}]}},{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"value","value":{"kind":"member","node":"d","member":"\{member.symbol}"}}]}},{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"value"}}]}},{"id":"t","kind":"take","body":{"count":5}}]}}`
+        );
+        !member.nullable && expect_column(
+            columns,
+            intent::ResultType::DateTimeUtc,
+            "DateTimeUtc",
+            True
+        )
+    }
+);
+
+# (d) Option(DateTimeUtc) 的 utc_bucket_view：Contract 与 transform 均为 nullable: true
+pub def optional_datetime_utc_bucket_is_nullable: test::Test = verify(
+    fn() {
+        let member = contract_member("samples", "opt_ts_day");
+        let columns = transform(
+            `{"intent":{"root":"s","nodes":[{"id":"s","dataset":"lab::samples"}],"steps":[{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"value","value":{"kind":"member","node":"s","member":"\{member.symbol}"}}]}},{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"value"}}]}},{"id":"t","kind":"take","body":{"count":5}}]}}`
+        );
+        member.nullable && expect_column(
+            columns,
+            intent::ResultType::DateTimeUtc,
+            "DateTimeUtc",
+            True
+        )
+    }
+);
+
+# (e) EpochMillis 的 utc_bucket_view：Contract 与 transform 均为 nullable: true
+pub def epoch_millis_utc_bucket_is_nullable: test::Test = verify(
+    fn() {
+        let member = contract_member("samples", "epoch_day");
+        let columns = transform(
+            `{"intent":{"root":"s","nodes":[{"id":"s","dataset":"lab::samples"}],"steps":[{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"value","value":{"kind":"member","node":"s","member":"\{member.symbol}"}}]}},{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"value"}}]}},{"id":"t","kind":"take","body":{"count":5}}]}}`
+        );
+        member.nullable && expect_column(
+            columns,
+            intent::ResultType::EpochMillis,
+            "EpochMillis",
+            True
+        )
+    }
+);

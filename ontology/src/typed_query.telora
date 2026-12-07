@@ -263,9 +263,7 @@ def collect: Fn(edsl::PreparedPayload, String) -> Collected = fn(payload, namesp
                                 info::generate_field_type_info(info::memorizer, ty).1.text
                             },
                             storage,
-                            nullable: payload.entities[d.entity].fields[d.field].nullable || (
-                                d.computed && d.value_type == None
-                            ) || d.utc_bucket != None
+                            nullable: d.nullable
                         }.ty!(Member)
                     }.ty!(MemberRef)
                 }

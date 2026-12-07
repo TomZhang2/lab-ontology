@@ -21,8 +21,10 @@ type Pair = struct {op:String,left:Value,right:Value,align_by:Array(Alignment),s
 type Subtract = struct {op:String,minuend:qb::PairSide,subtrahend:qb::PairSide,direction:qb::Ordering,take:Int};
 type Ratio = struct {op:String,numerator:qb::PairSide,denominator:qb::PairSide,direction:qb::Ordering,take:Int};
 type Growth = struct {op:String,current:qb::PairSide,baseline:qb::PairSide,direction:qb::Ordering,take:Int};
-type Comparison = struct {kind:String,node:String,dimension:String,op:edsl::FilterOp,parameter:Int,input_type:intent::ResultType};
+type Comparison = struct {kind:String,node:String,dimension:String,op:edsl::FilterOp,parameter:Int,input_type:intent::ResultType,subnet:Option(String)};
 type Null = struct {kind:String,node:String,dimension:String,present:Bool};
+type MemberPredicate = struct {kind:String,node:String,dimension:String,member:String,op:edsl::FilterOp};
+type DefaultPredicate = struct {kind:String,value:Value,parameter:Int};
 type Boolean = struct {kind:String,left:Value,right:Value};
 type Column = struct {name:String,type:intent::ResultType,logical:String,nullable:Bool};
 type Template = struct {sql:String,total_sql:Option(String),total_bindings:Option(Array(qb::Val)),bindings:Array(qb::Val),columns:Array(Column),max_rows:Int};
@@ -32,7 +34,15 @@ def filter_nodes: Fn(Value) -> Array(String) = fn(value) {
         Value::Object(fields) => match dict::get(fields,"kind") {
             Some(Value::String("comparison")) => [codec::decode@[Comparison](value).unwrap!().node],
             Some(Value::String("null")) => [codec::decode@[Null](value).unwrap!().node],
-            _ => {let b=codec::decode@[Boolean](value).unwrap!();array::concat([filter_nodes(b.left),filter_nodes(b.right)])},
+            Some(Value::String("mapped_comparison")) => [codec::decode@[MemberPredicate](value).unwrap!().node],
+            Some(Value::String("default")) => filter_nodes(codec::decode@[DefaultPredicate](value).unwrap!().value),
+            Some(Value::String(kind)) => if kind == "and" || kind == "or" {
+                let b=codec::decode@[Boolean](value).unwrap!();
+                array::concat([filter_nodes(b.left),filter_nodes(b.right)])
+            } else {
+                fail!("unsupported pair row predicate", value)
+            },
+            _ => fail!("unsupported pair row predicate", value),
         },
         _ => fail!("invalid model row predicate"),
     }

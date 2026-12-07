@@ -4,6 +4,7 @@ use crate::relations as r;
 use crate::values as v;
 use crate::scalars as scalars;
 use crate::samples as samples;
+use crate::quantity as quantity;
 use crate::ontology as edsl;
 use crate::query as qb;
 use std::array as array;
@@ -546,6 +547,11 @@ def dimension_entry: Fn(edsl::EntityEntry, g::Member) -> edsl::DimensionEntry = 
         computed: match member.node {
             g::Node::Column(_) => False,
             _ => True
+        },
+        nullable: member.nullable,
+        comparable: match quantity::calculation_policy(member.value) {
+            Some(ops) => array::any(ops, fn(op) { op == quantity::Calculation::Compare }),
+            None => True,
         },
         build: fn(ctx, source) {
             g::lower(ctx, source, node)

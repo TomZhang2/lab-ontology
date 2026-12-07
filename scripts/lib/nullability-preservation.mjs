@@ -550,6 +550,33 @@ export function runPreservationSuite({
           continue;
         }
         const fieldTypes = checked.result?.element?.fields ?? {};
+        const contractMember = getContractMember(contractMembersByDataset, dataset, member);
+        if (contractMember) {
+          const columns = checked.result?.plan?.checked?.columns;
+          const planColumn = Array.isArray(columns)
+            ? columns.find((col) => col.name === 'value')
+            : undefined;
+          const matches = planColumn
+            ? planColumn.type === contractMember.storage &&
+              planColumn.logical === contractMember.logical &&
+              planColumn.nullable === contractMember.nullable
+            : typeof contractMember.nullable !== 'boolean' ||
+              (fieldTypes.value?.kind === 'option') === contractMember.nullable;
+          if (!matches) {
+            violations.push({
+              code: 'CONTRACT_TRANSFORM_MISMATCH',
+              property: 'P1',
+              dataset: dataset.id,
+              member: member.id,
+              contract: {
+                storage: contractMember.storage,
+                logical: contractMember.logical,
+                nullable: contractMember.nullable,
+              },
+              transform: planColumn ?? { nullable: fieldTypes.value?.kind === 'option' },
+            });
+          }
+        }
         for (const scenario of p1Scenarios) {
           const execRes = executePlan(checked.result.plan, scenarioDbs.get(scenario), {
             property: 'P1',

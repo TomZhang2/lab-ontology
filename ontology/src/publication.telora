@@ -235,7 +235,7 @@ def prepare_with_casts: Fn(edsl::PreparedPayload, String, Array((String, typed_q
             }.ty!(Contract)
         ),
         transform: fn(input) {
-            protocol::check_with_casts(model, catalog, relations, contract_id, casts, input)
+            protocol::check_with_casts(model, catalog, relations, contract_id, casts, type_refs, input)
         }
     }.ty!(Program)
 };

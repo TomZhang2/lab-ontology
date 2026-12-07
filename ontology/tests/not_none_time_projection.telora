@@ -1,0 +1,336 @@
+use ontology::semantic as s;
+use ontology::ontology as edsl;
+use ontology::publication as p;
+use ontology::query as q;
+use ontology::intent;
+use ontology::typed_query;
+use ontology::groups as g;
+use ontology::relations as r;
+use ontology::scalars;
+use std::test;
+use std::array as array;
+use std::codec;
+use std::json;
+use std::string;
+use std::dict;
+use std::value::{Value};
+
+@s::entity_by("Kind")
+type KindId = struct(String);
+
+@s::dataset("kind", "kinds", ["id"])
+type Kind = struct {
+    @g::exact("id")
+    id: KindId,
+    @g::field_view(
+        g::dimension_group("ts", scalars::DateTimeUtc.type, True, [g::Filter::Ge, g::Filter::Lt]),
+        "ts",
+        True,
+        [g::Filter::Ge, g::Filter::Lt]
+    )
+    ts: scalars::DateTimeUtc
+};
+
+@s::dataset("device", "devices", ["id"])
+type Device = struct {
+    @g::exact("id")
+    id: String,
+    @g::exact("direct_opt")
+    direct_opt: Option(String),
+    @g::field_view(
+        g::dimension_group("ts_opt", scalars::DateTimeUtc.type, True, [g::Filter::Ge, g::Filter::Lt]),
+        "ts_opt",
+        True,
+        [g::Filter::Ge, g::Filter::Lt]
+    )
+    ts_opt: Option(scalars::DateTimeUtc),
+    @g::field_view(
+        g::dimension_group("epoch_opt", scalars::EpochMillis.type, True, [g::Filter::Ge, g::Filter::Lt]),
+        "epoch_opt",
+        True,
+        [g::Filter::Ge, g::Filter::Lt]
+    )
+    epoch_opt: Option(scalars::EpochMillis),
+    kind_ref: Option(s::Reference(KindId))
+};
+
+@s::relations(
+    [
+        r::relation(
+            "device_kind",
+            s::endpoint(Device.type, "kind_ref"),
+            s::endpoint(Kind.type, "id"),
+            {from: edsl::Cardinality::Many0, to: edsl::Cardinality::Optional}
+        )
+    ]
+)
+@s::dataset("connections", "connections", [])
+type Connections = struct {
+    value: String
+};
+
+def profile: q::PlanProfile = {
+    allowed_operators: [
+        q::Operator::Source,
+        q::Operator::Column,
+        q::Operator::Project,
+        q::Operator::Filter,
+        q::Operator::Scalar,
+        q::Operator::Bind,
+        q::Operator::Group,
+        q::Operator::Aggregate,
+        q::Operator::Order,
+        q::Operator::Limit,
+        q::Operator::Join
+    ],
+    allowed_scalars: [
+        q::ScalarFunction::Eq,
+        q::ScalarFunction::Ne,
+        q::ScalarFunction::Ge,
+        q::ScalarFunction::Lt,
+        q::ScalarFunction::Gt,
+        q::ScalarFunction::Le,
+        q::ScalarFunction::IsNotNull,
+        q::ScalarFunction::And,
+        q::ScalarFunction::Or,
+        q::ScalarFunction::Not
+    ],
+    allowed_aggregates: [q::AggregateFunction::Count],
+    allowed_join_kinds: [q::JoinKind::Left],
+    allow_distinct: False
+};
+
+def payload: edsl::PreparedPayload = s::payload(
+    "not-none-time-projection-test",
+    [Device.type, Kind.type, Connections.type],
+    profile
+);
+
+def aliases: Array((String, typed_query::TypeRef)) = [
+    ("lab::KindId", typed_query::type_ref(KindId.type, intent::ResultType::String)),
+    ("lab::TimeZone", typed_query::type_ref(scalars::TimeZone.type, intent::ResultType::String))
+];
+
+def program: p::Program = p::prepare(payload, "lab", aliases);
+
+type Request = struct {
+    method: String,
+    input: Value
+};
+type Column = struct {
+    name: String,
+    type: intent::ResultType,
+    logical: String,
+    nullable: Bool
+};
+
+def field: Fn(Value, String) -> Value = fn(value, name) {
+    match value {
+        Value::Object(fields) => match dict::get(fields, name) {
+            Some(v) => v,
+            None => fail!("missing field", name)
+        },
+        _ => fail!("expected object")
+    }
+};
+
+def transform_with: Fn(String, String) -> Value = fn(dialect, intent_body) {
+    let payload_text = `{"dialect":"\{dialect}","intent":\{intent_body}}`;
+    let input = json::parse(payload_text).unwrap!();
+    p::dispatch(program, codec::encode({method: "transform", input}.ty!(Request)))
+};
+
+def column_of: Fn(Value, String) -> Column = fn(checked, name) {
+    let columns = codec::decode@[Array(Column)](field(checked, "columns")).unwrap!();
+    match array::find(columns, fn(col) { col.name == name }) {
+        Some(col) => col,
+        None => fail!("missing result column", name)
+    }
+};
+
+def sql_of: Fn(Value) -> String = fn(checked) {
+    match field(checked, "sql") {
+        Value::String(text) => text,
+        _ => fail!("expected sql text")
+    }
+};
+
+def assert_true: Fn(Bool, String) -> () = fn(cond, message) {
+    if cond { () } else { fail!(message) }
+};
+
+def verify_both_dialects: Fn(String, String, Bool, intent::ResultType, String, Option(String)) -> () = fn(
+    intent_body,
+    col_name,
+    expected_nullable,
+    expected_type,
+    expected_logical,
+    expected_nonnull_prefix
+) {
+    let expected_col = {
+        name: col_name,
+        type: expected_type,
+        logical: expected_logical,
+        nullable: expected_nullable
+    }.ty!(Column);
+    array::map(
+        ["Sqlite", "Postgres"],
+        fn(dialect) {
+            let checked = transform_with(dialect, intent_body);
+            let col = column_of(checked, col_name);
+            assert_true(
+                col == expected_col,
+                `unexpected column metadata for \{col_name} in \{dialect}`
+            );
+            let sql = sql_of(checked);
+            match expected_nonnull_prefix {
+                Some(prefix) => {
+                    assert_true(
+                        string::contains(sql, `) AS __dari_nonnull WHERE __dari_nonnull."\{prefix}`) && string::contains(sql, `" IS NOT NULL`),
+                        `missing outer IS NOT NULL filter for \{col_name} (\{prefix}) in \{dialect}: \{sql}`
+                    );
+                },
+                None => {
+                    assert_true(
+                        !string::contains(sql, "__dari_nonnull") && !string::contains(sql, "IS NOT NULL"),
+                        `unexpected IS NOT NULL filter for \{col_name} in \{dialect}: \{sql}`
+                    );
+                }
+            }
+        }
+    );
+    ()
+};
+
+def single_node_intent: Fn(String, String) -> String = fn(col_name, expr_json) {
+    `{"root":"d","nodes":[{"id":"d","dataset":"lab::device"}],"steps":[{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"id","value":{"kind":"member","node":"d","member":"id"}},{"name":"\{col_name}","value":\{expr_json}}]}},{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"id"}}]}},{"id":"t","kind":"take","body":{"count":10}}]}`
+};
+
+def joined_kind_intent: Fn(String, String) -> String = fn(col_name, expr_json) {
+    `{"root":"d","nodes":[{"id":"d","dataset":"lab::device"},{"id":"k","dataset":"lab::kind"}],"steps":[{"id":"c","kind":"connect","body":{"relation":"lab::relations::device_kind","from":"d","to":"k"}},{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"id","value":{"kind":"member","node":"d","member":"id"}},{"name":"\{col_name}","value":\{expr_json}}]}},{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"id"}}]}},{"id":"t","kind":"take","body":{"count":10}}]}`
+};
+
+def expr_calendar_epoch: String = r#"{"kind":"calendar_bucket","value":{"kind":"to_datetime_utc","value":{"kind":"member","node":"d","member":"epoch_opt"}},"unit":"Day","timeZone":{"kind":"parameter","index":0,"input_type":"String","nullable":false,"logical":"TimeZone"}}"#;
+def expr_utc_ts_opt: String = r#"{"kind":"utc_bucket","value":{"kind":"member","node":"d","member":"ts_opt"},"unit":"Day"}"#;
+def expr_to_dt_epoch: String = r#"{"kind":"to_datetime_utc","value":{"kind":"member","node":"d","member":"epoch_opt"}}"#;
+def expr_utc_joined_ts: String = r#"{"kind":"utc_bucket","value":{"kind":"member","node":"k","member":"ts"},"unit":"Day"}"#;
+def expr_direct_opt: String = r#"{"kind":"member","node":"d","member":"direct_opt"}"#;
+
+def wrap_not_none: Fn(String) -> String = fn(inner) {
+    `{"kind":"call","name":"not_none","args":[\{inner}]}`
+};
+
+pub def not_none_calendar_bucket_epoch_opt: test::Test = test::should_ok(
+    fn() {
+        verify_both_dialects(
+            single_node_intent("bucket", wrap_not_none(expr_calendar_epoch)),
+            "bucket",
+            False,
+            intent::ResultType::DateTimeUtc,
+            "DateTimeUtc",
+            Some("d___dari_utc_")
+        )
+    }
+);
+
+pub def not_none_utc_bucket_ts_opt: test::Test = test::should_ok(
+    fn() {
+        verify_both_dialects(
+            single_node_intent("bucket", wrap_not_none(expr_utc_ts_opt)),
+            "bucket",
+            False,
+            intent::ResultType::DateTimeUtc,
+            "DateTimeUtc",
+            Some("d___dari_utc_")
+        )
+    }
+);
+
+pub def not_none_to_datetime_utc_epoch_opt: test::Test = test::should_ok(
+    fn() {
+        verify_both_dialects(
+            single_node_intent("ts", wrap_not_none(expr_to_dt_epoch)),
+            "ts",
+            False,
+            intent::ResultType::DateTimeUtc,
+            "DateTimeUtc",
+            Some("d___dari_utc_")
+        )
+    }
+);
+
+pub def not_none_utc_bucket_over_optional_left_join: test::Test = test::should_ok(
+    fn() {
+        array::map(
+            ["Sqlite", "Postgres"],
+            fn(dialect) {
+                let checked = transform_with(
+                    dialect,
+                    joined_kind_intent("bucket", wrap_not_none(expr_utc_joined_ts))
+                );
+                assert_true(
+                    string::contains(sql_of(checked), "LEFT JOIN"),
+                    `expected LEFT JOIN in \{dialect}`
+                );
+            }
+        );
+        verify_both_dialects(
+            joined_kind_intent("bucket", wrap_not_none(expr_utc_joined_ts)),
+            "bucket",
+            False,
+            intent::ResultType::DateTimeUtc,
+            "DateTimeUtc",
+            Some("k___dari_utc_")
+        )
+    }
+);
+
+pub def plain_not_none_direct_member_preserves_behavior: test::Test = test::should_ok(
+    fn() {
+        verify_both_dialects(
+            single_node_intent("direct_opt", wrap_not_none(expr_direct_opt)),
+            "direct_opt",
+            False,
+            intent::ResultType::String,
+            "String",
+            Some("d_direct_opt")
+        )
+    }
+);
+
+pub def plain_time_projections_without_not_none_preserve_nullable: test::Test = test::should_ok(
+    fn() {
+        verify_both_dialects(
+            single_node_intent("bucket", expr_calendar_epoch),
+            "bucket",
+            True,
+            intent::ResultType::DateTimeUtc,
+            "DateTimeUtc",
+            None
+        );
+        verify_both_dialects(
+            single_node_intent("bucket", expr_utc_ts_opt),
+            "bucket",
+            True,
+            intent::ResultType::DateTimeUtc,
+            "DateTimeUtc",
+            None
+        );
+        verify_both_dialects(
+            single_node_intent("ts", expr_to_dt_epoch),
+            "ts",
+            True,
+            intent::ResultType::DateTimeUtc,
+            "DateTimeUtc",
+            None
+        );
+        verify_both_dialects(
+            joined_kind_intent("bucket", expr_utc_joined_ts),
+            "bucket",
+            True,
+            intent::ResultType::DateTimeUtc,
+            "DateTimeUtc",
+            None
+        )
+    }
+);

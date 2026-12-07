@@ -1,0 +1,267 @@
+use ontology::semantic as s;
+use ontology::ontology as edsl;
+use ontology::publication as p;
+use ontology::query as q;
+use ontology::intent as intent;
+use ontology::typed_query;
+use ontology::typed_query_pair as pair;
+use ontology::groups as g;
+use ontology::enum_values as ev;
+use ontology::values as v;
+use std::test;
+use std::array as array;
+use std::codec;
+use std::json;
+use std::string;
+use std::dict;
+use std::value::{Value};
+
+@ev::order_by_itag
+type Kind = enum {
+    @ev::itag(1)
+    Olt,
+    @ev::itag(2)
+    Onu,
+    @ev::itag(99)
+    Unknown
+};
+
+@s::numeric([s::Statistic::Mean])
+type Usage = struct(Float);
+
+@s::dataset("reading", "readings", ["id"])
+@s::record_counts(["row_count"])
+type Reading = struct {
+    @g::exact("id")
+    id: String,
+    @g::exact("name")
+    name: Option(String),
+    @v::map_or(
+        Kind.type,
+        "kind",
+        [v::member(Kind::Olt, ["olt", "ne.category.olt"]), v::member(Kind::Onu, ["onu"])],
+        Kind::Unknown
+    )
+    kind: Option(String),
+    @v::map_or(
+        Kind.type,
+        "strict_kind",
+        [v::member(Kind::Olt, ["olt", "ne.category.olt"]), v::member(Kind::Onu, ["onu"])],
+        Kind::Unknown
+    )
+    strict_kind: String,
+    @g::statistics(
+        g::numeric_group("usage", Usage.type, [g::Statistic::Mean]),
+        [{member: g::Statistic::Mean, publish: "usage_mean"}]
+    )
+    usage: Usage
+};
+
+def profile: q::PlanProfile = {
+    allowed_operators: [
+        q::Operator::Source,
+        q::Operator::Column,
+        q::Operator::Project,
+        q::Operator::Order,
+        q::Operator::Limit,
+        q::Operator::Bind,
+        q::Operator::Scalar,
+        q::Operator::Filter,
+        q::Operator::Aggregate,
+        q::Operator::Group,
+        q::Operator::Having,
+        q::Operator::Join
+    ],
+    allowed_join_kinds: [q::JoinKind::Inner],
+    allowed_aggregates: [q::AggregateFunction::Avg, q::AggregateFunction::Count],
+    allowed_scalars: [
+        q::ScalarFunction::BinaryText,
+        q::ScalarFunction::Eq,
+        q::ScalarFunction::Ne,
+        q::ScalarFunction::IsNotNull,
+        q::ScalarFunction::And,
+        q::ScalarFunction::Or,
+        q::ScalarFunction::Not,
+        q::ScalarFunction::If,
+        q::ScalarFunction::Sub,
+        q::ScalarFunction::Div
+    ],
+    allow_distinct: False
+};
+
+def payload: edsl::PreparedPayload = s::payload("pair-filter-nodes-test", [Reading.type], profile);
+def aliases: Array((String, typed_query::TypeRef)) = [
+    ("lab::Kind", typed_query::type_ref(Kind.type, intent::ResultType::String)),
+    ("lab::OptionalKind", typed_query::type_ref(Option(Kind).type, intent::ResultType::String)),
+    ("lab::Usage", typed_query::type_ref(Usage.type, intent::ResultType::Float))
+];
+def program: p::Program = p::prepare(payload, "lab", aliases);
+def contract: p::Contract = codec::decode@[p::Contract](program.contract).unwrap!();
+def catalog: Array(typed_query::Dataset) = typed_query::collect(payload, "lab").datasets;
+
+def member_info: Fn(String) -> typed_query::Member = fn(id) {
+    match array::find(contract.datasets[0].members, fn(m) { m.id == id }) {
+        Some(m) => m,
+        None => fail!("missing reading member", id),
+    }
+};
+
+def kind_logical: String = json::stringify(codec::encode(member_info("kind").logical));
+def strict_kind_logical: String = json::stringify(codec::encode(member_info("strict_kind").logical));
+def id_symbol: String = member_info("id").symbol;
+def name_symbol: String = member_info("name").symbol;
+def kind_symbol: String = member_info("kind").symbol;
+def strict_kind_symbol: String = member_info("strict_kind").symbol;
+def usage_symbol: String = member_info("usage_mean").symbol;
+
+def parse: Fn(String) -> Value = fn(text) {
+    json::parse(text).unwrap!()
+};
+
+type Request = struct {
+    method: String,
+    input: Value
+};
+
+def transform: Fn(String) -> Value = fn(intent_json) {
+    let envelope = parse(`{"intent":\{intent_json}}`);
+    p::dispatch(program, codec::encode({method: "transform", input: envelope}.ty!(Request)))
+};
+
+def field: Fn(Value, String) -> Value = fn(value, name) {
+    match value {
+        Value::Object(fields) => match dict::get(fields, name) {
+            Some(found) => found,
+            None => fail!("missing field", name),
+        },
+        _ => fail!("expected object"),
+    }
+};
+
+def sql_text: Fn(Value) -> String = fn(checked) {
+    match field(checked, "sql") {
+        Value::String(text) => text,
+        _ => fail!("expected sql text"),
+    }
+};
+
+def bindings_text: Fn(Value) -> String = fn(checked) {
+    json::stringify(field(checked, "bindings"))
+};
+
+def verify: Fn(Fn() -> Bool) -> test::Test = fn(check) {
+    test::should_ok(
+        fn() {
+            if check() {
+                ()
+            } else {
+                fail!("pair_filter_nodes assertion failed")
+            }
+        }
+    )
+};
+
+def pair_intent: Fn(String, String) -> String = fn(filters_json, order_json) {
+    `{"root":"l","pair":{"left":"l","right":"r"},"nodes":[{"id":"l","dataset":"lab::reading"},{"id":"r","dataset":"lab::reading"}],"steps":[
+        {"id":"gl","kind":"group_by_identity","body":{"node":"l"}},
+        {"id":"gr","kind":"group_by_identity","body":{"node":"r"}},
+        \{filters_json}
+        {"id":"p","kind":"project","body":{"kind":"record","fields":[
+            {"name":"id","value":{"kind":"member","node":"l","member":"\{id_symbol}"}},
+            {"name":"left_usage","value":{"kind":"member","node":"l","member":"\{usage_symbol}"}},
+            {"name":"right_usage","value":{"kind":"member","node":"r","member":"\{usage_symbol}"}}
+        ]}},
+        {"id":"o","kind":"order_by","body":\{order_json}},
+        {"id":"t","kind":"take","body":{"count":5}}
+    ]}`
+};
+
+def subtract_order: String = r#"{"terms":[{"direction":"Desc","value":{"kind":"call","name":"difference","args":[{"kind":"output","name":"right_usage"},{"kind":"output","name":"left_usage"}]}}]}"#;
+def plain_order: String = r#"{"terms":[{"direction":"Asc","value":{"kind":"output","name":"id"}}]}"#;
+
+# 1. 左右两侧总体各自使用直接 mapped_comparison 与 unwrap_or!(..., False)（含 subtract 排行）
+pub def pair_accepts_direct_and_unwrap_false_mapped_comparison: test::Test = verify(
+    fn() {
+        let filters = `
+            {"id":"fl","kind":"filter","body":{"kind":"mapped_comparison","value":{"kind":"member","node":"l","member":"\{strict_kind_symbol}"},"logical":\{strict_kind_logical},"member":"Olt","op":"Eq"}},
+            {"id":"fr","kind":"filter","body":{"kind":"call","name":"unwrap_or","args":[{"kind":"mapped_comparison","value":{"kind":"member","node":"r","member":"\{kind_symbol}"},"logical":\{kind_logical},"member":"Onu","op":"Eq"},{"kind":"parameter","index":0,"input_type":"Bool","nullable":false,"logical":null,"literal_false":true}]}},
+        `;
+        let checked = transform(pair_intent(filters, subtract_order));
+        let sql = sql_text(checked);
+        let bindings = bindings_text(checked);
+        string::contains(sql, "WHERE") && string::contains(sql, "ORDER BY") && string::contains(
+            bindings,
+            "olt"
+        ) && string::contains(bindings, "onu")
+    }
+);
+
+# 2. 两侧总体使用 unwrap_or!(..., True)（lowering 为 default）与普通 order_by
+pub def pair_accepts_unwrap_true_default_predicate_with_plain_order: test::Test = verify(
+    fn() {
+        let filters = `
+            {"id":"fl","kind":"filter","body":{"kind":"call","name":"unwrap_or","args":[{"kind":"mapped_comparison","value":{"kind":"member","node":"l","member":"\{kind_symbol}"},"logical":\{kind_logical},"member":"Olt","op":"Ne"},{"kind":"parameter","index":0,"input_type":"Bool","nullable":false,"logical":null}]}},
+            {"id":"fr","kind":"filter","body":{"kind":"call","name":"unwrap_or","args":[{"kind":"binary","op":"==","left":{"kind":"member","node":"r","member":"\{name_symbol}"},"right":{"kind":"parameter","index":1,"input_type":"String","nullable":false,"logical":null}},{"kind":"parameter","index":2,"input_type":"Bool","nullable":false,"logical":null}]}},
+        `;
+        let checked = transform(pair_intent(filters, plain_order));
+        let sql = sql_text(checked);
+        let bindings = bindings_text(checked);
+        string::contains(sql, "CASE WHEN") && string::contains(sql, "ORDER BY") && string::contains(
+            bindings,
+            "olt"
+        )
+    }
+);
+
+# 3. 嵌套 unwrap_or! 与 && 组合（default 内部包含 and / mapped_comparison / comparison）
+pub def pair_accepts_nested_unwrap_or_and_boolean_combination: test::Test = verify(
+    fn() {
+        let filters = `
+            {"id":"fl","kind":"filter","body":{"kind":"binary","op":"&&","left":{"kind":"call","name":"unwrap_or","args":[{"kind":"binary","op":"&&","left":{"kind":"mapped_comparison","value":{"kind":"member","node":"l","member":"\{kind_symbol}"},"logical":\{kind_logical},"member":"Olt","op":"Eq"},"right":{"kind":"binary","op":"==","left":{"kind":"member","node":"l","member":"\{name_symbol}"},"right":{"kind":"parameter","index":0,"input_type":"String","nullable":false,"logical":null}}},{"kind":"parameter","index":1,"input_type":"Bool","nullable":false,"logical":null}]}, "right":{"kind":"call","name":"unwrap_or","args":[{"kind":"mapped_comparison","value":{"kind":"member","node":"l","member":"\{kind_symbol}"},"logical":\{kind_logical},"member":"Onu","op":"Ne"},{"kind":"parameter","index":2,"input_type":"Bool","nullable":false,"logical":null,"literal_false":true}]}}},
+            {"id":"fr","kind":"filter","body":{"kind":"call","name":"unwrap_or","args":[{"kind":"binary","op":"&&","left":{"kind":"mapped_comparison","value":{"kind":"member","node":"r","member":"\{kind_symbol}"},"logical":\{kind_logical},"member":"Olt","op":"Eq"},"right":{"kind":"mapped_comparison","value":{"kind":"member","node":"r","member":"\{strict_kind_symbol}"},"logical":\{strict_kind_logical},"member":"Olt","op":"Eq"}},{"kind":"parameter","index":3,"input_type":"Bool","nullable":false,"logical":null}]}},
+        `;
+        let checked = transform(pair_intent(filters, subtract_order));
+        let sql = sql_text(checked);
+        let bindings = bindings_text(checked);
+        string::contains(sql, "CASE WHEN") && string::contains(bindings, "olt") && string::contains(
+            bindings,
+            "onu"
+        )
+    }
+);
+
+# 4. 跨总体行过滤仍报 "row filter cannot cross pair populations"
+pub def pair_rejects_cross_population_mapped_filter: test::Test = test::should_fail_with(
+    fn() {
+        let filters = `
+            {"id":"fc","kind":"filter","body":{"kind":"call","name":"unwrap_or","args":[{"kind":"binary","op":"&&","left":{"kind":"mapped_comparison","value":{"kind":"member","node":"l","member":"\{kind_symbol}"},"logical":\{kind_logical},"member":"Olt","op":"Eq"},"right":{"kind":"mapped_comparison","value":{"kind":"member","node":"r","member":"\{kind_symbol}"},"logical":\{kind_logical},"member":"Onu","op":"Eq"}},{"kind":"parameter","index":0,"input_type":"Bool","nullable":false,"logical":null}]}},
+        `;
+        transform(pair_intent(filters, subtract_order));
+        ()
+    },
+    "row filter cannot cross pair populations"
+);
+
+# 5. 直接向 pair::check_type 传入未知 kind 时报明确诊断而非 codec panic
+pub def pair_check_type_rejects_unknown_predicate_kind_with_diagnostic: test::Test = test::should_fail_with(
+    fn() {
+        let input = parse(
+            r#"{"request":{"existence":null,"node":"l","nodes":[{"id":"l","entity":"reading"},{"id":"r","entity":"reading"}],"edges":[],"projections":[{"name":"id","node":"l","kind":"dimension","id":"id","not_none":false},{"name":"left_usage","node":"l","kind":"measure","id":"usage_mean","not_none":false},{"name":"right_usage","node":"r","kind":"measure","id":"usage_mean","not_none":false}],"predicate":[],"row_predicates":[{"kind":"unknown_kind","node":"l"}],"order_by":[{"node":"l","kind":"dimension","id":"id","direction":"Asc"}],"take":5,"identity":["l","r"]},"left":"l","right":"r","rank":null}"#
+        );
+        pair::check_type(payload, catalog, input, typed_query::Dialect::Sqlite);
+        ()
+    },
+    "unsupported pair row predicate"
+);
+
+# 6. default 内部嵌套未知 kind 时同样报明确诊断 "unsupported pair row predicate"
+pub def pair_check_type_rejects_nested_unknown_predicate_kind_with_diagnostic: test::Test = test::should_fail_with(
+    fn() {
+        let input = parse(
+            r#"{"request":{"existence":null,"node":"l","nodes":[{"id":"l","entity":"reading"},{"id":"r","entity":"reading"}],"edges":[],"projections":[{"name":"id","node":"l","kind":"dimension","id":"id","not_none":false},{"name":"left_usage","node":"l","kind":"measure","id":"usage_mean","not_none":false},{"name":"right_usage","node":"r","kind":"measure","id":"usage_mean","not_none":false}],"predicate":[],"row_predicates":[{"kind":"default","value":{"kind":"unknown_kind","node":"l"},"parameter":0}],"order_by":[{"node":"l","kind":"dimension","id":"id","direction":"Asc"}],"take":5,"identity":["l","r"]},"left":"l","right":"r","rank":null}"#
+        );
+        pair::check_type(payload, catalog, input, typed_query::Dialect::Sqlite);
+        ()
+    },
+    "unsupported pair row predicate"
+);

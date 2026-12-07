@@ -1,0 +1,330 @@
+use crate::semantic as s;
+use crate::groups as g;
+use crate::ontology as edsl;
+use crate::intent as intent;
+use crate::query as qb;
+use crate::typed_query as typed;
+use crate::typed_query_protocol as protocol;
+use std::array as array;
+use std::codec as codec;
+use std::dict as dict;
+use std::json as json;
+use std::string as string;
+use std::test as test;
+use std::value::{Value};
+
+@s::numeric([s::Statistic::Mean, s::Statistic::Max])
+type Score = struct(Float);
+
+@s::dataset("sample", "samples", ["id"])
+@s::record_counts(["cnt"])
+@g::groupable(["group_key"])
+type Sample = struct {
+    @g::exact("id")
+    id: String,
+    @g::exact("group_key")
+    group_key: String,
+    @g::exact("name")
+    name: Option(String),
+    @g::statistics(
+        g::numeric_group("val", Score.type, [g::Statistic::Mean, g::Statistic::Max]),
+        [
+            {member: g::Statistic::Mean, publish: "avg_val"},
+            {member: g::Statistic::Max, publish: "max_val"}
+        ]
+    )
+    val: Score,
+};
+
+def profile: qb::PlanProfile = {
+    allowed_operators: [
+        qb::Operator::Source,
+        qb::Operator::Column,
+        qb::Operator::Project,
+        qb::Operator::Bind,
+        qb::Operator::Scalar,
+        qb::Operator::Filter,
+        qb::Operator::Group,
+        qb::Operator::Aggregate,
+        qb::Operator::Having,
+        qb::Operator::Order,
+        qb::Operator::Limit
+    ],
+    allowed_scalars: [
+        qb::ScalarFunction::Eq,
+        qb::ScalarFunction::Ne,
+        qb::ScalarFunction::Gt,
+        qb::ScalarFunction::Ge,
+        qb::ScalarFunction::Lt,
+        qb::ScalarFunction::Le,
+        qb::ScalarFunction::IsNotNull,
+        qb::ScalarFunction::And,
+        qb::ScalarFunction::Or,
+        qb::ScalarFunction::Not,
+        qb::ScalarFunction::If
+    ],
+    allowed_aggregates: [
+        qb::AggregateFunction::Avg,
+        qb::AggregateFunction::Max,
+        qb::AggregateFunction::Count
+    ],
+    allowed_join_kinds: [],
+    allow_distinct: False
+};
+
+def payload: edsl::PreparedPayload = s::payload("having-unwrap-or", [Sample.type], profile);
+def catalog: Array(typed::Dataset) = typed::collect(payload, "test").datasets;
+
+def member_logical: Fn(String) -> String = fn(id) {
+    match array::find(
+        catalog[0].members,
+        fn(m) {
+            m.id == id
+        }
+    ) {
+        Some(m) => m.logical,
+        None => fail!("missing test member", id),
+    }
+};
+
+def score_logical: String = member_logical("avg_val");
+
+type Envelope = struct {
+    intent: Value,
+    dialect: Option(typed::Dialect)
+};
+
+def parse: Fn(String) -> Value = fn(text) {
+    json::parse(text).unwrap!()
+};
+
+def field: Fn(Value, String) -> Value = fn(value, name) {
+    match value {
+        Value::Object(fields) => match dict::get(fields, name) {
+            Some(v) => v,
+            None => fail!("missing field", name),
+        },
+        _ => fail!("expected object"),
+    }
+};
+
+def sql_of: Fn(Value) -> String = fn(checked) {
+    match field(checked, "sql") {
+        Value::String(text) => text,
+        _ => fail!("expected sql text"),
+    }
+};
+
+def check_filter: Fn(String, String, Option(typed::Dialect)) -> Value = fn(
+    filter_body_json,
+    project_member,
+    dialect
+) {
+    let wire = `{
+        "root": "k",
+        "nodes": [{"id": "k", "dataset": "test::sample"}],
+        "steps": [
+            {"id": "f", "kind": "filter", "body": \{filter_body_json}},
+            {"id": "p", "kind": "project", "body": {"kind": "record", "fields": [
+                {"name": "group_key", "value": {"kind": "member", "node": "k", "member": "group_key"}},
+                {"name": "metric", "value": {"kind": "member", "node": "k", "member": "\{project_member}"}}
+            ]}},
+            {"id": "o", "kind": "order_by", "body": {"terms": [{"direction": "Asc", "value": {"kind": "output", "name": "group_key"}}]}},
+            {"id": "t", "kind": "take", "body": {"count": 10}}
+        ]
+    }`;
+    protocol::check_type(
+        payload,
+        catalog,
+        [],
+        "having-unwrap-or-contract",
+        codec::encode({intent: parse(wire), dialect}.ty!(Envelope))
+    )
+};
+
+def unwrap_or_measure_filter: Fn(String, String, String, String) -> String = fn(
+    op,
+    measure_name,
+    logical,
+    fallback_json
+) {
+    `{
+        "kind": "call",
+        "name": "unwrap_or",
+        "args": [
+            {
+                "kind": "binary",
+                "op": "\{op}",
+                "left": {"kind": "member", "node": "k", "member": "\{measure_name}"},
+                "right": {"kind": "parameter", "index": 0, "input_type": "Float", "nullable": false, "logical": \{json::stringify(codec::encode(logical))}}
+            },
+            \{fallback_json}
+        ]
+    }`
+};
+
+def false_fallback: String = r#"{"kind": "parameter", "index": 1, "input_type": "Bool", "nullable": false, "logical": null, "literal_false": true}"#;
+def true_fallback: String = r#"{"kind": "parameter", "index": 1, "input_type": "Bool", "nullable": false, "logical": null, "literal_false": false}"#;
+def dynamic_bool_fallback: String = r#"{"kind": "parameter", "index": 1, "input_type": "Bool", "nullable": false, "logical": null}"#;
+
+def verify: Fn(Fn() -> Bool) -> test::Test = fn(check) {
+    test::should_ok(
+        fn() {
+            if check() {
+                ()
+            } else {
+                fail!("having_unwrap_or assertion failed")
+            }
+        }
+    )
+};
+
+pub def nullable_avg_unwrap_or_false_generates_having: test::Test = verify(
+    fn() {
+        let body = unwrap_or_measure_filter(">", "avg_val", score_logical, false_fallback);
+        let sqlite_sql = sql_of(check_filter(body, "avg_val", Some(typed::Dialect::Sqlite)));
+        let uql_sql = sql_of(check_filter(body, "avg_val", Some(typed::Dialect::Uql)));
+        string::contains(sqlite_sql, "HAVING avg(") && string::contains(uql_sql, "HAVING avg(") && !string::contains(
+            uql_sql,
+            "\""
+        )
+    }
+);
+
+pub def nullable_max_unwrap_or_false_generates_having: test::Test = verify(
+    fn() {
+        let body = unwrap_or_measure_filter(">=", "max_val", score_logical, false_fallback);
+        let sqlite_sql = sql_of(check_filter(body, "max_val", Some(typed::Dialect::Sqlite)));
+        let uql_sql = sql_of(check_filter(body, "max_val", Some(typed::Dialect::Uql)));
+        string::contains(sqlite_sql, "HAVING max(") && string::contains(sqlite_sql, ">= :__dari_0") && string::contains(
+            uql_sql,
+            "HAVING max("
+        ) && string::contains(uql_sql, ">= :__dari_0") && !string::contains(uql_sql, "\"")
+    }
+);
+
+pub def nullable_measure_unwrap_or_true_is_rejected: test::Test = test::should_fail_with(
+    fn() {
+        let body = unwrap_or_measure_filter(">", "avg_val", score_logical, true_fallback);
+        check_filter(body, "avg_val", Some(typed::Dialect::Sqlite))
+    },
+    "aggregate threshold unwrap_or! requires False fallback"
+);
+
+pub def nullable_measure_unwrap_or_dynamic_bool_is_rejected: test::Test = test::should_fail_with(
+    fn() {
+        let body = unwrap_or_measure_filter(">", "max_val", score_logical, dynamic_bool_fallback);
+        check_filter(body, "max_val", Some(typed::Dialect::Sqlite))
+    },
+    "aggregate threshold unwrap_or! requires False fallback"
+);
+
+pub def nonnull_count_direct_threshold_passes: test::Test = verify(
+    fn() {
+        let body = r#"{
+            "kind": "binary",
+            "op": ">",
+            "left": {"kind": "member", "node": "k", "member": "cnt"},
+            "right": {"kind": "parameter", "index": 0, "input_type": "Int", "nullable": false, "logical": "Int"}
+        }"#;
+        let sqlite_sql = sql_of(check_filter(body, "cnt", Some(typed::Dialect::Sqlite)));
+        let uql_sql = sql_of(check_filter(body, "cnt", Some(typed::Dialect::Uql)));
+        string::contains(sqlite_sql, "HAVING count(") && string::contains(uql_sql, "HAVING count(")
+    }
+);
+
+pub def nonnull_count_unwrap_or_is_rejected: test::Test = test::should_fail_with(
+    fn() {
+        let body = `{
+            "kind": "call",
+            "name": "unwrap_or",
+            "args": [
+                {
+                    "kind": "binary",
+                    "op": ">",
+                    "left": {"kind": "member", "node": "k", "member": "cnt"},
+                    "right": {"kind": "parameter", "index": 0, "input_type": "Int", "nullable": false, "logical": "Int"}
+                },
+                \{false_fallback}
+            ]
+        }`;
+        check_filter(body, "cnt", Some(typed::Dialect::Sqlite))
+    },
+    "unwrap_or! requires Option(Bool); this predicate is already Bool"
+);
+
+pub def unwrap_or_threshold_rejects_mismatched_logical_type: test::Test = test::should_fail_with(
+    fn() {
+        let body = unwrap_or_measure_filter(">", "avg_val", "test::OtherScore", false_fallback);
+        check_filter(body, "avg_val", Some(typed::Dialect::Sqlite))
+    },
+    "filter parameter business type does not match member"
+);
+
+pub def compound_measure_unwrap_or_is_rejected: test::Test = test::should_fail_with(
+    fn() {
+        let logical_json = json::stringify(codec::encode(score_logical));
+        let body = `{
+            "kind": "call",
+            "name": "unwrap_or",
+            "args": [
+                {
+                    "kind": "binary",
+                    "op": "&&",
+                    "left": {
+                        "kind": "binary",
+                        "op": ">",
+                        "left": {"kind": "member", "node": "k", "member": "avg_val"},
+                        "right": {"kind": "parameter", "index": 0, "input_type": "Float", "nullable": false, "logical": \{logical_json}}
+                    },
+                    "right": {
+                        "kind": "binary",
+                        "op": ">",
+                        "left": {"kind": "member", "node": "k", "member": "max_val"},
+                        "right": {"kind": "parameter", "index": 1, "input_type": "Float", "nullable": false, "logical": \{logical_json}}
+                    }
+                },
+                \{false_fallback}
+            ]
+        }`;
+        check_filter(body, "avg_val", Some(typed::Dialect::Sqlite))
+    },
+    "compound model row filters require dimensions; aggregate thresholds use separate filter"
+);
+
+pub def direct_threshold_rejects_mismatched_logical_type: test::Test = test::should_fail_with(
+    fn() {
+        let body = r#"{
+            "kind": "binary",
+            "op": ">",
+            "left": {"kind": "member", "node": "k", "member": "cnt"},
+            "right": {"kind": "parameter", "index": 0, "input_type": "Int", "nullable": false, "logical": "test::OtherCount"}
+        }"#;
+        check_filter(body, "cnt", Some(typed::Dialect::Sqlite))
+    },
+    "filter parameter business type does not match member"
+);
+
+pub def nullable_dimension_unwrap_or_false_uses_row_predicates: test::Test = verify(
+    fn() {
+        let body = `{
+            "kind": "call",
+            "name": "unwrap_or",
+            "args": [
+                {
+                    "kind": "binary",
+                    "op": "==",
+                    "left": {"kind": "member", "node": "k", "member": "name"},
+                    "right": {"kind": "parameter", "index": 0, "input_type": "String", "nullable": false, "logical": "String"}
+                },
+                \{false_fallback}
+            ]
+        }`;
+        let sqlite_sql = sql_of(check_filter(body, "cnt", Some(typed::Dialect::Sqlite)));
+        let uql_sql = sql_of(check_filter(body, "cnt", Some(typed::Dialect::Uql)));
+        string::contains(sqlite_sql, "WHERE ") && !string::contains(sqlite_sql, "HAVING ") && string::contains(
+            uql_sql,
+            "WHERE "
+        ) && !string::contains(uql_sql, "HAVING ")
+    }
+);

@@ -88,6 +88,7 @@ type PonDeviceKPI = struct {
         ping_statistics,
         [{statistic: samples::Statistic::Mean, publish: "pon_device_ping_response_avg"}]
     )
+    @domain::count("pon_device_ping_response_observation_count")
     ne_ping_resp_time: Option(PingResponseTime),
 };
 def owner: r::Endpoint = domain::endpoint(PonDeviceKPI.type, "raw_res_id");

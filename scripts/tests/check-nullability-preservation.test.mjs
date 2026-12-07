@@ -549,3 +549,157 @@ test('runPreservationSuite respects contract projectable/orderable flags and han
   assert.ok(result.checkedByProperty.P1 > 0);
   assert.ok(result.checkedByProperty.P2 > 0);
 });
+
+function createContractCheckedHost({
+  contractMember,
+  transformColumn,
+  fieldType = { kind: 'scalar', name: 'String' },
+}) {
+  const host = createMockHost({
+    wrapClearCategoryOption: true,
+    countReturnsZeroOnEmpty: true,
+    useInnerJoin: false,
+  });
+  host.contract = {
+    ...host.contract,
+    datasets: [
+      {
+        id: 'current_alarm',
+        members: [
+          {
+            id: 'medn',
+            kind: 'dimension',
+            projectable: true,
+            orderable: true,
+            ...contractMember,
+          },
+          {
+            id: 'clear_category',
+            kind: 'dimension',
+            projectable: true,
+            orderable: false,
+            storage: 'Int',
+            logical: 'ClearCategory',
+            nullable: true,
+          },
+        ],
+      },
+      {
+        id: 'network_device',
+        members: [
+          { id: 'id', kind: 'dimension', projectable: true, orderable: true, storage: 'String', logical: 'String', nullable: false },
+          { id: 'device_name', kind: 'dimension', projectable: true, orderable: true, storage: 'String', logical: 'String', nullable: false },
+        ],
+      },
+    ],
+  };
+
+  const baseCheckType = host.model.check_type;
+  host.model.check_type = (intent, encoded) => {
+    const connectStep = intent.steps.find((s) => s.kind === 'connect');
+    if (connectStep) return baseCheckType(intent, encoded);
+    const projectStep = intent.steps.find((s) => s.kind === 'project');
+    const member = projectStep.value.fields.value.member;
+    const base = baseCheckType(intent, encoded);
+    if (member.id === 'medn') {
+      return {
+        ...base,
+        element: { fields: { value: fieldType } },
+        plan: {
+          checked: {
+            ...base.plan.checked,
+            ...(transformColumn ? { columns: [transformColumn] } : {}),
+          },
+        },
+      };
+    }
+    if (member.id === 'clear_category') {
+      return {
+        ...base,
+        plan: {
+          checked: {
+            ...base.plan.checked,
+            columns: [{ name: 'value', type: 'Int', logical: 'ClearCategory', nullable: true }],
+          },
+        },
+      };
+    }
+    if (member.id === 'id' || member.id === 'device_name') {
+      return {
+        ...base,
+        plan: {
+          checked: {
+            ...base.plan.checked,
+            columns: [{ name: 'value', type: 'String', logical: 'String', nullable: false }],
+          },
+        },
+      };
+    }
+    return base;
+  };
+  return host;
+}
+
+test('runPreservationSuite passes when Contract and Transform match on storage, logical, and nullable', () => {
+  const host = createContractCheckedHost({
+    contractMember: { storage: 'String', logical: 'DateTimeUtc', nullable: false },
+    transformColumn: { name: 'value', type: 'String', logical: 'DateTimeUtc', nullable: false },
+  });
+  const result = runPreservationSuite({
+    host,
+    catalogJson: createMiniCatalog(),
+    exceptionsJson: createMiniExceptions(),
+    seed: 42,
+  });
+  assert.equal(result.ok, true, JSON.stringify(result.violations, null, 2));
+  assert.deepEqual(result.violations, []);
+});
+
+test('runPreservationSuite catches CONTRACT_TRANSFORM_MISMATCH on nullable, storage, logical, and fallback option mismatch', () => {
+  const cases = [
+    {
+      label: 'nullable mismatch in plan.checked.columns',
+      host: createContractCheckedHost({
+        contractMember: { storage: 'String', logical: 'DateTimeUtc', nullable: false },
+        transformColumn: { name: 'value', type: 'String', logical: 'DateTimeUtc', nullable: true },
+      }),
+    },
+    {
+      label: 'storage mismatch in plan.checked.columns',
+      host: createContractCheckedHost({
+        contractMember: { storage: 'String', logical: 'DateTimeUtc', nullable: false },
+        transformColumn: { name: 'value', type: 'Int', logical: 'DateTimeUtc', nullable: false },
+      }),
+    },
+    {
+      label: 'logical mismatch in plan.checked.columns',
+      host: createContractCheckedHost({
+        contractMember: { storage: 'String', logical: 'DateTimeUtc', nullable: false },
+        transformColumn: { name: 'value', type: 'String', logical: 'String', nullable: false },
+      }),
+    },
+    {
+      label: 'nullable mismatch via fieldTypes fallback when plan.checked.columns is absent',
+      host: createContractCheckedHost({
+        contractMember: { storage: 'String', logical: 'DateTimeUtc', nullable: false },
+        transformColumn: null,
+        fieldType: { kind: 'option', inner: { kind: 'scalar', name: 'String' } },
+      }),
+    },
+  ];
+
+  for (const { label, host } of cases) {
+    const result = runPreservationSuite({
+      host,
+      catalogJson: createMiniCatalog(),
+      exceptionsJson: createMiniExceptions(),
+      seed: 42,
+    });
+    assert.equal(result.ok, false, `${label}: expected violation`);
+    const mismatch = result.violations.find((v) => v.code === 'CONTRACT_TRANSFORM_MISMATCH');
+    assert.ok(mismatch, `${label}: expected CONTRACT_TRANSFORM_MISMATCH`);
+    assert.equal(mismatch.property, 'P1');
+    assert.equal(mismatch.dataset, 'current_alarm');
+    assert.equal(mismatch.member, 'medn');
+  }
+});

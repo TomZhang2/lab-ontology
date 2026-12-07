@@ -62,7 +62,7 @@ def seconds: for(Row) Fn(Expr(Row, quantity::Milliseconds)) -> Expr(Row, quantit
     {
         row: Row.type,
         value: quantity::Seconds.type,
-        nullable: source.nullable,
+        nullable: True,
         node: Node::Seconds(source.node)
     }
 };
@@ -105,12 +105,17 @@ def utc_bucket: for(Row, Time) Fn(Expr(Row, Time), qb::UtcBucketUnit) -> Expr(Ro
     source,
     unit
 ) {
+    let encoding = bucket_encoding(Time.type, unit);
     {
         row: Row.type,
         value: Time.type,
-        nullable: True,
+        nullable: if encoding == qb::UtcBucketEncoding::DateTimeUtc {
+            source.nullable
+        } else {
+            True
+        },
         node: Node::UtcBucket(
-            {input: source.node, unit, encoding: bucket_encoding(Time.type, unit)}
+            {input: source.node, unit, encoding}
         )
     }
 };
@@ -721,12 +726,7 @@ def identity_dimensions: for(Row) Fn(
                         }
                     ),
                     value: part.value,
-                    nullable: array::any(
-                        parts,
-                        fn(part) {
-                            part.nullable
-                        }
-                    ),
+                    nullable: True,
                     aggregate: None,
                     projectable: True,
                     filters: [Filter::Eq],
@@ -1397,6 +1397,15 @@ def field_expressions_for: Fn(model::PreparedDataset) -> Array(BindingFacts) = f
                                 {input, unit: bucket.0, encoding: bucket.1}
                             )
                         };
+                        let nullable = match view.kind {
+                            FieldExpressionKind::UtcBucket(bucket) => if bucket.1 == qb::UtcBucketEncoding::DateTimeUtc {
+                                view.input_nullable
+                            } else {
+                                True
+                            },
+                            FieldExpressionKind::Ipv4 => True,
+                            FieldExpressionKind::NullIf(_) => True,
+                        };
                         {
                             row: dataset.row,
                             dataset: dataset.id,
@@ -1416,7 +1425,7 @@ def field_expressions_for: Fn(model::PreparedDataset) -> Array(BindingFacts) = f
                                     id: view.id,
                                     node,
                                     value: view.value,
-                                    nullable: True,
+                                    nullable,
                                     aggregate: None,
                                     projectable: True,
                                     filters: view.filters,

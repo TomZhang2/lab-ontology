@@ -52,13 +52,9 @@ type NetworkDeviceInterfaceKPI = struct {
     tx_speed: Option(PacketsPerSecond),
     @m::column("ifOutErrors")
     @g::view("interface_out_errors_sample", True, g::numeric_filters)
-    @g::statistics(
-        g::numeric_group(
-            "interface_out_errors",
-            metric::TransmittedErrorPackets.type,
-            [g::Statistic::Mean]
-        ),
-        [{member: g::Statistic::Mean, publish: "interface_out_errors"}]
+    @samples::field(
+        metric::TransmittedErrorPackets_statistics,
+        [{statistic: samples::Statistic::Mean, publish: "interface_out_errors"}]
     )
     @domain::count("interface_out_errors_observation_count")
     out_errors: Option(metric::TransmittedErrorPackets),
