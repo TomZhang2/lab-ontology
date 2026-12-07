@@ -80,65 +80,13 @@ type BoundMember = struct {
     storage: intent::ResultType,
     nullable: Bool
 };
-type Projection = struct {
-    name: String,
-    node: String,
-    kind: String,
-    id: String,
-    not_none: Bool
-};
-type Order = struct {
-    node: String,
-    kind: String,
-    id: String,
-    direction: qb::Ordering
-};
-type Threshold = struct {
-    node: String,
-    measure: String,
-    op: edsl::FilterOp,
-    parameter: Int,
-    input_type: intent::ResultType
-};
 type SubnetExpression = struct { kind: String, value: Value, cidr: String, negate: Bool };
-type RowPredicate = struct {
-    kind: String,
-    node: String,
-    dimension: String,
-    op: edsl::FilterOp,
-    parameter: Int,
-    input_type: intent::ResultType,
-    subnet: Option(String)
-};
-type NullPredicate = struct {
-    kind: String,
-    node: String,
-    dimension: String,
-    present: Bool
-};
 type Membership = struct {
     kind: String,
     value: Value,
     logical: String,
     member: String,
     op: edsl::FilterOp
-};
-type MemberPredicate = struct {
-    kind: String,
-    node: String,
-    dimension: String,
-    member: String,
-    op: edsl::FilterOp
-};
-type DefaultPredicate = struct {
-    kind: String,
-    value: Value,
-    parameter: Int
-};
-type BooleanPredicate = struct {
-    kind: String,
-    left: Value,
-    right: Value
 };
 type Term = struct {
     direction: qb::Ordering,
@@ -181,11 +129,11 @@ type State = struct {
     take: Option(Int),
     pivot: Option(Pivot),
     container: String,
-    projections: Array(Projection),
-    order_by: Array(Order),
+    projections: Array(typed::Projection),
+    order_by: Array(typed::Order),
     rank: Option(pair::Rank),
-    predicate: Array(Threshold),
-    row_predicates: Array(Value),
+    predicate: Array(typed::Threshold),
+    row_predicates: Array(typed::RowPredicate),
     consumed: Array(String)
 };
 type Receipt = struct {
@@ -193,24 +141,7 @@ type Receipt = struct {
     inputDigest: String,
     consumedStepIds: Array(String)
 };
-type LoweredRequest = struct {
-    existence: Array(typed::Existence),
-    node: String,
-    projections: Array(Projection),
-    nodes: Array(edsl::GraphNode),
-    edges: Array(edsl::GraphEdge),
-    predicate: Array(Threshold),
-    row_predicates: Array(Value),
-    order_by: Array(Order),
-    take: Option(Int),
-    identity: Array(String)
-};
-type PairRequest = struct {
-    request: LoweredRequest,
-    left: String,
-    right: String,
-    rank: Option(pair::Rank)
-};
+
 
 def wire_kind: Fn(Value) -> String = fn(value) {
     match value {
@@ -256,7 +187,7 @@ def comparison_filter_op: Fn(String) -> Option(edsl::FilterOp) = fn(op) {
         _ => None,
     }
 };
-def aggregate_threshold: Fn(BoundMember, edsl::FilterOp, Value) -> Threshold = fn(
+def aggregate_threshold: Fn(BoundMember, edsl::FilterOp, Value) -> typed::Threshold = fn(
     field,
     op,
     right
@@ -281,7 +212,7 @@ def aggregate_threshold: Fn(BoundMember, edsl::FilterOp, Value) -> Threshold = f
         op,
         parameter: parameter.index,
         input_type: parameter.input_type
-    }.ty!(Threshold)
+    }.ty!(typed::Threshold)
 };
 def unwrap_or_threshold: Fn(
     Call,
@@ -290,7 +221,7 @@ def unwrap_or_threshold: Fn(
     edsl::FilterOp,
     Fn(Value) -> BoundMember,
     Value
-) -> Threshold = fn(call, inner, field, op, member, body) {
+) -> typed::Threshold = fn(call, inner, field, op, member, body) {
     if wire_kind(call.args[1]) != "parameter" {
         fail!("unwrap_or! requires a nullable predicate and a nonnullable Bool fallback")
     } else {
@@ -314,6 +245,39 @@ def unwrap_or_threshold: Fn(
         ()
     };
     aggregate_threshold(field, op, inner.right)
+};
+
+def threshold_expression: Fn(Value, Fn(Value) -> BoundMember, Option(Call)) -> Option(typed::Threshold) = fn(value, member, wrapper) {
+    match wire_kind(value) {
+        "call" => {
+            let call = codec::decode@[Call](value).unwrap!();
+            if call.name == "unwrap_or" && array::length(call.args) == 2 && wrapper == None {
+                threshold_expression(call.args[0], member, Some(call))
+            } else {
+                None
+            }
+        },
+        "binary" => {
+            let expr = codec::decode@[Binary](value).unwrap!();
+            match comparison_filter_op(expr.op) {
+                Some(op) => if wire_kind(expr.left) == "member" {
+                    let field = member(expr.left);
+                    if field.kind == "measure" {
+                        Some(match wrapper {
+                            Some(call) => unwrap_or_threshold(call, expr, field, op, member, codec::encode(call)),
+                            None => aggregate_threshold(field, op, expr.right)
+                        })
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                },
+                None => None
+            }
+        },
+        _ => None
+    }
 };
 
 def predicate_nullable: Fn(Value, Fn(Value) -> BoundMember) -> Bool = fn(value, member) {
@@ -346,7 +310,7 @@ def predicate_nullable: Fn(Value, Fn(Value) -> BoundMember) -> Bool = fn(value, 
     }
 };
 
-def row_expression: Fn(Value, Fn(Value) -> BoundMember, Bool) -> Value = fn(
+def row_expression: Fn(Value, Fn(Value) -> BoundMember, Bool) -> typed::RowPredicate = fn(
     value,
     member,
     accepts_null
@@ -368,15 +332,12 @@ def row_expression: Fn(Value, Fn(Value) -> BoundMember, Bool) -> Value = fn(
         } else {
             ()
         };
-        codec::encode(
-            {
-                kind: "mapped_comparison",
+        typed::RowPredicate::MappedComparison({
                 node: field.node,
                 dimension: field.id,
                 member: predicate.member,
                 op: predicate.op
-            }.ty!(MemberPredicate)
-        )
+            }.ty!(typed::MemberPredicate))
     } else if wire_kind(value) == "subnet" {
         let expression = codec::decode@[SubnetExpression](value).unwrap!();
         let field = member(expression.value);
@@ -385,15 +346,14 @@ def row_expression: Fn(Value, Fn(Value) -> BoundMember, Bool) -> Value = fn(
         } else {
             ()
         };
-        codec::encode({
-            kind: "comparison",
-            node: field.node,
+        typed::RowPredicate::Comparison({
+                node: field.node,
             dimension: field.id,
             op: if expression.negate { edsl::FilterOp::NotInSubnet } else { edsl::FilterOp::InSubnet },
             parameter: 0,
             input_type: intent::ResultType::String,
             subnet: Some(expression.cidr)
-        }.ty!(RowPredicate))
+            }.ty!(typed::ComparisonPredicate))
     } else if wire_kind(value) == "call" {
         let call = codec::decode@[Call](value).unwrap!();
         if call.name == "unwrap_or" {
@@ -419,9 +379,9 @@ def row_expression: Fn(Value, Fn(Value) -> BoundMember, Bool) -> Value = fn(
             if !accepts_null && fallback.literal_false == Some(True) {
                 predicate
             } else {
-                codec::encode(
-                    {kind: "default", value: predicate, parameter: fallback.index}.ty!(DefaultPredicate)
-                )
+                typed::RowPredicate::Default({
+                value: predicate, parameter: fallback.index
+            }.ty!(typed::DefaultPredicate))
             }
         } else if call.name == "is_some" || call.name == "is_none" {
             if array::length(call.args) != 1 {
@@ -435,14 +395,11 @@ def row_expression: Fn(Value, Fn(Value) -> BoundMember, Bool) -> Value = fn(
             } else {
                 ()
             };
-            codec::encode(
-                {
-                    kind: "null",
-                    node: field.node,
+            typed::RowPredicate::Null({
+                node: field.node,
                     dimension: field.id,
                     present: call.name == "is_some"
-                }.ty!(NullPredicate)
-            )
+            }.ty!(typed::NullPredicate))
         } else {
             if array::length(call.args) != 2 {
                 fail!("text filter requires a member and a nonnullable String parameter")
@@ -464,17 +421,14 @@ def row_expression: Fn(Value, Fn(Value) -> BoundMember, Bool) -> Value = fn(
                 "ends_with" => edsl::FilterOp::EndsWith,
                 _ => fail!("unsupported row filter function", call.name)
             };
-            codec::encode(
-                {
-                    kind: "comparison",
-                    node: field.node,
+            typed::RowPredicate::Comparison({
+                node: field.node,
                     dimension: field.id,
                     op,
                     parameter: parameter.index,
                     input_type: parameter.input_type,
                     subnet: None
-                }.ty!(RowPredicate)
-            )
+            }.ty!(typed::ComparisonPredicate))
         }
     } else {
         if wire_kind(value) != "binary" {
@@ -484,17 +438,15 @@ def row_expression: Fn(Value, Fn(Value) -> BoundMember, Bool) -> Value = fn(
         };
         let expr = codec::decode@[Binary](value).unwrap!();
         if expr.op == "&&" || expr.op == "||" {
-            codec::encode(
-                {
-                    kind: if expr.op == "&&" {
-                        "and"
-                    } else {
-                        "or"
-                    },
-                    left: row_expression(expr.left, member, accepts_null),
-                    right: row_expression(expr.right, member, accepts_null)
-                }.ty!(BooleanPredicate)
-            )
+            let operands = {
+                left: row_expression(expr.left, member, accepts_null),
+                right: row_expression(expr.right, member, accepts_null)
+            }.ty!(typed::BooleanPredicate);
+            if expr.op == "&&" {
+                typed::RowPredicate::And(operands)
+            } else {
+                typed::RowPredicate::Or(operands)
+            }
         } else {
             let field = member(expr.left);
             if field.kind != "dimension" {
@@ -522,17 +474,14 @@ def row_expression: Fn(Value, Fn(Value) -> BoundMember, Bool) -> Value = fn(
                 Some(op) => op,
                 None => fail!("unsupported dimension comparison", expr.op),
             };
-            codec::encode(
-                {
-                    kind: "comparison",
-                    node: field.node,
+            typed::RowPredicate::Comparison({
+                node: field.node,
                     dimension: field.id,
                     op,
                     parameter: parameter.index,
                     input_type: parameter.input_type,
                     subnet: None
-                }.ty!(RowPredicate)
-            )
+            }.ty!(typed::ComparisonPredicate))
         }
     };
     if !accepts_null && predicate_nullable(value, member) {
@@ -580,6 +529,292 @@ type UtcConversion = struct {
     kind: String,
     value: Value
 };
+def prepare_projection: Fn(BucketFields, Array(Node), Field) -> BucketFields = fn(current, nodes, field) {
+    let expr = field.value;
+    if wire_kind(expr) == "call" {
+        let call = codec::decode@[Call](expr).unwrap!();
+        if call.name == "not_none" && array::length(call.args) == 1 {
+            let inner = prepare_projection(current <~ {fields: []}, nodes, field <~ {value: call.args[0]});
+            inner <~ {
+                fields: array::push(current.fields, field <~ {
+                    value: codec::encode(call <~ {args: [inner.fields[0].value]})
+                })
+            }
+        } else {
+            prepare_time_projection(current, nodes, field)
+        }
+    } else {
+        prepare_time_projection(current, nodes, field)
+    }
+};
+
+def prepare_time_projection: Fn(BucketFields, Array(Node), Field) -> BucketFields = fn(current, nodes, field) {
+    let expr = field.value;
+    if wire_kind(expr) != "utc_bucket" && wire_kind(expr) != "calendar_bucket" && wire_kind(
+        expr
+    ) != "to_datetime_utc" {
+        current <~ {fields: array::push(current.fields, field)}
+    } else {
+        let zoned = wire_kind(expr) == "calendar_bucket";
+        let region = if zoned {
+            Some(codec::decode@[ZonedUtcBucket](expr).unwrap!())
+        } else {
+            None
+        };
+        let zone = match region {
+            Some(r) => {
+                if wire_kind(r.timeZone) != "parameter" {
+                    fail!("calendar_bucket requires a typed TimeZone parameter")
+                } else {
+                    ()
+                };
+                let p = codec::decode@[ZoneParameter](r.timeZone).unwrap!();
+                if p.index < 0 || p.input_type != intent::ResultType::String || p.nullable || p.logical != "TimeZone" {
+                    fail!(
+                        "calendar_bucket requires a nonnullable TimeZone parameter"
+                    )
+                } else {
+                    ()
+                };
+                Some(p)
+            },
+            None => None
+        };
+        let bucket = match region {
+            Some(r) => Some(
+                {kind: "utc_bucket", value: r.value, unit: r.unit}.ty!(
+                    UtcBucket
+                )
+            ),
+            None => if wire_kind(expr) == "utc_bucket" {
+                Some(codec::decode@[UtcBucket](expr).unwrap!())
+            } else {
+                None
+            }
+        };
+        let input = match bucket {
+            Some(b) => b.value,
+            None => expr
+        };
+        let converted = wire_kind(input) == "to_datetime_utc";
+        let original = if converted {
+            codec::decode@[UtcConversion](input).unwrap!().value
+        } else {
+            input
+        };
+        if wire_kind(original) != "member" {
+            fail!(
+                "UTC projection requires a direct time dimension; only one explicit to_datetime_utc conversion is supported"
+            )
+        } else {
+            ()
+        };
+        let source = codec::decode@[Member](original).unwrap!();
+        let spec = match bucket {
+            Some(b) => {
+                if b.unit == qb::UtcBucketUnit::Hour {
+                    fail!("utc_bucket accepts Year/Quarter/Month/Week/Day")
+                } else {
+                    ()
+                };
+                Some(
+                    {unit: b.unit, encoding: qb::UtcBucketEncoding::DateTimeUtc}.ty!(
+                        qb::UtcBucketSpec
+                    )
+                )
+            },
+            None => None,
+        };
+        let node = match array::find(
+            nodes,
+            fn(n) {
+                n.id == source.node
+            }
+        ) {
+            Some(n) => n,
+            None => fail!("utc_bucket references an unknown node", source.node)
+        };
+        let dataset = match array::find(
+            current.catalog,
+            fn(d) {
+                d.symbol == node.dataset
+            }
+        ) {
+            Some(d) => d,
+            None => fail!(
+                "utc_bucket references an unpublished Dataset",
+                node.dataset
+            )
+        };
+        let member = match array::find(
+            dataset.members,
+            fn(m) {
+                m.symbol == source.member && m.kind == "dimension"
+            }
+        ) {
+            Some(m) => m,
+            None => fail!(
+                "utc_bucket requires a published DateTimeUtc dimension",
+                source.member
+            )
+        };
+        if !(
+            member.storage == intent::ResultType::DateTimeUtc || converted && member.storage == intent::ResultType::EpochMillis
+        ) {
+            fail!(
+                "UTC projection requires DateTimeUtc or explicit to_datetime_utc(EpochMillis)",
+                source.member
+            )
+        } else {
+            ()
+        };
+        let epoch = converted && member.storage == intent::ResultType::EpochMillis;
+        let owner = match array::find(
+            current.payload.entities,
+            fn(e) {
+                e.id == dataset.id
+            }
+        ) {
+            Some(e) => e.index,
+            None => fail!("unknown bucket Dataset", dataset.id)
+        };
+        let dimension = match array::find(
+            current.payload.dimensions,
+            fn(d) {
+                d.entity == owner && d.id == member.id
+            }
+        ) {
+            Some(d) => d,
+            None => fail!("unknown bucket dimension", member.id)
+        };
+        if !dimension.authorized || !dimension.projectable {
+            fail!("dimension does not support bucket projection", member.id)
+        } else {
+            ()
+        };
+        let id = `__dari_utc_\{array::length(current.payload.dimensions)}`;
+        if array::any(
+            current.payload.dimensions,
+            fn(d) {
+                d.id == id
+            }
+        ) {
+            fail!("internal bucket identifier conflict", id)
+        } else {
+            ()
+        };
+        let scalars = array::concat(
+            [
+                if epoch {
+                    [qb::ScalarFunction::EpochMillisToUtc]
+                } else {
+                    []
+                },
+                match spec {
+                    Some(s) => [
+                        if zoned {
+                            qb::ScalarFunction::ZonedTimeBucket(s.unit)
+                        } else {
+                            qb::ScalarFunction::UtcTimeBucket(s)
+                        }
+                    ],
+                    None => []
+                }
+            ]
+        );
+        # This closed expression preserves source nullability; it has
+        # no nullable lookup, canonical mapping or partial conversion.
+        let derived = dimension <~ {
+            groupable: spec != None || dimension.groupable,
+            id,
+            ty: "DateTimeUtc",
+            output_type: edsl::OutputType::Text,
+            utc_bucket: None,
+            value_type: None,
+            computed: dimension.computed,
+            filterable: False,
+            ops: [],
+            input_kinds: [],
+            canonical_values: [],
+            canonical_order: [],
+            canonical_aliases: [],
+            fallback: None,
+            half_open: False,
+            build: fn(ctx, source) {
+                let value = dimension.build(ctx, source);
+                let utc = if epoch {
+                    qb::scalar(qb::ScalarFunction::EpochMillisToUtc, [value.1])
+                } else {
+                    value.1
+                };
+                (
+                    value.0,
+                    match spec {
+                        Some(s) => match zone {
+                            Some(z) => qb::scalar(
+                                qb::ScalarFunction::ZonedTimeBucket(s.unit),
+                                [utc, qb::Expr::Parameter(z.index)]
+                            ),
+                            None => qb::scalar(
+                                qb::ScalarFunction::UtcTimeBucket(s),
+                                [utc]
+                            )
+                        },
+                        None => utc
+                    }
+                )
+            }
+        };
+        let published = {
+            id,
+            symbol: id,
+            kind: "dimension",
+            sum_source: None,
+            logical: "DateTimeUtc",
+            projectable: True,
+            groupable: True,
+            filters: [],
+            orderable: True,
+            storage: intent::ResultType::DateTimeUtc,
+            nullable: member.nullable
+        }.ty!(typed::Member);
+        let member_ref = codec::encode(
+            {kind: "member", node: source.node, member: id}.ty!(
+                Member
+            )
+        );
+        {
+            payload: current.payload <~ {
+                dimensions: array::push(current.payload.dimensions, derived),
+                profile: current.payload.profile <~ {
+                    allowed_scalars: qb::capability_union(
+                        current.payload.profile.allowed_scalars,
+                        scalars
+                    ),
+                    allowed_operators: qb::capability_union(
+                        current.payload.profile.allowed_operators,
+                        [qb::Operator::Scalar]
+                    )
+                }
+            },
+            catalog: array::map(
+                current.catalog,
+                fn(d) {
+                    if d.id == dataset.id {
+                        d <~ {members: array::push(d.members, published)}
+                    } else {
+                        d
+                    }
+                }
+            ),
+            fields: array::push(
+                current.fields,
+                field <~ {value: member_ref}
+            )
+        }
+    }
+};
+
 def prepare_time_projections: Fn(
     edsl::PreparedPayload,
     Array(typed::Dataset),
@@ -593,301 +828,24 @@ def prepare_time_projections: Fn(
                 state <~ {steps: array::push(state.steps, step)}
             } else {
                 let record = codec::decode@[Record](step.body).unwrap!();
-                let selected = array::fold(
-                    record.fields,
-                    {payload: state.payload, catalog: state.catalog, fields: []}.ty!(BucketFields),
-                    fn(current, field) {
-                        let (wrap_not_none, expr) = if wire_kind(field.value) == "call" {
-                            let call = codec::decode@[Call](field.value).unwrap!();
-                            if call.name == "not_none" && array::length(call.args) == 1 {
-                                (True, call.args[0])
-                            } else {
-                                (False, field.value)
-                            }
-                        } else {
-                            (False, field.value)
-                        };
-                        if wire_kind(expr) != "utc_bucket" && wire_kind(expr) != "calendar_bucket" && wire_kind(
-                            expr
-                        ) != "to_datetime_utc" {
-                            current <~ {fields: array::push(current.fields, field)}
-                        } else {
-                            let zoned = wire_kind(expr) == "calendar_bucket";
-                            let region = if zoned {
-                                Some(codec::decode@[ZonedUtcBucket](expr).unwrap!())
-                            } else {
-                                None
-                            };
-                            let zone = match region {
-                                Some(r) => {
-                                    if wire_kind(r.timeZone) != "parameter" {
-                                        fail!("calendar_bucket requires a typed TimeZone parameter")
-                                    } else {
-                                        ()
-                                    };
-                                    let p = codec::decode@[ZoneParameter](r.timeZone).unwrap!();
-                                    if p.index < 0 || p.input_type != intent::ResultType::String || p.nullable || p.logical != "TimeZone" {
-                                        fail!(
-                                            "calendar_bucket requires a nonnullable TimeZone parameter"
-                                        )
-                                    } else {
-                                        ()
-                                    };
-                                    Some(p)
-                                },
-                                None => None
-                            };
-                            let bucket = match region {
-                                Some(r) => Some(
-                                    {kind: "utc_bucket", value: r.value, unit: r.unit}.ty!(
-                                        UtcBucket
-                                    )
-                                ),
-                                None => if wire_kind(expr) == "utc_bucket" {
-                                    Some(codec::decode@[UtcBucket](expr).unwrap!())
-                                } else {
-                                    None
-                                }
-                            };
-                            let input = match bucket {
-                                Some(b) => b.value,
-                                None => expr
-                            };
-                            let converted = wire_kind(input) == "to_datetime_utc";
-                            let original = if converted {
-                                codec::decode@[UtcConversion](input).unwrap!().value
-                            } else {
-                                input
-                            };
-                            if wire_kind(original) != "member" {
-                                fail!(
-                                    "UTC projection requires a direct time dimension; only one explicit to_datetime_utc conversion is supported"
-                                )
-                            } else {
-                                ()
-                            };
-                            let source = codec::decode@[Member](original).unwrap!();
-                            let spec = match bucket {
-                                Some(b) => {
-                                    if b.unit == qb::UtcBucketUnit::Hour {
-                                        fail!("utc_bucket accepts Year/Quarter/Month/Week/Day")
-                                    } else {
-                                        ()
-                                    };
-                                    Some(
-                                        {unit: b.unit, encoding: qb::UtcBucketEncoding::DateTimeUtc}.ty!(
-                                            qb::UtcBucketSpec
-                                        )
-                                    )
-                                },
-                                None => None,
-                            };
-                            let node = match array::find(
-                                request.nodes,
-                                fn(n) {
-                                    n.id == source.node
-                                }
-                            ) {
-                                Some(n) => n,
-                                None => fail!("utc_bucket references an unknown node", source.node)
-                            };
-                            let dataset = match array::find(
-                                current.catalog,
-                                fn(d) {
-                                    d.symbol == node.dataset
-                                }
-                            ) {
-                                Some(d) => d,
-                                None => fail!(
-                                    "utc_bucket references an unpublished Dataset",
-                                    node.dataset
-                                )
-                            };
-                            let member = match array::find(
-                                dataset.members,
-                                fn(m) {
-                                    m.symbol == source.member && m.kind == "dimension"
-                                }
-                            ) {
-                                Some(m) => m,
-                                None => fail!(
-                                    "utc_bucket requires a published DateTimeUtc dimension",
-                                    source.member
-                                )
-                            };
-                            if !(
-                                member.storage == intent::ResultType::DateTimeUtc || converted && member.storage == intent::ResultType::EpochMillis
-                            ) {
-                                fail!(
-                                    "UTC projection requires DateTimeUtc or explicit to_datetime_utc(EpochMillis)",
-                                    source.member
-                                )
-                            } else {
-                                ()
-                            };
-                            let epoch = converted && member.storage == intent::ResultType::EpochMillis;
-                            let owner = match array::find(
-                                current.payload.entities,
-                                fn(e) {
-                                    e.id == dataset.id
-                                }
-                            ) {
-                                Some(e) => e.index,
-                                None => fail!("unknown bucket Dataset", dataset.id)
-                            };
-                            let dimension = match array::find(
-                                current.payload.dimensions,
-                                fn(d) {
-                                    d.entity == owner && d.id == member.id
-                                }
-                            ) {
-                                Some(d) => d,
-                                None => fail!("unknown bucket dimension", member.id)
-                            };
-                            if !dimension.authorized || !dimension.projectable {
-                                fail!("dimension does not support bucket projection", member.id)
-                            } else {
-                                ()
-                            };
-                            let id = `__dari_utc_\{array::length(current.payload.dimensions)}`;
-                            if array::any(
-                                current.payload.dimensions,
-                                fn(d) {
-                                    d.id == id
-                                }
-                            ) {
-                                fail!("internal bucket identifier conflict", id)
-                            } else {
-                                ()
-                            };
-                            let scalars = array::concat(
-                                [
-                                    if epoch {
-                                        [qb::ScalarFunction::EpochMillisToUtc]
-                                    } else {
-                                        []
-                                    },
-                                    match spec {
-                                        Some(s) => [
-                                            if zoned {
-                                                qb::ScalarFunction::ZonedTimeBucket(s.unit)
-                                            } else {
-                                                qb::ScalarFunction::UtcTimeBucket(s)
-                                            }
-                                        ],
-                                        None => []
-                                    }
-                                ]
-                            );
-                            # This closed expression preserves source nullability; it has
-                            # no nullable lookup, canonical mapping or partial conversion.
-                            let derived = dimension <~ {
-                                groupable: spec != None || dimension.groupable,
-                                id,
-                                ty: "DateTimeUtc",
-                                output_type: edsl::OutputType::Text,
-                                utc_bucket: None,
-                                value_type: None,
-                                computed: dimension.computed,
-                                filterable: False,
-                                ops: [],
-                                input_kinds: [],
-                                canonical_values: [],
-                                canonical_order: [],
-                                canonical_aliases: [],
-                                fallback: None,
-                                half_open: False,
-                                build: fn(ctx, source) {
-                                    let value = dimension.build(ctx, source);
-                                    let utc = if epoch {
-                                        qb::scalar(qb::ScalarFunction::EpochMillisToUtc, [value.1])
-                                    } else {
-                                        value.1
-                                    };
-                                    (
-                                        value.0,
-                                        match spec {
-                                            Some(s) => match zone {
-                                                Some(z) => qb::scalar(
-                                                    qb::ScalarFunction::ZonedTimeBucket(s.unit),
-                                                    [utc, qb::Expr::Parameter(z.index)]
-                                                ),
-                                                None => qb::scalar(
-                                                    qb::ScalarFunction::UtcTimeBucket(s),
-                                                    [utc]
-                                                )
-                                            },
-                                            None => utc
-                                        }
-                                    )
-                                }
-                            };
-                            let published = {
-                                id,
-                                symbol: id,
-                                kind: "dimension",
-                                sum_source: None,
-                                logical: "DateTimeUtc",
-                                projectable: True,
-                                groupable: True,
-                                filters: [],
-                                orderable: True,
-                                storage: intent::ResultType::DateTimeUtc,
-                                nullable: member.nullable
-                            }.ty!(typed::Member);
-                            let member_ref = codec::encode(
-                                {kind: "member", node: source.node, member: id}.ty!(
-                                    Member
-                                )
-                            );
-                            let rewritten = if wrap_not_none {
-                                codec::encode(
-                                    {kind: "call", name: "not_none", args: [member_ref]}.ty!(
-                                        Call
-                                    )
-                                )
-                            } else {
-                                member_ref
-                            };
-                            {
-                                payload: current.payload <~ {
-                                    dimensions: array::push(current.payload.dimensions, derived),
-                                    profile: current.payload.profile <~ {
-                                        allowed_scalars: qb::capability_union(
-                                            current.payload.profile.allowed_scalars,
-                                            scalars
-                                        ),
-                                        allowed_operators: qb::capability_union(
-                                            current.payload.profile.allowed_operators,
-                                            [qb::Operator::Scalar]
-                                        )
-                                    }
-                                },
-                                catalog: array::map(
-                                    current.catalog,
-                                    fn(d) {
-                                        if d.id == dataset.id {
-                                            d <~ {members: array::push(d.members, published)}
-                                        } else {
-                                            d
-                                        }
-                                    }
-                                ),
-                                fields: array::push(
-                                    current.fields,
-                                    field <~ {value: rewritten}
-                                )
-                            }
+                if array::all(record.fields, fn(field) { wire_kind(field.value) == "member" }) {
+                    state <~ {steps: array::push(state.steps, step)}
+                } else {
+                    let selected = array::fold(
+                        record.fields,
+                        {payload: state.payload, catalog: state.catalog, fields: []}.ty!(BucketFields),
+                        fn(current, field) {
+                            prepare_projection(current, request.nodes, field)
                         }
+                    );
+                    {
+                        payload: selected.payload,
+                        catalog: selected.catalog,
+                        steps: array::push(
+                            state.steps,
+                            step <~ {body: codec::encode(record <~ {fields: selected.fields})}
+                        )
                     }
-                );
-                {
-                    payload: selected.payload,
-                    catalog: selected.catalog,
-                    steps: array::push(
-                        state.steps,
-                        step <~ {body: codec::encode(record <~ {fields: selected.fields})}
-                    )
                 }
             }
         }
@@ -1187,102 +1145,10 @@ def check_leaf: Fn(
                 } else {
                     ()
                 };
-                if expression_kind(step.body) == "call" || expression_kind(step.body) == "mapped_comparison" || expression_kind(step.body) == "subnet" {
-                    let threshold = if expression_kind(step.body) == "call" {
-                        let call = codec::decode@[Call](step.body).unwrap!();
-                        if call.name == "unwrap_or" && array::length(call.args) == 2 && wire_kind(call.args[0]) == "binary" {
-                            let inner = codec::decode@[Binary](call.args[0]).unwrap!();
-                            match comparison_filter_op(inner.op) {
-                                Some(op) => if wire_kind(inner.left) == "member" {
-                                    let field = member(inner.left);
-                                    if field.kind == "measure" {
-                                        Some((call, inner, field, op))
-                                    } else {
-                                        None
-                                    }
-                                } else {
-                                    None
-                                },
-                                None => None,
-                            }
-                        } else {
-                            None
-                        }
-                    } else {
-                        None
-                    };
-                    match threshold {
-                        Some(item) => state <~ {
-                            predicate: array::push(
-                                state.predicate,
-                                unwrap_or_threshold(item.0, item.1, item.2, item.3, member, step.body)
-                            )
-                        },
-                        None => state <~ {
-                            row_predicates: array::push(
-                                state.row_predicates,
-                                row_expression(step.body, member, False)
-                            )
-                        },
-                    }
-                } else {
-                    if expression_kind(step.body) != "binary" {
-                        fail!(
-                            "model filter requires a single comparison with a member on the left and a parameter on the right"
-                        )
-                    } else {
-                        ()
-                    };
-                    let expr = codec::decode@[Binary](step.body).unwrap!();
-                    if expr.kind != "binary" {
-                        fail!("predicate requires a typed comparison")
-                    } else {
-                        ()
-                    };
-                    if expr.op == "&&" || expr.op == "||" {
-                        state <~ {
-                            row_predicates: array::push(
-                                state.row_predicates,
-                                row_expression(step.body, member, False)
-                            )
-                        }
-                    } else {
-                        let op = match comparison_filter_op(expr.op) {
-                            Some(op) => if expression_kind(expr.left) == "member" && expression_kind(expr.right) == "parameter" {
-                                op
-                            } else {
-                                fail!(
-                                    "model filter requires a single comparison with a member on the left and a parameter on the right"
-                                )
-                            },
-                            None => fail!(
-                                "model filter requires a single comparison with a member on the left and a parameter on the right"
-                            ),
-                        };
-                        let field = member(expr.left);
-                        if field.kind == "dimension" {
-                            let parameter = codec::decode@[Parameter](expr.right).unwrap!();
-                            if parameter.kind != "parameter" || parameter.nullable || parameter.index < 0 {
-                                fail!(
-                                    "Nullable filter parameter requires explicit unwrap_or!(comparison, False) or True; aggregate thresholds require a nonnullable typed parameter"
-                                )
-                            } else {
-                                ()
-                            };
-                            state <~ {
-                                row_predicates: array::push(
-                                    state.row_predicates,
-                                    row_expression(step.body, member, False)
-                                )
-                            }
-                        } else {
-                            state <~ {
-                                predicate: array::push(
-                                    state.predicate,
-                                    aggregate_threshold(field, op, expr.right)
-                                )
-                            }
-                        }
+                match threshold_expression(step.body, member, None) {
+                    Some(threshold) => state <~ {predicate: array::push(state.predicate, threshold)},
+                    None => state <~ {
+                        row_predicates: array::push(state.row_predicates, row_expression(step.body, member, False))
                     }
                 }
             } else if step.kind == "project" {
@@ -1307,7 +1173,7 @@ def check_leaf: Fn(
                 };
                 let projections = array::fold(
                     record.fields,
-                    [].ty!(Array(Projection)),
+                    [].ty!(Array(typed::Projection)),
                     fn(fields, field) {
                         if !qb::is_sql_identifier(field.name) || array::any(
                             fields,
@@ -1345,7 +1211,7 @@ def check_leaf: Fn(
                                 kind: m.kind,
                                 id: m.id,
                                 not_none: required
-                            }.ty!(Projection)
+                            }.ty!(typed::Projection)
                         )
                     }
                 );
@@ -1442,7 +1308,7 @@ def check_leaf: Fn(
                             } else {
                                 let m = member(term.value);
                                 {name: "", node: m.node, kind: m.kind, id: m.id, not_none: False}.ty!(
-                                    Projection
+                                    typed::Projection
                                 )
                             };
                             {
@@ -1450,7 +1316,7 @@ def check_leaf: Fn(
                                 kind: selected.kind,
                                 id: selected.id,
                                 direction: term.direction
-                            }.ty!(Order)
+                            }.ty!(typed::Order)
                         }
                     );
                     state <~ {ordered: True, order_by: terms}
@@ -1516,24 +1382,20 @@ def check_leaf: Fn(
         projections: state.projections,
         nodes,
         edges: state.edges,
-        existence: state.existence,
+        existence: Some(state.existence),
         predicate: state.predicate,
         row_predicates: state.row_predicates,
         order_by: state.order_by,
         take,
         identity: state.identity
-    }.ty!(LoweredRequest);
+    }.ty!(typed::Request);
     let dialect = match envelope.dialect { Some(value) => value, None => typed::Dialect::Sqlite };
     let lowered = match request.pair {
-        None => typed::check_type(payload, catalog, codec::encode(lowered_request), dialect),
+        None => typed::check_type(payload, catalog, lowered_request, dialect),
         Some(roots) => pair::check_type(
             payload,
             catalog,
-            codec::encode(
-                {request: lowered_request, left: roots.left, right: roots.right, rank: state.rank}.ty!(
-                    PairRequest
-                )
-            ),
+            {request: lowered_request, left: roots.left, right: roots.right, rank: state.rank}.ty!(pair::Input),
             dialect
         ),
     };

@@ -21,35 +21,21 @@ type Pair = struct {op:String,left:Value,right:Value,align_by:Array(Alignment),s
 type Subtract = struct {op:String,minuend:qb::PairSide,subtrahend:qb::PairSide,direction:qb::Ordering,take:Int};
 type Ratio = struct {op:String,numerator:qb::PairSide,denominator:qb::PairSide,direction:qb::Ordering,take:Int};
 type Growth = struct {op:String,current:qb::PairSide,baseline:qb::PairSide,direction:qb::Ordering,take:Int};
-type Comparison = struct {kind:String,node:String,dimension:String,op:edsl::FilterOp,parameter:Int,input_type:intent::ResultType,subnet:Option(String)};
-type Null = struct {kind:String,node:String,dimension:String,present:Bool};
-type MemberPredicate = struct {kind:String,node:String,dimension:String,member:String,op:edsl::FilterOp};
-type DefaultPredicate = struct {kind:String,value:Value,parameter:Int};
-type Boolean = struct {kind:String,left:Value,right:Value};
 type Column = struct {name:String,type:intent::ResultType,logical:String,nullable:Bool};
 type Template = struct {sql:String,total_sql:Option(String),total_bindings:Option(Array(qb::Val)),bindings:Array(qb::Val),columns:Array(Column),max_rows:Int};
 
-def filter_nodes: Fn(Value) -> Array(String) = fn(value) {
+def filter_nodes: Fn(typed::RowPredicate) -> Array(String) = fn(value) {
     match value {
-        Value::Object(fields) => match dict::get(fields,"kind") {
-            Some(Value::String("comparison")) => [codec::decode@[Comparison](value).unwrap!().node],
-            Some(Value::String("null")) => [codec::decode@[Null](value).unwrap!().node],
-            Some(Value::String("mapped_comparison")) => [codec::decode@[MemberPredicate](value).unwrap!().node],
-            Some(Value::String("default")) => filter_nodes(codec::decode@[DefaultPredicate](value).unwrap!().value),
-            Some(Value::String(kind)) => if kind == "and" || kind == "or" {
-                let b=codec::decode@[Boolean](value).unwrap!();
-                array::concat([filter_nodes(b.left),filter_nodes(b.right)])
-            } else {
-                fail!("unsupported pair row predicate", value)
-            },
-            _ => fail!("unsupported pair row predicate", value),
-        },
-        _ => fail!("invalid model row predicate"),
+        typed::RowPredicate::Comparison(predicate) => [predicate.node],
+        typed::RowPredicate::Null(predicate) => [predicate.node],
+        typed::RowPredicate::MappedComparison(predicate) => [predicate.node],
+        typed::RowPredicate::Default(predicate) => filter_nodes(predicate.value),
+        typed::RowPredicate::And(predicate) => array::concat([filter_nodes(predicate.left), filter_nodes(predicate.right)]),
+        typed::RowPredicate::Or(predicate) => array::concat([filter_nodes(predicate.left), filter_nodes(predicate.right)]),
     }
 };
 
-def check_type: Fn(edsl::PreparedPayload,Array(typed::Dataset),Value,typed::Dialect) -> Value = fn(payload,catalog,input,dialect) {
-    let spec=codec::decode@[Input](input).unwrap!();
+def check_type: Fn(edsl::PreparedPayload,Array(typed::Dataset),Input,typed::Dialect) -> Value = fn(payload,catalog,spec,dialect) {
     let request=spec.request;
     let take=match request.take {Some(n)=>qb::public_take(n),None=>fail!("pair ranking requires a terminal take")};
     let component=fn(root:String) {
@@ -164,4 +150,4 @@ def check_type: Fn(edsl::PreparedPayload,Array(typed::Dataset),Value,typed::Dial
     codec::encode({sql: pair_sql, total_sql: match total_query { Some(query) => Some(query.sql), None => None },
             total_bindings: match total_query { Some(query) => Some(query.bindings), None => None },bindings:query.bindings,columns:public_columns,max_rows:qb::result_bound(ast)}.ty!(Template))
 };
-pub use self::{Rank,check_type};
+pub use self::{Rank,Input,check_type};

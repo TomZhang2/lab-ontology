@@ -81,8 +81,7 @@ type Threshold = struct {
     parameter: Int,
     input_type: intent::ResultType,
 };
-type RowPredicate = struct {
-    kind: String,
+type ComparisonPredicate = struct {
     node: String,
     dimension: String,
     op: edsl::FilterOp,
@@ -91,29 +90,33 @@ type RowPredicate = struct {
     subnet: Option(String)
 };
 type NullPredicate = struct {
-    kind: String,
     node: String,
     dimension: String,
     present: Bool
 };
 type MemberPredicate = struct {
-    kind: String,
     node: String,
     dimension: String,
     member: String,
     op: edsl::FilterOp
 };
 type DefaultPredicate = struct {
-    kind: String,
-    value: Value,
+    value: RowPredicate,
     parameter: Int
 };
 type BooleanPredicate = struct {
-    kind: String,
-    left: Value,
-    right: Value
+    left: RowPredicate,
+    right: RowPredicate
 };
-type Existence = struct { anchor: String, peer: edsl::GraphNode, edge: edsl::GraphEdge, predicate: Value };
+type RowPredicate = enum {
+    Comparison(ComparisonPredicate),
+    Null(NullPredicate),
+    MappedComparison(MemberPredicate),
+    Default(DefaultPredicate),
+    And(BooleanPredicate),
+    Or(BooleanPredicate),
+};
+type Existence = struct { anchor: String, peer: edsl::GraphNode, edge: edsl::GraphEdge, predicate: RowPredicate };
 type Request = struct {
     existence: Option(Array(Existence)),
     node: String,
@@ -121,7 +124,7 @@ type Request = struct {
     edges: Array(edsl::GraphEdge),
     projections: Array(Projection),
     predicate: Array(Threshold),
-    row_predicates: Array(Value),
+    row_predicates: Array(RowPredicate),
     order_by: Array(Order),
     take: Option(Int),
     identity: Array(String),
@@ -478,311 +481,299 @@ def row_predicate: Fn(
     Array(Dataset),
     qb::BuildCtx,
     qb::Plan,
-    Value
+    RowPredicate
 ) -> (qb::BuildCtx, qb::Expr) = fn(payload, nodes, catalog, ctx, plan, value) {
-    let kind = match value {
-        Value::Object(fields) => match dict::get(fields, "kind") {
-            Some(Value::String(kind)) => kind,
-            _ => fail!("row predicate requires a kind"),
+    match value {
+        RowPredicate::Default(expression) => {
+            let inner = row_predicate(payload, nodes, catalog, ctx, plan, expression.value);
+            (
+                inner.0,
+                qb::scalar(
+                    qb::ScalarFunction::If,
+                    [
+                        qb::scalar(qb::ScalarFunction::IsNotNull, [inner.1]),
+                        inner.1,
+                        qb::Expr::Parameter(expression.parameter)
+                    ]
+                )
+            )
         },
-        _ => fail!("row predicate requires an object"),
-    };
-    if kind == "default" {
-        let expression = codec::decode@[DefaultPredicate](value).unwrap!();
-        let inner = row_predicate(payload, nodes, catalog, ctx, plan, expression.value);
-        (
-            inner.0,
-            qb::scalar(
-                qb::ScalarFunction::If,
-                [
-                    qb::scalar(qb::ScalarFunction::IsNotNull, [inner.1]),
-                    inner.1,
-                    qb::Expr::Parameter(expression.parameter)
-                ]
-            )
-        )
-    } else if kind == "and" || kind == "or" {
-        let expression = codec::decode@[BooleanPredicate](value).unwrap!();
-        let left = row_predicate(payload, nodes, catalog, ctx, plan, expression.left);
-        let right = row_predicate(payload, nodes, catalog, left.0, plan, expression.right);
-        (
-            right.0,
-            qb::scalar(
-                if kind == "and" {
-                    qb::ScalarFunction::And
-                } else {
-                    qb::ScalarFunction::Or
-                },
-                [left.1, right.1]
-            )
-        )
-    } else if kind == "mapped_comparison" {
-        let predicate = codec::decode@[MemberPredicate](value).unwrap!();
-        let node = match array::find(
-            nodes,
-            fn(n) {
-                n.id == predicate.node
-            }
-        ) {
-            Some(n) => n,
-            None => fail!("unknown membership node", predicate.node)
-        };
-        let owner = match array::find(
-            payload.entities,
-            fn(e) {
-                e.id == node.entity
-            }
-        ) {
-            Some(e) => e.index,
-            None => fail!("unknown membership dataset", node.entity)
-        };
-        let dimension = match array::find(
-            payload.dimensions,
-            fn(d) {
-                d.entity == owner && d.id == predicate.dimension
-            }
-        ) {
-            Some(d) => d,
-            None => fail!("unknown semantic membership dimension", predicate.dimension)
-        };
-        if !dimension.authorized || !dimension.filterable || dimension.canonical_values == [] || !array::any(
-            dimension.ops,
-            fn(op) {
-                op == predicate.op
-            }
-        ) || (predicate.op != edsl::FilterOp::Eq && predicate.op != edsl::FilterOp::Ne) {
-            fail!(
-                "semantic comparison requires an authorized mapped equality dimension",
-                predicate.dimension
-            )
-        } else {
-            ()
-        };
-        let scoped = payload <~ {
-            entities: array::map(
+        RowPredicate::And(expression) => combine_predicates(payload, nodes, catalog, ctx, plan, expression, qb::ScalarFunction::And),
+        RowPredicate::Or(expression) => combine_predicates(payload, nodes, catalog, ctx, plan, expression, qb::ScalarFunction::Or),
+        RowPredicate::MappedComparison(predicate) => {
+            let node = match array::find(
+                nodes,
+                fn(n) {
+                    n.id == predicate.node
+                }
+            ) {
+                Some(n) => n,
+                None => fail!("unknown membership node", predicate.node)
+            };
+            let owner = match array::find(
                 payload.entities,
                 fn(e) {
-                    if e.index == owner {
-                        e <~ {source: e.source <~ {alias: node.id}}
-                    } else {
-                        e
-                    }
+                    e.id == node.entity
                 }
-            )
-        };
-        edsl::filter_value_with_context(
-            ctx,
-            scoped,
-            dimension,
-            predicate.op,
-            edsl::FilterInput::Text(predicate.member)
-        )
-    } else if kind == "null" {
-        let predicate = codec::decode@[NullPredicate](value).unwrap!();
-        let node = match array::find(
-            nodes,
-            fn(n) {
-                n.id == predicate.node
-            }
-        ) {
-            Some(n) => n,
-            None => fail!("unknown filter node", predicate.node)
-        };
-        let dataset = match array::find(
-            catalog,
-            fn(d) {
-                d.id == node.entity
-            }
-        ) {
-            Some(d) => d,
-            None => fail!("unpublished filter Dataset", node.entity)
-        };
-        let published = match array::find(
-            dataset.members,
-            fn(m) {
-                m.kind == "dimension" && m.id == predicate.dimension
-            }
-        ) {
-            Some(m) => m,
-            None => fail!("unknown published query dimension", predicate.dimension)
-        };
-        let owner = match array::find(
-            payload.entities,
-            fn(e) {
-                e.id == node.entity
-            }
-        ) {
-            Some(e) => e.index,
-            None => fail!("unknown filter Dataset", node.entity)
-        };
-        let dimension = match array::find(
-            payload.dimensions,
-            fn(d) {
-                d.id == predicate.dimension && d.entity == owner
-            }
-        ) {
-            Some(d) => d,
-            None => fail!("unknown query dimension", predicate.dimension)
-        };
-        if !dimension.authorized || !dimension.filterable {
-            fail!("dimension does not support filtering", predicate.dimension)
-        } else {
-            ()
-        };
-        let scoped = payload <~ {
-            entities: array::map(
-                payload.entities,
-                fn(e) {
-                    if e.index == owner {
-                        e <~ {source: e.source <~ {alias: node.id}}
-                    } else {
-                        e
-                    }
+            ) {
+                Some(e) => e.index,
+                None => fail!("unknown membership dataset", node.entity)
+            };
+            let dimension = match array::find(
+                payload.dimensions,
+                fn(d) {
+                    d.entity == owner && d.id == predicate.dimension
                 }
-            )
-        };
-        let output = edsl::dimension_output_with_context(ctx, scoped, dimension);
-        if !intent::expression_nullable(payload, output.0, plan, output.1) {
-            fail!(
-                "null filter requires an optional dimension member in this relation context",
-                predicate.dimension
-            )
-        } else {
-            ()
-        };
-        let present = qb::is_not_null(output.1);
-        (
-            output.0,
-            if predicate.present {
-                present
+            ) {
+                Some(d) => d,
+                None => fail!("unknown semantic membership dimension", predicate.dimension)
+            };
+            if !dimension.authorized || !dimension.filterable || dimension.canonical_values == [] || !array::any(
+                dimension.ops,
+                fn(op) {
+                    op == predicate.op
+                }
+            ) || (predicate.op != edsl::FilterOp::Eq && predicate.op != edsl::FilterOp::Ne) {
+                fail!(
+                    "semantic comparison requires an authorized mapped equality dimension",
+                    predicate.dimension
+                )
             } else {
-                qb::scalar(qb::ScalarFunction::Not, [present])
-            }
-        )
-    } else if kind == "comparison" {
-        let predicate = codec::decode@[RowPredicate](value).unwrap!();
-        let node = match array::find(
-            nodes,
-            fn(n) {
-                n.id == predicate.node
-            }
-        ) {
-            Some(n) => n,
-            None => fail!("unknown filter node", predicate.node)
-        };
-        let dataset = match array::find(
-            catalog,
-            fn(d) {
-                d.id == node.entity
-            }
-        ) {
-            Some(d) => d,
-            None => fail!("unpublished filter Dataset", node.entity)
-        };
-        let owner = match array::find(
-            payload.entities,
-            fn(e) {
-                e.id == node.entity
-            }
-        ) {
-            Some(e) => e.index,
-            None => fail!("unknown filter Dataset", node.entity)
-        };
-        let available = dataset.members;
-        let published = match array::find(
-            available,
-            fn(m) {
-                m.kind == "dimension" && m.id == predicate.dimension
-            }
-        ) {
-            Some(m) => m,
-            None => fail!("unknown published query dimension", predicate.dimension),
-        };
-        let dimension = match array::find(
-            payload.dimensions,
-            fn(d) {
-                d.id == predicate.dimension && d.entity == owner
-            }
-        ) {
-            Some(d) => d,
-            None => fail!("unknown query dimension", predicate.dimension),
-        };
-        if !dimension.authorized || !dimension.filterable || !array::any(
-            dimension.ops,
-            fn(op) {
-                op == predicate.op
-            }
-        ) {
-            fail!(
-                "dimension does not support this filter operation",
-                predicate.dimension,
-                predicate.op
+                ()
+            };
+            let scoped = payload <~ {
+                entities: array::map(
+                    payload.entities,
+                    fn(e) {
+                        if e.index == owner {
+                            e <~ {source: e.source <~ {alias: node.id}}
+                        } else {
+                            e
+                        }
+                    }
+                )
+            };
+            edsl::filter_value_with_context(
+                ctx,
+                scoped,
+                dimension,
+                predicate.op,
+                edsl::FilterInput::Text(predicate.member)
             )
-        } else {
-            ()
-        };
-        if predicate.parameter < 0 || !(
-            predicate.input_type == published.storage || published.storage == intent::ResultType::Float && predicate.input_type == intent::ResultType::Int
-        ) {
-            fail!(
-                "filter parameter type does not match dimension",
-                predicate.dimension,
-                predicate.input_type
-            )
-        } else {
-            ()
-        };
-        let scoped = payload <~ {
-            entities: array::map(
+        },
+        RowPredicate::Null(predicate) => {
+            let node = match array::find(
+                nodes,
+                fn(n) {
+                    n.id == predicate.node
+                }
+            ) {
+                Some(n) => n,
+                None => fail!("unknown filter node", predicate.node)
+            };
+            let dataset = match array::find(
+                catalog,
+                fn(d) {
+                    d.id == node.entity
+                }
+            ) {
+                Some(d) => d,
+                None => fail!("unpublished filter Dataset", node.entity)
+            };
+            let published = match array::find(
+                dataset.members,
+                fn(m) {
+                    m.kind == "dimension" && m.id == predicate.dimension
+                }
+            ) {
+                Some(m) => m,
+                None => fail!("unknown published query dimension", predicate.dimension)
+            };
+            let owner = match array::find(
                 payload.entities,
                 fn(e) {
-                    if e.index == owner {
-                        e <~ {source: e.source <~ {alias: node.id}}
-                    } else {
-                        e
+                    e.id == node.entity
+                }
+            ) {
+                Some(e) => e.index,
+                None => fail!("unknown filter Dataset", node.entity)
+            };
+            let dimension = match array::find(
+                payload.dimensions,
+                fn(d) {
+                    d.id == predicate.dimension && d.entity == owner
+                }
+            ) {
+                Some(d) => d,
+                None => fail!("unknown query dimension", predicate.dimension)
+            };
+            if !dimension.authorized || !dimension.filterable {
+                fail!("dimension does not support filtering", predicate.dimension)
+            } else {
+                ()
+            };
+            let scoped = payload <~ {
+                entities: array::map(
+                    payload.entities,
+                    fn(e) {
+                        if e.index == owner {
+                            e <~ {source: e.source <~ {alias: node.id}}
+                        } else {
+                            e
+                        }
                     }
+                )
+            };
+            let output = edsl::dimension_output_with_context(ctx, scoped, dimension);
+            if !intent::expression_nullable(payload, output.0, plan, output.1) {
+                fail!(
+                    "null filter requires an optional dimension member in this relation context",
+                    predicate.dimension
+                )
+            } else {
+                ()
+            };
+            let present = qb::is_not_null(output.1);
+            (
+                output.0,
+                if predicate.present {
+                    present
+                } else {
+                    qb::scalar(qb::ScalarFunction::Not, [present])
                 }
             )
-        };
-        let output = edsl::dimension_output_with_context(ctx, scoped, dimension);
-        if predicate.op == edsl::FilterOp::InSubnet || predicate.op == edsl::FilterOp::NotInSubnet {
-            let subnet = match predicate.subnet {
-                Some(value) => value,
-                None => fail!("subnet filter requires a CIDR string")
+        },
+        RowPredicate::Comparison(predicate) => {
+            let node = match array::find(
+                nodes,
+                fn(n) {
+                    n.id == predicate.node
+                }
+            ) {
+                Some(n) => n,
+                None => fail!("unknown filter node", predicate.node)
             };
-            edsl::subnet_condition(output.0, dimension, output.1, predicate.op, edsl::FilterInput::Ipv4Subnet(subnet))
-        } else if array::any(
-            [
-                edsl::FilterOp::Contains,
-                edsl::FilterOp::NotContains,
-                edsl::FilterOp::StartsWith,
-                edsl::FilterOp::EndsWith
-            ],
-            fn(op) {
-                op == predicate.op
+            let dataset = match array::find(
+                catalog,
+                fn(d) {
+                    d.id == node.entity
+                }
+            ) {
+                Some(d) => d,
+                None => fail!("unpublished filter Dataset", node.entity)
+            };
+            let owner = match array::find(
+                payload.entities,
+                fn(e) {
+                    e.id == node.entity
+                }
+            ) {
+                Some(e) => e.index,
+                None => fail!("unknown filter Dataset", node.entity)
+            };
+            let available = dataset.members;
+            let published = match array::find(
+                available,
+                fn(m) {
+                    m.kind == "dimension" && m.id == predicate.dimension
+                }
+            ) {
+                Some(m) => m,
+                None => fail!("unknown published query dimension", predicate.dimension),
+            };
+            let dimension = match array::find(
+                payload.dimensions,
+                fn(d) {
+                    d.id == predicate.dimension && d.entity == owner
+                }
+            ) {
+                Some(d) => d,
+                None => fail!("unknown query dimension", predicate.dimension),
+            };
+            if !dimension.authorized || !dimension.filterable || !array::any(
+                dimension.ops,
+                fn(op) {
+                    op == predicate.op
+                }
+            ) {
+                fail!(
+                    "dimension does not support this filter operation",
+                    predicate.dimension,
+                    predicate.op
+                )
+            } else {
+                ()
+            };
+            if predicate.parameter < 0 || !(
+                predicate.input_type == published.storage || published.storage == intent::ResultType::Float && predicate.input_type == intent::ResultType::Int
+            ) {
+                fail!(
+                    "filter parameter type does not match dimension",
+                    predicate.dimension,
+                    predicate.input_type
+                )
+            } else {
+                ()
+            };
+            let scoped = payload <~ {
+                entities: array::map(
+                    payload.entities,
+                    fn(e) {
+                        if e.index == owner {
+                            e <~ {source: e.source <~ {alias: node.id}}
+                        } else {
+                            e
+                        }
+                    }
+                )
+            };
+            let output = edsl::dimension_output_with_context(ctx, scoped, dimension);
+            if predicate.op == edsl::FilterOp::InSubnet || predicate.op == edsl::FilterOp::NotInSubnet {
+                let subnet = match predicate.subnet {
+                    Some(value) => value,
+                    None => fail!("subnet filter requires a CIDR string")
+                };
+                edsl::subnet_condition(output.0, dimension, output.1, predicate.op, edsl::FilterInput::Ipv4Subnet(subnet))
+            } else if array::any(
+                [
+                    edsl::FilterOp::Contains,
+                    edsl::FilterOp::NotContains,
+                    edsl::FilterOp::StartsWith,
+                    edsl::FilterOp::EndsWith
+                ],
+                fn(op) {
+                    op == predicate.op
+                }
+            ) {
+                edsl::open_condition_with_context(
+                    output.0,
+                    output.1,
+                    predicate.op,
+                    qb::Expr::Parameter(predicate.parameter)
+                )
+            } else {
+                let op = match predicate.op {
+                    edsl::FilterOp::Eq => qb::ScalarFunction::Eq,
+                    edsl::FilterOp::Ne => qb::ScalarFunction::Ne,
+                    edsl::FilterOp::Gt => qb::ScalarFunction::Gt,
+                    edsl::FilterOp::Ge => qb::ScalarFunction::Ge,
+                    edsl::FilterOp::Lt => qb::ScalarFunction::Lt,
+                    edsl::FilterOp::Le => qb::ScalarFunction::Le,
+                    _ => fail!("unsupported symbolic dimension operation", predicate.op),
+                };
+                (output.0, qb::scalar(op, [output.1, qb::Expr::Parameter(predicate.parameter)]))
             }
-        ) {
-            edsl::open_condition_with_context(
-                output.0,
-                output.1,
-                predicate.op,
-                qb::Expr::Parameter(predicate.parameter)
-            )
-        } else {
-            let op = match predicate.op {
-                edsl::FilterOp::Eq => qb::ScalarFunction::Eq,
-                edsl::FilterOp::Ne => qb::ScalarFunction::Ne,
-                edsl::FilterOp::Gt => qb::ScalarFunction::Gt,
-                edsl::FilterOp::Ge => qb::ScalarFunction::Ge,
-                edsl::FilterOp::Lt => qb::ScalarFunction::Lt,
-                edsl::FilterOp::Le => qb::ScalarFunction::Le,
-                _ => fail!("unsupported symbolic dimension operation", predicate.op),
-            };
-            (output.0, qb::scalar(op, [output.1, qb::Expr::Parameter(predicate.parameter)]))
-        }
-    } else {
-        fail!("unsupported row predicate", kind)
+        },
     }
+};
+
+def combine_predicates: Fn(
+    edsl::PreparedPayload, Array(edsl::GraphNode), Array(Dataset), qb::BuildCtx, qb::Plan,
+    BooleanPredicate, qb::ScalarFunction
+) -> (qb::BuildCtx, qb::Expr) = fn(payload, nodes, catalog, ctx, plan, expression, op) {
+    let left = row_predicate(payload, nodes, catalog, ctx, plan, expression.left);
+    let right = row_predicate(payload, nodes, catalog, left.0, plan, expression.right);
+    (right.0, qb::scalar(op, [left.1, right.1]))
 };
 
 pub type Dialect = enum { Sqlite, Postgres, Uql };
@@ -810,13 +801,12 @@ pub def build_query_projected: Fn(Dialect, qb::QueryAst, Array(String), Array((S
     }
 };
 
-def check_type: Fn(edsl::PreparedPayload, Array(Dataset), Value, Dialect) -> Value = fn(
+def check_type: Fn(edsl::PreparedPayload, Array(Dataset), Request, Dialect) -> Value = fn(
     payload,
     catalog,
-    input,
+    request,
     dialect
 ) {
-    let request = codec::decode@[Request](input).unwrap!();
     let existence = match request.existence { Some(value) => value, None => [] };
     let outer_nodes = array::filter(request.nodes, fn(node) {
         !array::any(existence, fn(spec) { spec.peer.id == node.id })
@@ -1240,3 +1230,5 @@ def aggregate_threshold: Fn(edsl::PreparedPayload, qb::Plan, Threshold) -> qb::P
 pub use self::{aggregate_threshold};
 
 pub use self::{Existence};
+
+pub use self::{Projection, Order, Threshold, RowPredicate, ComparisonPredicate, NullPredicate, MemberPredicate, DefaultPredicate, BooleanPredicate};

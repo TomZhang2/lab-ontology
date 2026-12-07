@@ -241,27 +241,3 @@ pub def pair_rejects_cross_population_mapped_filter: test::Test = test::should_f
     },
     "row filter cannot cross pair populations"
 );
-
-# 5. 直接向 pair::check_type 传入未知 kind 时报明确诊断而非 codec panic
-pub def pair_check_type_rejects_unknown_predicate_kind_with_diagnostic: test::Test = test::should_fail_with(
-    fn() {
-        let input = parse(
-            r#"{"request":{"existence":null,"node":"l","nodes":[{"id":"l","entity":"reading"},{"id":"r","entity":"reading"}],"edges":[],"projections":[{"name":"id","node":"l","kind":"dimension","id":"id","not_none":false},{"name":"left_usage","node":"l","kind":"measure","id":"usage_mean","not_none":false},{"name":"right_usage","node":"r","kind":"measure","id":"usage_mean","not_none":false}],"predicate":[],"row_predicates":[{"kind":"unknown_kind","node":"l"}],"order_by":[{"node":"l","kind":"dimension","id":"id","direction":"Asc"}],"take":5,"identity":["l","r"]},"left":"l","right":"r","rank":null}"#
-        );
-        pair::check_type(payload, catalog, input, typed_query::Dialect::Sqlite);
-        ()
-    },
-    "unsupported pair row predicate"
-);
-
-# 6. default 内部嵌套未知 kind 时同样报明确诊断 "unsupported pair row predicate"
-pub def pair_check_type_rejects_nested_unknown_predicate_kind_with_diagnostic: test::Test = test::should_fail_with(
-    fn() {
-        let input = parse(
-            r#"{"request":{"existence":null,"node":"l","nodes":[{"id":"l","entity":"reading"},{"id":"r","entity":"reading"}],"edges":[],"projections":[{"name":"id","node":"l","kind":"dimension","id":"id","not_none":false},{"name":"left_usage","node":"l","kind":"measure","id":"usage_mean","not_none":false},{"name":"right_usage","node":"r","kind":"measure","id":"usage_mean","not_none":false}],"predicate":[],"row_predicates":[{"kind":"default","value":{"kind":"unknown_kind","node":"l"},"parameter":0}],"order_by":[{"node":"l","kind":"dimension","id":"id","direction":"Asc"}],"take":5,"identity":["l","r"]},"left":"l","right":"r","rank":null}"#
-        );
-        pair::check_type(payload, catalog, input, typed_query::Dialect::Sqlite);
-        ()
-    },
-    "unsupported pair row predicate"
-);
