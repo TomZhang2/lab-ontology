@@ -23,7 +23,7 @@ export function registerUqlShims(db) {
     register('mod', (a, b) => a % b);
     register('concat', (...values) => values.join(''));
     register('char_length', value => Array.from(value).length);
-    register('regexp_count', (value, pattern) => [...value.matchAll(new RegExp(pattern, 'g'))].length);
+    register('regexp', (pattern, value) => Number(new RegExp(pattern).test(value)));
     register('date_trunc', (unit, value) => {
         assert.ok(unit === 'day' || unit === 'month');
         const start = unit === 'month' ? utcMonthStart(parseUtcDate(value)) : parseUtcDate(value);

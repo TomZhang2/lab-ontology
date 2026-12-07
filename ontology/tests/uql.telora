@@ -171,8 +171,8 @@ pub def documented_string_functions_and_direct_lower: test::Test = test::should_
         if scalar(qb::ScalarFunction::Length, [id]) != "char_length(`select`.`id`)" {
             fail!("length lost its char_length form", scalar(qb::ScalarFunction::Length, [id]))
         } else { () };
-        if scalar(qb::ScalarFunction::RegexMatch, [id, needle.1]) != "(regexp_count(`select`.`id`, ?) > 0)" {
-            fail!("regex match lost its regexp_count form", scalar(qb::ScalarFunction::RegexMatch, [id, needle.1]))
+        if scalar(qb::ScalarFunction::RegexMatch, [id, needle.1]) != "(`select`.`id` REGEXP ?)" {
+            fail!("regex match lost its REGEXP predicate", scalar(qb::ScalarFunction::RegexMatch, [id, needle.1]))
         } else { () };
         # The engine's lower() folds A-Z only, matching the AST contract.
         if scalar(qb::ScalarFunction::Lower, [needle.1]) != "lower(?)" {
