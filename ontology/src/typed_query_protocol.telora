@@ -1460,6 +1460,9 @@ pub def cast_target_nullable: Fn(Type, String) -> Bool = fn(target_shape, name) 
         None => fail!("unknown cast target field", name),
     }
 };
+def device_count_name: String = "device_count";
+def cast_measures: Array(CastMember) = [{name: device_count_name, type_name: "Int"}.ty!(CastMember)];
+
 pub def cast_contract: Fn(DeviceCast, Array(typed::PublishedType)) -> CastContract = fn(cast, public_types) {
     let dimensions = array::map(types::describe(cast.target_shape).fields, fn(field) {
         let info = types::describe(field.ty);
@@ -1475,7 +1478,7 @@ pub def cast_contract: Fn(DeviceCast, Array(typed::PublishedType)) -> CastContra
         {name: field.name, type_name}.ty!(CastMember)
     });
     {target: cast.target, source: cast.symbol, dimensions,
-        measures: [{name: "device_count", type_name: "Int"}.ty!(CastMember)]}.ty!(CastContract)
+        measures: cast_measures}.ty!(CastContract)
 };
 type CastTarget = struct { target: String };
 
@@ -1513,6 +1516,24 @@ def lower_cast: Fn(Intent, Array(DeviceCast)) -> (Intent, Option(DeviceCast)) = 
             }) {
                 Some(mapping) => mapping,
                 None => fail!("no published cast for this source and target", step.body),
+            };
+            match projection {
+                None => (),
+                Some(p) => {
+                    let fields = codec::decode@[Record](p.body).unwrap!().fields;
+                    match array::find(fields, fn(field) {
+                        if wire_kind(field.value) == "output" {
+                            let key = codec::decode@[Output](field.value).unwrap!();
+                            array::any(cast_measures, fn(measure) { measure.name == key.name })
+                        } else { False }
+                    }) {
+                        None => (),
+                        Some(field) => fail!(
+                            "cast measure requires aggregation after union_all. Use device_count() after aligning and merging device branches, or project a published source count for one dataset",
+                            field.value
+                        ),
+                    }
+                },
             };
             let field = fn(name: String, member: String) {
                 {name, value: codec::encode({kind: "member", node: node.id, member}.ty!(Member))}.ty!(Field)
@@ -1872,7 +1893,7 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
                     } else {
                         let agg = codec::decode@[Call](field.value).unwrap!();
                         let count = agg.kind == "call" && agg.args == [] &&
-                            (agg.name == "count" || (agg.name == "device_count" && alignment_target != None));
+                            (agg.name == "count" || (agg.name == device_count_name && alignment_target != None));
                         let sum = agg.kind == "call" && agg.name == "sum" && array::length(agg.args) == 1;
                         let result: UnionColumn = {name: field.name, type: intent::ResultType::Int, logical: "Int", nullable: False};
                         if count && array::any(payload.profile.allowed_aggregates, fn(op) { op == qb::AggregateFunction::Count }) {
