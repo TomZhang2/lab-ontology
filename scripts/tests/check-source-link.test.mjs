@@ -632,6 +632,9 @@ test('checkSourceLink reconciles unit sets with mutually exclusive buckets, conf
           { name: 'debt_mismatch', column: 'debt_mismatch', scalar: 'Float', nullable: true, unit: kb },
           { name: 'debt_bad_kind', column: 'debt_bad_kind', scalar: 'Float', nullable: true, unit: kb },
           { name: 'model_only', column: 'model_only', scalar: 'Float', nullable: true, unit: pktRate },
+          { name: 'debt_model_only', column: 'debt_model_only', scalar: 'Float', nullable: true, unit: pktRate },
+          { name: 'debt_model_only_bad_assumed', column: 'debt_model_only_bad_assumed', scalar: 'Float', nullable: true, unit: pktRate },
+          { name: 'no_unit_col', column: 'no_unit_col', scalar: 'Float', nullable: true, unit: null },
           { name: 'conflict_col', column: 'conflict_col', scalar: 'Int', nullable: true, unit: mb },
         ],
         roles: [],
@@ -669,6 +672,9 @@ test('checkSourceLink reconciles unit sets with mutually exclusive buckets, conf
             { name: 'debt_mismatch', type: { type: 'double' }, nullable: 'Y', isPK: 'N', unitName: 'megabyte', unitType: 'data_size', properties: {} },
             { name: 'debt_bad_kind', type: { type: 'double' }, nullable: 'Y', isPK: 'N', unitName: 'megabyte', unitType: 'data_size', properties: {} },
             { name: 'model_only', type: { type: 'double' }, nullable: 'Y', isPK: 'N', properties: {} },
+            { name: 'debt_model_only', type: { type: 'double' }, nullable: 'Y', isPK: 'N', properties: {} },
+            { name: 'debt_model_only_bad_assumed', type: { type: 'double' }, nullable: 'Y', isPK: 'N', properties: {} },
+            { name: 'no_unit_col', type: { type: 'double' }, nullable: 'Y', isPK: 'N', properties: {} },
             { name: 'conflict_col', type: { type: 'integer' }, nullable: 'Y', isPK: 'N', unitName: 'megabyte', unitType: 'data_size', properties: {} },
             { name: 'unmodeled_unit_col', type: { type: 'integer' }, nullable: 'Y', isPK: 'N', unitName: 'hertz', unitType: 'frequency', properties: {} },
           ],
@@ -682,7 +688,8 @@ test('checkSourceLink reconciles unit sets with mutually exclusive buckets, conf
         'T_UNIT.override_no_kind': { reason: 'active override without explicit kind' },
         'T_UNIT.override_bad_kind': { kind: 'mismatch', reason: 'stale: wrong kind' },
         'T_UNIT.matched_col': { kind: 'omit', reason: 'stale: already matches' },
-        'T_UNIT.model_only': { kind: 'omit', reason: 'stale: source has no unit' },
+        'T_UNIT.model_only': { kind: 'omit', reason: 'stale: wrong kind for model_only' },
+        'T_UNIT.no_unit_col': { kind: 'model_only', reason: 'stale: neither declares unit' },
         'T_UNIT.unmodeled_unit_col': { kind: 'omit', reason: 'stale: missing from model' },
         'T_UNIT.conflict_col': { kind: 'omit', reason: 'stale: model unit conflict' },
         'T_UNIT.ghost_col': { kind: 'omit', reason: 'stale: missing from catalog' },
@@ -690,6 +697,8 @@ test('checkSourceLink reconciles unit sets with mutually exclusive buckets, conf
       legacy_unit_debt: {
         'T_UNIT.debt_omit': { kind: 'omit', reason: 'active omit debt' },
         'T_UNIT.debt_mismatch': { kind: 'mismatch', reason: 'active mismatch debt' },
+        'T_UNIT.debt_model_only': { kind: 'model_only', assumed_unit: pktRate, reason: 'active model_only debt' },
+        'T_UNIT.debt_model_only_bad_assumed': { kind: 'model_only', assumed_unit: kb, reason: 'stale: wrong assumed_unit' },
         'T_UNIT.debt_bad_kind': { kind: 'omit', reason: 'stale: wrong kind' },
         'T_UNIT.override_omit': { kind: 'omit', reason: 'stale: overlaps unit_overrides' },
         'T_UNIT.matched_debt_col': { kind: 'mismatch', reason: 'stale: already matches' },
@@ -708,9 +717,10 @@ test('checkSourceLink reconciles unit sets with mutually exclusive buckets, conf
   assert.equal(result.summary.unitMismatches, 2); // mismatch_unlisted, debt_bad_kind
   assert.equal(result.summary.modelUnitConflicts, 1); // conflict_col
   assert.equal(result.summary.unitOverridesActive, 3); // override_omit, override_mismatch, override_no_kind
-  assert.equal(result.summary.unitDebtActive, 2); // debt_omit, debt_mismatch
-  assert.equal(result.summary.modelOnlyUnits, 1); // model_only
-  assert.equal(result.summary.staleEntries, 9);
+  assert.equal(result.summary.unitDebtActive, 3); // debt_omit, debt_mismatch, debt_model_only
+  assert.equal(result.summary.modelOnlyUnits, 3); // model_only, debt_model_only, debt_model_only_bad_assumed
+  assert.equal(result.summary.unverifiedModelOnlyUnits, 2); // model_only, debt_model_only_bad_assumed
+  assert.equal(result.summary.staleEntries, 11);
 
   const missingCols = result.errors.filter((e) => e.code === 'MISSING_MODEL_UNIT').map((e) => e.column).sort();
   assert.deepEqual(missingCols, ['omit_unlisted', 'override_bad_kind']);
@@ -720,6 +730,9 @@ test('checkSourceLink reconciles unit sets with mutually exclusive buckets, conf
   const mismatchCols = result.errors.filter((e) => e.code === 'UNIT_MISMATCH').map((e) => e.column).sort();
   assert.deepEqual(mismatchCols, ['debt_bad_kind', 'mismatch_unlisted']);
 
+  const modelOnlyCols = result.errors.filter((e) => e.code === 'MODEL_ONLY_UNIT').map((e) => e.column).sort();
+  assert.deepEqual(modelOnlyCols, ['debt_model_only_bad_assumed', 'model_only']);
+
   const conflictErrs = result.errors.filter((e) => e.code === 'MODEL_UNIT_CONFLICT');
   assert.equal(conflictErrs.length, 1);
   assert.equal(conflictErrs[0].column, 'conflict_col');
@@ -728,10 +741,11 @@ test('checkSourceLink reconciles unit sets with mutually exclusive buckets, conf
   const staleOverrides = new Map(
     result.errors.filter((e) => e.code === 'STALE_UNIT_OVERRIDE').map((e) => [e.key, e.reason]),
   );
-  assert.equal(staleOverrides.size, 6);
+  assert.equal(staleOverrides.size, 7);
   assert.equal(staleOverrides.get('T_UNIT.override_bad_kind'), 'entry kind "mismatch" does not match actual "omit"');
   assert.equal(staleOverrides.get('T_UNIT.matched_col'), 'model unit already matches source unit');
-  assert.equal(staleOverrides.get('T_UNIT.model_only'), 'source column has no unit');
+  assert.equal(staleOverrides.get('T_UNIT.model_only'), 'entry kind "omit" does not match actual "model_only"');
+  assert.equal(staleOverrides.get('T_UNIT.no_unit_col'), 'neither source nor model declares a unit');
   assert.equal(staleOverrides.get('T_UNIT.unmodeled_unit_col'), 'column no longer exists in model');
   assert.equal(staleOverrides.get('T_UNIT.conflict_col'), 'model column has conflicting units across datasets');
   assert.equal(staleOverrides.get('T_UNIT.ghost_col'), 'column missing from source catalog');
@@ -739,7 +753,11 @@ test('checkSourceLink reconciles unit sets with mutually exclusive buckets, conf
   const staleDebts = new Map(
     result.errors.filter((e) => e.code === 'STALE_UNIT_DEBT').map((e) => [e.key, e.reason]),
   );
-  assert.equal(staleDebts.size, 3);
+  assert.equal(staleDebts.size, 4);
+  assert.equal(
+    staleDebts.get('T_UNIT.debt_model_only_bad_assumed'),
+    'assumed_unit KB (data_size, scale=1000) does not match model unit packets/s (packet_rate, scale=1)',
+  );
   assert.equal(staleDebts.get('T_UNIT.debt_bad_kind'), 'entry kind "omit" does not match actual "mismatch"');
   assert.equal(staleDebts.get('T_UNIT.override_omit'), 'already covered by unit_overrides');
   assert.equal(staleDebts.get('T_UNIT.matched_debt_col'), 'model unit already matches source unit');
@@ -838,10 +856,12 @@ test('regression check on real icloud generation-contract, source_catalog, and s
   assert.equal(result.summary.unitMismatches, 0);
   assert.equal(result.summary.modelUnitConflicts, 0);
   assert.equal(result.summary.unitOverridesActive, 0);
-  assert.equal(result.summary.unitDebtActive, 0);
+  assert.equal(result.summary.unitDebtActive, 6);
   assert.equal(result.summary.modelOnlyUnits, 6);
+  assert.equal(result.summary.unverifiedModelOnlyUnits, 0);
   assert.equal(result.summary.errorsByCode.MISSING_MODEL_UNIT ?? 0, 0);
   assert.equal(result.summary.errorsByCode.UNIT_MISMATCH ?? 0, 0);
+  assert.equal(result.summary.errorsByCode.MODEL_ONLY_UNIT ?? 0, 0);
   assert.equal(result.summary.errorsByCode.MODEL_UNIT_CONFLICT ?? 0, 0);
   assert.equal(result.summary.errorsByCode.STALE_UNIT_OVERRIDE ?? 0, 0);
   assert.equal(result.summary.errorsByCode.STALE_UNIT_DEBT ?? 0, 0);
@@ -904,8 +924,9 @@ test('CLI check-source-link.mjs supports --json, --report-only, and exits 1 on e
   assert.equal(parsed.summary.unitMismatches, 0);
   assert.equal(parsed.summary.modelUnitConflicts, 0);
   assert.equal(parsed.summary.unitOverridesActive, 0);
-  assert.equal(parsed.summary.unitDebtActive, 0);
+  assert.equal(parsed.summary.unitDebtActive, 6);
   assert.equal(parsed.summary.modelOnlyUnits, 6);
+  assert.equal(parsed.summary.unverifiedModelOnlyUnits, 0);
   assert.equal(parsed.summary.nullableFkOneCardinality, 0);
   assert.equal(parsed.summary.missingEnumWires, 0);
 
@@ -913,7 +934,7 @@ test('CLI check-source-link.mjs supports --json, --report-only, and exits 1 on e
   assert.equal(humanPassRun.status, 0, humanPassRun.stderr);
   assert.match(
     humanPassRun.stdout,
-    /Units: 84\/84 matched \| Unit overrides: 0 \| Unit debt: 0 \| Model-only: 6/,
+    /Units: 84\/84 matched \| Unit overrides: 0 \| Unit debt: 6 \| Model-only: 6/,
   );
 
   const workDir = mkdtempSync(join(tmpdir(), 'source-link-cli-'));
