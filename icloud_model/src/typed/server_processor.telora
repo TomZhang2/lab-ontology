@@ -17,6 +17,16 @@ type ComponentId = struct(String);
 type ServerProcessorById = struct(ComponentId);
 @slot_quantity::calculations([slot_quantity::Calculation::Compare])
 type SlotId = struct(Int);
+@slot_quantity::calculations(
+    [
+        slot_quantity::Calculation::Compare,
+        slot_quantity::Calculation::Min,
+        slot_quantity::Calculation::Max,
+        slot_quantity::Calculation::Round
+    ]
+)
+@slot_quantity::unit("Hz", "frequency", 1.0)
+type ProcessorFrequency = struct(Int);
 @domain::subject("ServerProcessor", "raw_id")
 @g::groupable(
     [
@@ -50,8 +60,8 @@ type PhysicalServerProcessor = struct {
     slot_id: Option(SlotId),
     @m::column("frequency")
     @g::exact("frequency_raw")
-    @g::null_if_view("server_processor_frequency", Int.type, -1)
-    frequency: Option(Int),
+    @g::null_if_view("server_processor_frequency", ProcessorFrequency.type, ProcessorFrequency(-1))
+    frequency: Option(ProcessorFrequency),
     @m::column("model")
     @g::search("model")
     raw_model: Option(String),

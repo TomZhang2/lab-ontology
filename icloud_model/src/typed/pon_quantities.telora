@@ -1,7 +1,7 @@
 use ontology::samples as samples;
 use ontology::quantity::{Percent};
 use ontology::quantity::{Dbm, DegreesCelsius};
-use ontology::quantity::{BitsPerSecond};
+use ontology::quantity::{BytesPerSecond};
 def Percent_statistics: samples::Group(Percent) = samples::group(
     "onu_Percent",
     Percent.type,
@@ -30,9 +30,9 @@ def OpticsTemperature_statistics: samples::Group(DegreesCelsius) = samples::grou
     [samples::Statistic::Max, samples::Statistic::Min, samples::Statistic::Latest],
     None
 );
-def BitsPerSecond_statistics: samples::Group(BitsPerSecond) = samples::group(
-    "onu_BitsPerSecond",
-    BitsPerSecond.type,
+def BytesPerSecond_statistics: samples::Group(BytesPerSecond) = samples::group(
+    "onu_BytesPerSecond",
+    BytesPerSecond.type,
     samples::Statistic::Mean,
     [samples::Statistic::Max, samples::Statistic::Min],
     None
@@ -41,10 +41,10 @@ pub use self::{
     Percent,
     Dbm,
     DegreesCelsius,
-    BitsPerSecond,
+    BytesPerSecond,
     Percent_statistics,
     Dbm_statistics,
     DegreesCelsius_statistics,
     OpticsTemperature_statistics,
-    BitsPerSecond_statistics
+    BytesPerSecond_statistics
 };

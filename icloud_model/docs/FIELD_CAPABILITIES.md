@@ -55,7 +55,7 @@ SSID、AP 射频、PON 以太端口以及存储磁盘 KPI 各有独立身份类�
 
 设备 `device_ping_response_avg/min/max` 使用毫秒，原始上报是可空整数，均值保留浮点业务类型。AP `ap_memory_usage_avg/min/max` 使用百分数尺度。链路质量的丢包率、抖动、时延、质量值及链路流量的上行、下行、利用率均发布非空样本的 Mean/Min/Max 与观测计数，不从时间序列自动推导 Sum。
 
-`server_processor_frequency` 按来源整数尺度比较，`-1` 缺失标记和 SQL NULL 返回 None；原始 `source_PhysicalServerProcessor__frequency_raw` 保留编码并支持精确筛选。不声明未经确认的频率换算。
+`server_processor_frequency` 按来源整数尺度比较，`-1` 缺失标记和 SQL NULL 返回 None；原始 `source_PhysicalServerProcessor__frequency_raw` 保留编码并支持精确筛选。频率沿用数据源目录声明的单位 Hz（`hertz`、`frequency`），不做换算。
 
 ## 当前告警的时间口径
 

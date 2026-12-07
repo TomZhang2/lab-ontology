@@ -773,7 +773,7 @@ def field_bindings: Fn(m::PreparedDataset) -> Array(BindingFacts) = fn(dataset) 
                                 item.source
                             )
                         };
-                        let source_type = if is_enum(field.ty) { storage_type(field.ty) } else { base_type(field.ty) };
+                        let source_type = storage_type(field.ty);
                         if source_type != item.field.definition.wire {
                             fail!(
                                 "computed classification source has incompatible type",

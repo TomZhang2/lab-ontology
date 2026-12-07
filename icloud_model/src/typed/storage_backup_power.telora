@@ -8,6 +8,7 @@ use ontology::groups as g;
 use ontology::scalars as s;
 use ontology::values as v;
 use ontology::relations as r;
+use ontology::quantity as quantity;
 use ontology::ontology as edsl;
 type ComponentId = struct(String);
 @domain::entity_by("StorageBackupPower")
@@ -86,7 +87,7 @@ type SysBackupPower = struct {
     backup_power_id: Option(String),
     @m::column("remainLifeDays")
     @g::exact("remain_life_days_raw")
-    remain_life_days: Option(String),
+    remain_life_days: Option(quantity::TextDays),
 };
 
 def subject: r::Endpoint = domain::endpoint(SysBackupPower.type, "raw_id");

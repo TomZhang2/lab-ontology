@@ -52,7 +52,7 @@ type PhysicalServerDisk = struct {
     raw_id: ServerDiskById,
     @m::column("remainingLifespan")
     @g::exact_field
-    remaining_lifespan: Option(String),
+    remaining_lifespan: Option(q::TextPercent),
     @m::column("serialNumber")
     @g::search_field
     serial_number: Option(String),

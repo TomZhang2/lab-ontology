@@ -9,6 +9,7 @@ use ontology::quantity as presentation;
         presentation::Calculation::Round
     ]
 )
+@presentation::unit("%", "ratio", 0.01)
 type PortUtilization = struct(Float);
 use ontology::semantic as domain;
 use super::pon_olt as olt;
@@ -108,7 +109,7 @@ type PonDevicePonPortKPI = struct {
     @m::column("ifHCInOctetsSpeed")
     @g::view("if_hc_in_octets_speed", True, g::numeric_filters)
     @samples::field(
-        q::BitsPerSecond_statistics,
+        q::BytesPerSecond_statistics,
         [
             {statistic: samples::Statistic::Mean, publish: "pon_port_rx_rate"},
             {statistic: samples::Statistic::Max, publish: "pon_port_rx_rate_max"},
@@ -116,11 +117,11 @@ type PonDevicePonPortKPI = struct {
         ]
     )
     @domain::count("pon_port_rx_rate_observation_count")
-    if_hc_in_octets_speed: Option(q::BitsPerSecond),
+    if_hc_in_octets_speed: Option(q::BytesPerSecond),
     @m::column("ifHCOutOctetsSpeed")
     @g::view("if_hc_out_octets_speed", True, g::numeric_filters)
     @samples::field(
-        q::BitsPerSecond_statistics,
+        q::BytesPerSecond_statistics,
         [
             {statistic: samples::Statistic::Mean, publish: "pon_port_tx_rate"},
             {statistic: samples::Statistic::Max, publish: "pon_port_tx_rate_max"},
@@ -128,7 +129,7 @@ type PonDevicePonPortKPI = struct {
         ]
     )
     @domain::count("pon_port_tx_rate_observation_count")
-    if_hc_out_octets_speed: Option(q::BitsPerSecond),
+    if_hc_out_octets_speed: Option(q::BytesPerSecond),
 };
 def device: r::Endpoint = domain::endpoint(PonDevicePonPortKPI.type, "parent_id");
 def usage_statistics: samples::Group(PortUtilization) = samples::group(

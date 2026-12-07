@@ -17,7 +17,7 @@
 | Seconds / Milliseconds | Float | s / ms |
 | BytesPerSecond | Float | byte/s |
 
-`TextDegreesCelsius`、`TextMegabytes`、`TextDays`、`TextMegabitsPerSecond`、`TextGigabitsPerSecond` 保留字符串存储。它们提供明确的名义类型和单位信息，数字解析及数值运算需要显式模型能力。
+`TextDegreesCelsius`、`TextMegabytes`、`TextDays`、`TextPercent`、`TextMegabitsPerSecond`、`TextGigabitsPerSecond` 保留字符串存储。它们提供明确的名义类型和单位信息，数字解析及数值运算需要显式模型能力。
 
 ## 业务类型与计算
 

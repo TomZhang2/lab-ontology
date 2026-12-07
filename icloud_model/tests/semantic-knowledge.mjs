@@ -131,3 +131,28 @@ assert.equal(device.dimensions.device_cpu_sample.origin, undefined);
 const alarms = facts.get('datasets/current_alarm');
 assert.equal(alarms.dimensions.res_id.groupable, true);
 assert.equal(alarms.measures.alarm_device_reference_count.aggregate, 'CountDistinct');
+
+const serverDisk = facts.get('datasets/source_PhysicalServerDisk');
+assert.deepEqual(serverDisk.fields.capacity.unit, {symbol: 'MB', quantity: 'data_size', scale: 1000000});
+assert.ok(serverDisk.dimensions.capacity.names?.includes('服务器硬盘容量'));
+assert.ok(serverDisk.dimensions.capacity.doc?.includes('-1 表示缺失'));
+assert.ok(facts.get('datasets/current_alarm').measures.alarm_device_reference_count.doc?.includes('MEDN'));
+assert.ok(facts.get('datasets/source_PonDeviceKPI').measures.pon_device_unreachable_rate_avg.doc?.includes('非空采样值'));
+assert.deepEqual(serverDisk.fields.remaining_lifespan.unit, {symbol: '%', quantity: 'ratio', scale: 0.01});
+assert.deepEqual(facts.get('datasets/source_SYS_BackupPower').fields.remain_life_days.unit, {symbol: 'day', quantity: 'time', scale: 86400});
+for (const dataset of ['onu_kpi', 'pon_port_kpi']) {
+  for (const field of ['if_hc_in_octets_speed', 'if_hc_out_octets_speed']) {
+    assert.deepEqual(facts.get('datasets/' + dataset).fields[field].unit, {symbol: 'byte/s', quantity: 'data_rate', scale: 1});
+  }
+}
+const unitOf = (dataset, field) => facts.get('datasets/' + dataset).fields[field].unit;
+for (const field of ['if_hc_in_octets_speed', 'if_hc_out_octets_speed']) {
+  assert.deepEqual(unitOf('interface_kpi', field), {symbol: 'byte/s', quantity: 'data_rate', scale: 1});
+}
+for (const field of ['if_in_band_rate', 'if_out_band_rate']) {
+  assert.deepEqual(unitOf('pon_port_kpi', field), {symbol: '%', quantity: 'ratio', scale: 0.01});
+}
+assert.deepEqual(unitOf('source_PhysicalServerProcessor', 'frequency'), {symbol: 'Hz', quantity: 'frequency', scale: 1});
+for (const field of ['avgreadiosize', 'avgwriteiosize']) {
+  assert.deepEqual(unitOf('source_StorageHardDriveKPI', field), {symbol: 'KB', quantity: 'data_size', scale: 1000});
+}

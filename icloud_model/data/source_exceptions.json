@@ -91,5 +91,68 @@
       "source": "ontology/src/semantic_model.telora (@domain::event clock requirement) & corpus check (0 NULLs)",
       "reason": "Event temporal mapping requires a non-null UTC clock; upstream logical metadata nullable=Y is looser than event contract."
     }
+  },
+  "unit_overrides": {},
+  "legacy_unit_debt": {
+    "NetworkDeviceInterfaceKPI.ifOutPktSpeed": {
+      "kind": "model_only",
+      "assumed_unit": {
+        "symbol": "packets/s",
+        "quantity": "packet_rate",
+        "scale": 1
+      },
+      "source": "icloud_model/src/typed/interface_kpi.telora (PacketsPerSecond) vs icloud_model/data/source_catalog.json (no unit)",
+      "reason": "Source catalog currently omits unitName/unitType; model assumes packets/s (pps) pending upstream metadata confirmation."
+    },
+    "NetworkDeviceInterfaceKPI.ifInPktSpeed": {
+      "kind": "model_only",
+      "assumed_unit": {
+        "symbol": "packets/s",
+        "quantity": "packet_rate",
+        "scale": 1
+      },
+      "source": "icloud_model/src/typed/interface_kpi.telora (PacketsPerSecond) vs icloud_model/data/source_catalog.json (no unit)",
+      "reason": "Source catalog currently omits unitName/unitType; model assumes packets/s (pps) pending upstream metadata confirmation."
+    },
+    "NetworkDeviceInterfaceKPI.ifHCInMulticastPktsSpeed": {
+      "kind": "model_only",
+      "assumed_unit": {
+        "symbol": "packets/s",
+        "quantity": "packet_rate",
+        "scale": 1
+      },
+      "source": "icloud_model/src/typed/interface_kpi.telora (PacketsPerSecond) vs icloud_model/data/source_catalog.json (no unit)",
+      "reason": "Source catalog currently omits unitName/unitType; model assumes packets/s (pps) pending upstream metadata confirmation."
+    },
+    "NetworkDeviceInterfaceKPI.ifHCOutMulticastPktsSpeed": {
+      "kind": "model_only",
+      "assumed_unit": {
+        "symbol": "packets/s",
+        "quantity": "packet_rate",
+        "scale": 1
+      },
+      "source": "icloud_model/src/typed/interface_kpi.telora (PacketsPerSecond) vs icloud_model/data/source_catalog.json (no unit)",
+      "reason": "Source catalog currently omits unitName/unitType; model assumes packets/s (pps) pending upstream metadata confirmation."
+    },
+    "NetworkDeviceInterfaceKPI.ifHCInBroadtPktSpeed": {
+      "kind": "model_only",
+      "assumed_unit": {
+        "symbol": "packets/s",
+        "quantity": "packet_rate",
+        "scale": 1
+      },
+      "source": "icloud_model/src/typed/interface_kpi.telora (PacketsPerSecond) vs icloud_model/data/source_catalog.json (no unit)",
+      "reason": "Source catalog currently omits unitName/unitType; model assumes packets/s (pps) pending upstream metadata confirmation."
+    },
+    "NetworkDeviceInterfaceKPI.ifHCOutBroadPktSpeed": {
+      "kind": "model_only",
+      "assumed_unit": {
+        "symbol": "packets/s",
+        "quantity": "packet_rate",
+        "scale": 1
+      },
+      "source": "icloud_model/src/typed/interface_kpi.telora (PacketsPerSecond) vs icloud_model/data/source_catalog.json (no unit)",
+      "reason": "Source catalog currently omits unitName/unitType; model assumes packets/s (pps) pending upstream metadata confirmation."
+    }
   }
 }
