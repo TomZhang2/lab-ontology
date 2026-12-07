@@ -1,5 +1,6 @@
 use crate::query as qb;
 use crate::uql as uql;
+use crate::ontology as edsl;
 use crate::typed_query as typed_query;
 use std::array as array;
 use std::codec as codec;
@@ -1258,5 +1259,20 @@ pub def alternative_exists_renders_independent_equalities: test::Test = test::sh
         !string::contains(negative.sql, " AND NOT EXISTS (") ||
         positive.bindings != [qb::Val::String("active"), qb::Val::String("active")] || negative.bindings != positive.bindings {
         fail!("alternative correlations must repeat the peer filter and its bindings", positive, negative)
+    } else { () }
+});
+
+pub def uql_folds_concrete_ipv4_equality_in_where: test::Test = test::should_ok(fn() {
+    let view = edsl::canonical_ipv4_view(source.0, id);
+    let address = qb::bind(view.0, qb::Val::String("10.4.2.3"));
+    let filter = qb::scalar(qb::ScalarFunction::Eq, [view.1, address.1]);
+    let query = uql::build_query(qb::finish(address.0, qb::QueryPlan::Rows(plan <~ {filter: Some(filter)})));
+    if !string::contains(query.sql, "WHERE `select`.`id` = ?") || query.bindings != [qb::Val::String("10.4.2.3")] {
+        fail!("expected direct equality and only the address binding", query)
+    } else { () };
+    let negative = qb::scalar(qb::ScalarFunction::Ne, [view.1, address.1]);
+    let query = uql::build_query(qb::finish(address.0, qb::QueryPlan::Rows(plan <~ {filter: Some(negative)})));
+    if !string::contains(query.sql, "REGEXP") {
+        fail!("negative comparison must validate the address column", query)
     } else { () }
 });

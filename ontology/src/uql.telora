@@ -730,9 +730,56 @@ def render_ranked_comparison: Fn(qb::RankedKeyComparison, RenderCtx) -> Emitted 
     }
 };
 
+def canonical_ipv4_base: Fn(qb::Expr, Array(qb::Val)) -> Option(qb::Expr) = fn(expr, bindings) {
+    match expr {
+        qb::Expr::Scalar(view) => if view.function == qb::ScalarFunction::If {
+            match view.args[2] {
+                qb::Expr::AllocatedBind(missing) => if missing.index >= 3 && missing.index <= array::length(bindings) {
+                    let base = view.args[1];
+                    let first = missing.index - 2;
+                    let expected = edsl::canonical_ipv4_view(qb::build_context() <~ {next_binding: first}, base);
+                    if expr == expected.1 &&
+                        bindings[first - 1] == expected.0.bindings[0] &&
+                        bindings[first] == expected.0.bindings[1] &&
+                        bindings[first + 1] == expected.0.bindings[2] {
+                        Some(base)
+                    } else { None }
+                } else { None },
+                _ => None,
+            }
+        } else { None },
+        _ => None,
+    }
+};
+
+# Fold positive WHERE predicates with a validated concrete address.
+def ipv4_filter: Fn(qb::Expr, Array(qb::Val)) -> qb::Expr = fn(expr, bindings) {
+    match expr {
+        qb::Expr::Scalar(call) => if call.function == qb::ScalarFunction::And || call.function == qb::ScalarFunction::Or {
+            qb::scalar(call.function, array::map(call.args, fn(arg) { ipv4_filter(arg, bindings) }))
+        } else if call.function == qb::ScalarFunction::Eq {
+            match call.args[1] {
+                qb::Expr::AllocatedBind(address) => if address.index > 0 && address.index <= array::length(bindings) {
+                    match bindings[address.index - 1] {
+                        qb::Val::String(ip) => if edsl::canonical_ipv4(ip) {
+                            match canonical_ipv4_base(call.args[0], bindings) {
+                                Some(base) => qb::scalar(call.function, [base, call.args[1]]),
+                                None => expr,
+                            }
+                        } else { expr },
+                        _ => expr,
+                    }
+                } else { expr },
+                _ => expr,
+            }
+        } else { expr },
+        _ => expr,
+    }
+};
+
 def render_where: Fn(qb::Plan, RenderCtx) -> Emitted = fn(plan, ctx) {
     let filtered: Emitted = match plan.filter {
-        Some(expr) => emit_expr(expr, ctx),
+        Some(expr) => emit_expr(ipv4_filter(expr, ctx.builder_bindings), ctx),
         None => {sql: "", ctx},
     };
     let initial: Arguments = {
