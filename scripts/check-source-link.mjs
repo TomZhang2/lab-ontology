@@ -101,6 +101,9 @@ function formatHumanSummary(result) {
   lines.push(
     `Overrides active: ${summary.nonNullOverridesActive} | Stale entries: ${summary.staleEntries} | Enums matched: ${summary.enumColumnsMatched}/${summary.enumColumnsWithValues} (${summary.enumColumnsTotal} total)`,
   );
+  lines.push(
+    `Units: ${summary.unitColumnsMatched}/${summary.unitColumnsInSource} matched | Unit overrides: ${summary.unitOverridesActive} | Unit debt: ${summary.unitDebtActive} | Model-only: ${summary.modelOnlyUnits}`,
+  );
   if (sqlite) {
     lines.push(
       `SQLite check: ${sqlite.ok ? 'OK' : 'FAILED'} (${sqlite.checkedColumns} columns checked, ${sqlite.errors.length} errors)`,

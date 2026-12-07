@@ -6918,7 +6918,11 @@
             "nullable": true,
             "scalar": "Int",
             "time": null,
-            "unit": null
+            "unit": {
+              "quantity": "data_size",
+              "scale": 1000000,
+              "symbol": "MB"
+            }
           },
           {
             "column": "id",

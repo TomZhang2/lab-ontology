@@ -8,13 +8,16 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 
 import {
+  SOURCE_UNIT_MAP,
   checkImportAgainstContract,
   checkSourceLink,
   extractImportSignatureFromContract,
   extractImportSignatureFromWasm,
   extractProviderSignatureFromCatalog,
   mapSourceScalar,
+  mapSourceUnit,
   normalizeScalar,
+  normalizeUnit,
   verifySqliteAgainstSignature,
 } from '../lib/source-link.mjs';
 
@@ -156,6 +159,62 @@ test('normalizeScalar and mapSourceScalar handle all supported types and reject 
   assert.throws(() => mapSourceScalar(undefined), /Unknown source scalar type/);
 });
 
+test('SOURCE_UNIT_MAP, mapSourceUnit, and normalizeUnit cover all 16 source units and reject invalid inputs', () => {
+  assert.equal(Object.isFrozen(SOURCE_UNIT_MAP), true);
+  assert.equal(Object.keys(SOURCE_UNIT_MAP).length, 16);
+
+  const expectedUnits = [
+    ['bits_per_second', 'bit_rate', { symbol: 'bit/s', quantity: 'bit_rate', scale: 1 }],
+    ['bytes_per_second', 'byte_rate', { symbol: 'byte/s', quantity: 'data_rate', scale: 1 }],
+    ['byte', 'data_size', { symbol: 'byte', quantity: 'data_size', scale: 1 }],
+    ['day', 'time', { symbol: 'day', quantity: 'time', scale: 86400 }],
+    ['decibel_milliwatt', 'power_level', { symbol: 'dBm', quantity: 'power_level', scale: 1 }],
+    ['degree_celsius', 'thermodynamic_temperature', { symbol: '°C', quantity: 'thermodynamic_temperature', scale: 1 }],
+    ['gigabits_per_second', 'bit_rate', { symbol: 'Gbit/s', quantity: 'bit_rate', scale: 1000000000 }],
+    ['hertz', 'frequency', { symbol: 'Hz', quantity: 'frequency', scale: 1 }],
+    ['kilobits_per_second', 'bit_rate', { symbol: 'kbit/s', quantity: 'bit_rate', scale: 1000 }],
+    ['kilobyte', 'data_size', { symbol: 'KB', quantity: 'data_size', scale: 1000 }],
+    ['megabits_per_second', 'bit_rate', { symbol: 'Mbit/s', quantity: 'bit_rate', scale: 1000000 }],
+    ['megabyte', 'data_size', { symbol: 'MB', quantity: 'data_size', scale: 1000000 }],
+    ['millisecond', 'time', { symbol: 'ms', quantity: 'time', scale: 0.001 }],
+    ['one', 'ratio', { symbol: '1', quantity: 'ratio', scale: 1 }],
+    ['percent', 'ratio', { symbol: '%', quantity: 'ratio', scale: 0.01 }],
+    ['watt', 'power', { symbol: 'W', quantity: 'power', scale: 1 }],
+  ];
+  for (const [unitName, unitType, expected] of expectedUnits) {
+    const mapped = mapSourceUnit(unitName, unitType);
+    assert.deepEqual(mapped, expected);
+    // Ensure mapSourceUnit returns a fresh copy rather than the frozen map entry.
+    mapped.scale = 999;
+    assert.equal(mapSourceUnit(unitName, unitType).scale, expected.scale);
+  }
+
+  assert.equal(mapSourceUnit(null, null), null);
+  assert.equal(mapSourceUnit(undefined, undefined), null);
+  assert.equal(mapSourceUnit('', ''), null);
+
+  assert.throws(() => mapSourceUnit('megabyte', null), /Unknown source unit/);
+  assert.throws(() => mapSourceUnit(null, 'data_size'), /Unknown source unit/);
+  assert.throws(() => mapSourceUnit('terabyte', 'data_size'), /Unknown source unit/);
+
+  assert.equal(normalizeUnit(null), null);
+  assert.equal(normalizeUnit(undefined), null);
+  assert.deepEqual(normalizeUnit({ symbol: 'MB', quantity: 'data_size', scale: 1000000 }), {
+    symbol: 'MB',
+    quantity: 'data_size',
+    scale: 1000000,
+  });
+
+  assert.throws(() => normalizeUnit('MB'), /Expected unit object or null/);
+  assert.throws(() => normalizeUnit({ symbol: '', quantity: 'data_size', scale: 1 }), /Invalid unit symbol/);
+  assert.throws(() => normalizeUnit({ symbol: 'MB', quantity: ' ', scale: 1 }), /Invalid unit quantity/);
+  assert.throws(() => normalizeUnit({ symbol: 'MB', quantity: 'data_size', scale: 0 }), /Invalid unit scale/);
+  assert.throws(() => normalizeUnit({ symbol: 'MB', quantity: 'data_size', scale: -1 }), /Invalid unit scale/);
+  assert.throws(() => normalizeUnit({ symbol: 'MB', quantity: 'data_size', scale: Number.NaN }), /Invalid unit scale/);
+  assert.throws(() => normalizeUnit({ symbol: 'MB', quantity: 'data_size', scale: Number.POSITIVE_INFINITY }), /Invalid unit scale/);
+  assert.throws(() => normalizeUnit({ symbol: 'MB', quantity: 'data_size', scale: '1000' }), /Invalid unit scale/);
+});
+
 test('extractImportSignatureFromWasm parses custom section, normalizes scalars, maps relation keys, and detects contract drift', () => {
   const buildInfo = {
     entries: {
@@ -174,7 +233,13 @@ test('extractImportSignatureFromWasm parses custom section, normalizes scalars, 
                   { name: 'device_id', column: 'id', storage_type: 'std::prelude::String', nullable: false },
                   { name: 'is_active', column: 'active', storage_type: 'shape:2fae1baf16bbcd1f32f616100e313d697a3183ef54b76f74fd1c7719f2a5da0b', nullable: false },
                   { name: 'site_ref', column: 'siteId', storage_type: 'std/prelude::String', nullable: true },
-                  { name: 'status', column: 'operStatus', storage_type: 'std::prelude::Int', nullable: false },
+                  {
+                    name: 'status',
+                    column: 'operStatus',
+                    storage_type: 'std::prelude::Int',
+                    nullable: false,
+                    unit: { symbol: 'ms', quantity: 'time', scale: 0.001 },
+                  },
                 ],
               },
             ],
@@ -245,6 +310,8 @@ test('extractImportSignatureFromWasm parses custom section, normalizes scalars, 
   assert.equal(wasmSig.datasets.length, 2);
   assert.equal(wasmSig.datasets[0].fields[1].scalar, 'Bool');
   assert.equal(wasmSig.datasets[0].fields[2].scalar, 'String');
+  assert.equal(wasmSig.datasets[0].fields[2].unit, null);
+  assert.deepEqual(wasmSig.datasets[0].fields[3].unit, { symbol: 'ms', quantity: 'time', scale: 0.001 });
   assert.deepEqual(wasmSig.dimensions, [
     {
       dataset: 'device',
@@ -277,7 +344,13 @@ test('extractImportSignatureFromWasm parses custom section, normalizes scalars, 
             { name: 'device_id', column: 'id', scalar: 'String', nullable: false },
             { name: 'is_active', column: 'active', scalar: 'Bool', nullable: false },
             { name: 'site_ref', column: 'siteId', scalar: 'String', nullable: true },
-            { name: 'status', column: 'operStatus', scalar: 'Int', nullable: false },
+            {
+              name: 'status',
+              column: 'operStatus',
+              scalar: 'Int',
+              nullable: false,
+              unit: { symbol: 'ms', quantity: 'time', scale: 0.001 },
+            },
           ],
         },
         {
@@ -299,10 +372,15 @@ test('extractImportSignatureFromWasm parses custom section, normalizes scalars, 
   const driftedContract = structuredClone(matchingContract);
   driftedContract.datasets[0].fields[1].scalar = 'String';
   driftedContract.datasets[0].fields[2].nullable = false;
+  driftedContract.datasets[0].fields[3].unit = { symbol: 'day', quantity: 'time', scale: 86400 };
   driftedContract.datasets[1].table = 'T_SITE_ALT';
   const drift = checkImportAgainstContract(wasmSig, driftedContract);
-  assert.equal(drift.length, 3);
+  assert.equal(drift.length, 4);
   assert.ok(drift.every((d) => d.code === 'WASM_CONTRACT_DRIFT'));
+  const unitDrift = drift.find((d) => d.column === 'operStatus');
+  assert.deepEqual(unitDrift.wasmUnit, { symbol: 'ms', quantity: 'time', scale: 0.001 });
+  assert.deepEqual(unitDrift.contractUnit, { symbol: 'day', quantity: 'time', scale: 86400 });
+  assert.match(unitDrift.message, /unit differs/);
 });
 
 test('checkSourceLink passes on valid aligned signature and reports all 6 rule violations on mismatches', () => {
@@ -528,6 +606,163 @@ test('checkSourceLink partitions O ∪ R into mutually exclusive and exhaustive 
   );
 });
 
+test('checkSourceLink reconciles unit sets with mutually exclusive buckets, conflicts, kind mismatches, and model-only units', () => {
+  const mb = { symbol: 'MB', quantity: 'data_size', scale: 1000000 };
+  const kb = { symbol: 'KB', quantity: 'data_size', scale: 1000 };
+  const pct = { symbol: '%', quantity: 'ratio', scale: 0.01 };
+  const pktRate = { symbol: 'packets/s', quantity: 'packet_rate', scale: 1 };
+
+  const importSig = {
+    datasets: [
+      {
+        id: 'ds_u1',
+        table: 'T_UNIT',
+        grain: ['id'],
+        fields: [
+          { name: 'id', column: 'id', scalar: 'String', nullable: false },
+          { name: 'matched_col', column: 'matched_col', scalar: 'Int', nullable: false, unit: mb },
+          { name: 'matched_debt_col', column: 'matched_debt_col', scalar: 'Int', nullable: false, unit: mb },
+          { name: 'omit_unlisted', column: 'omit_unlisted', scalar: 'Int', nullable: true, unit: null },
+          { name: 'mismatch_unlisted', column: 'mismatch_unlisted', scalar: 'Int', nullable: true, unit: kb },
+          { name: 'override_omit', column: 'override_omit', scalar: 'Int', nullable: true, unit: null },
+          { name: 'override_mismatch', column: 'override_mismatch', scalar: 'Int', nullable: true, unit: kb },
+          { name: 'override_no_kind', column: 'override_no_kind', scalar: 'Int', nullable: true, unit: null },
+          { name: 'override_bad_kind', column: 'override_bad_kind', scalar: 'Int', nullable: true, unit: null },
+          { name: 'debt_omit', column: 'debt_omit', scalar: 'String', nullable: true, unit: null },
+          { name: 'debt_mismatch', column: 'debt_mismatch', scalar: 'Float', nullable: true, unit: kb },
+          { name: 'debt_bad_kind', column: 'debt_bad_kind', scalar: 'Float', nullable: true, unit: kb },
+          { name: 'model_only', column: 'model_only', scalar: 'Float', nullable: true, unit: pktRate },
+          { name: 'debt_model_only', column: 'debt_model_only', scalar: 'Float', nullable: true, unit: pktRate },
+          { name: 'debt_model_only_bad_assumed', column: 'debt_model_only_bad_assumed', scalar: 'Float', nullable: true, unit: pktRate },
+          { name: 'no_unit_col', column: 'no_unit_col', scalar: 'Float', nullable: true, unit: null },
+          { name: 'conflict_col', column: 'conflict_col', scalar: 'Int', nullable: true, unit: mb },
+        ],
+        roles: [],
+      },
+      {
+        id: 'ds_u2',
+        table: 'T_UNIT',
+        grain: ['id'],
+        fields: [
+          { name: 'conflict_col', column: 'conflict_col', scalar: 'Int', nullable: true, unit: kb },
+        ],
+        roles: [],
+      },
+    ],
+    dimensions: [],
+    relations: [],
+  };
+
+  const providerSig = extractProviderSignatureFromCatalog(
+    {
+      datasets: [
+        {
+          table: 'T_UNIT',
+          fields: [
+            { name: 'id', type: { type: 'string' }, nullable: 'N', isPK: 'Y', properties: {} },
+            { name: 'matched_col', type: { type: 'integer' }, nullable: 'N', isPK: 'N', unitName: 'megabyte', unitType: 'data_size', properties: {} },
+            { name: 'matched_debt_col', type: { type: 'integer' }, nullable: 'N', isPK: 'N', unitName: 'megabyte', unitType: 'data_size', properties: {} },
+            { name: 'omit_unlisted', type: { type: 'integer' }, nullable: 'Y', isPK: 'N', unitName: 'percent', unitType: 'ratio', properties: {} },
+            { name: 'mismatch_unlisted', type: { type: 'integer' }, nullable: 'Y', isPK: 'N', unitName: 'megabyte', unitType: 'data_size', properties: {} },
+            { name: 'override_omit', type: { type: 'integer' }, nullable: 'Y', isPK: 'N', unitName: 'percent', unitType: 'ratio', properties: {} },
+            { name: 'override_mismatch', type: { type: 'integer' }, nullable: 'Y', isPK: 'N', unitName: 'megabyte', unitType: 'data_size', properties: {} },
+            { name: 'override_no_kind', type: { type: 'integer' }, nullable: 'Y', isPK: 'N', unitName: 'watt', unitType: 'power', properties: {} },
+            { name: 'override_bad_kind', type: { type: 'integer' }, nullable: 'Y', isPK: 'N', unitName: 'watt', unitType: 'power', properties: {} },
+            { name: 'debt_omit', type: { type: 'string' }, nullable: 'Y', isPK: 'N', unitName: 'day', unitType: 'time', properties: {} },
+            { name: 'debt_mismatch', type: { type: 'double' }, nullable: 'Y', isPK: 'N', unitName: 'megabyte', unitType: 'data_size', properties: {} },
+            { name: 'debt_bad_kind', type: { type: 'double' }, nullable: 'Y', isPK: 'N', unitName: 'megabyte', unitType: 'data_size', properties: {} },
+            { name: 'model_only', type: { type: 'double' }, nullable: 'Y', isPK: 'N', properties: {} },
+            { name: 'debt_model_only', type: { type: 'double' }, nullable: 'Y', isPK: 'N', properties: {} },
+            { name: 'debt_model_only_bad_assumed', type: { type: 'double' }, nullable: 'Y', isPK: 'N', properties: {} },
+            { name: 'no_unit_col', type: { type: 'double' }, nullable: 'Y', isPK: 'N', properties: {} },
+            { name: 'conflict_col', type: { type: 'integer' }, nullable: 'Y', isPK: 'N', unitName: 'megabyte', unitType: 'data_size', properties: {} },
+            { name: 'unmodeled_unit_col', type: { type: 'integer' }, nullable: 'Y', isPK: 'N', unitName: 'hertz', unitType: 'frequency', properties: {} },
+          ],
+        },
+      ],
+    },
+    {
+      unit_overrides: {
+        'T_UNIT.override_omit': { kind: 'omit', reason: 'active omit override' },
+        'T_UNIT.override_mismatch': { kind: 'mismatch', reason: 'active mismatch override' },
+        'T_UNIT.override_no_kind': { reason: 'active override without explicit kind' },
+        'T_UNIT.override_bad_kind': { kind: 'mismatch', reason: 'stale: wrong kind' },
+        'T_UNIT.matched_col': { kind: 'omit', reason: 'stale: already matches' },
+        'T_UNIT.model_only': { kind: 'omit', reason: 'stale: wrong kind for model_only' },
+        'T_UNIT.no_unit_col': { kind: 'model_only', reason: 'stale: neither declares unit' },
+        'T_UNIT.unmodeled_unit_col': { kind: 'omit', reason: 'stale: missing from model' },
+        'T_UNIT.conflict_col': { kind: 'omit', reason: 'stale: model unit conflict' },
+        'T_UNIT.ghost_col': { kind: 'omit', reason: 'stale: missing from catalog' },
+      },
+      legacy_unit_debt: {
+        'T_UNIT.debt_omit': { kind: 'omit', reason: 'active omit debt' },
+        'T_UNIT.debt_mismatch': { kind: 'mismatch', reason: 'active mismatch debt' },
+        'T_UNIT.debt_model_only': { kind: 'model_only', assumed_unit: pktRate, reason: 'active model_only debt' },
+        'T_UNIT.debt_model_only_bad_assumed': { kind: 'model_only', assumed_unit: kb, reason: 'stale: wrong assumed_unit' },
+        'T_UNIT.debt_bad_kind': { kind: 'omit', reason: 'stale: wrong kind' },
+        'T_UNIT.override_omit': { kind: 'omit', reason: 'stale: overlaps unit_overrides' },
+        'T_UNIT.matched_debt_col': { kind: 'mismatch', reason: 'stale: already matches' },
+      },
+    },
+  );
+
+  const result = checkSourceLink(importSig, providerSig);
+  assert.equal(result.ok, false);
+  // Model-only units must not emit warnings or errors.
+  assert.deepEqual(result.warnings, []);
+
+  assert.equal(result.summary.unitColumnsInSource, 11);
+  assert.equal(result.summary.unitColumnsMatched, 2);
+  assert.equal(result.summary.missingModelUnits, 2); // omit_unlisted, override_bad_kind
+  assert.equal(result.summary.unitMismatches, 2); // mismatch_unlisted, debt_bad_kind
+  assert.equal(result.summary.modelUnitConflicts, 1); // conflict_col
+  assert.equal(result.summary.unitOverridesActive, 3); // override_omit, override_mismatch, override_no_kind
+  assert.equal(result.summary.unitDebtActive, 3); // debt_omit, debt_mismatch, debt_model_only
+  assert.equal(result.summary.modelOnlyUnits, 3); // model_only, debt_model_only, debt_model_only_bad_assumed
+  assert.equal(result.summary.unverifiedModelOnlyUnits, 2); // model_only, debt_model_only_bad_assumed
+  assert.equal(result.summary.staleEntries, 11);
+
+  const missingCols = result.errors.filter((e) => e.code === 'MISSING_MODEL_UNIT').map((e) => e.column).sort();
+  assert.deepEqual(missingCols, ['omit_unlisted', 'override_bad_kind']);
+  const omitErr = result.errors.find((e) => e.code === 'MISSING_MODEL_UNIT' && e.column === 'omit_unlisted');
+  assert.deepEqual(omitErr.sourceUnit, pct);
+
+  const mismatchCols = result.errors.filter((e) => e.code === 'UNIT_MISMATCH').map((e) => e.column).sort();
+  assert.deepEqual(mismatchCols, ['debt_bad_kind', 'mismatch_unlisted']);
+
+  const modelOnlyCols = result.errors.filter((e) => e.code === 'MODEL_ONLY_UNIT').map((e) => e.column).sort();
+  assert.deepEqual(modelOnlyCols, ['debt_model_only_bad_assumed', 'model_only']);
+
+  const conflictErrs = result.errors.filter((e) => e.code === 'MODEL_UNIT_CONFLICT');
+  assert.equal(conflictErrs.length, 1);
+  assert.equal(conflictErrs[0].column, 'conflict_col');
+  assert.deepEqual(conflictErrs[0].datasets, ['ds_u1', 'ds_u2']);
+
+  const staleOverrides = new Map(
+    result.errors.filter((e) => e.code === 'STALE_UNIT_OVERRIDE').map((e) => [e.key, e.reason]),
+  );
+  assert.equal(staleOverrides.size, 7);
+  assert.equal(staleOverrides.get('T_UNIT.override_bad_kind'), 'entry kind "mismatch" does not match actual "omit"');
+  assert.equal(staleOverrides.get('T_UNIT.matched_col'), 'model unit already matches source unit');
+  assert.equal(staleOverrides.get('T_UNIT.model_only'), 'entry kind "omit" does not match actual "model_only"');
+  assert.equal(staleOverrides.get('T_UNIT.no_unit_col'), 'neither source nor model declares a unit');
+  assert.equal(staleOverrides.get('T_UNIT.unmodeled_unit_col'), 'column no longer exists in model');
+  assert.equal(staleOverrides.get('T_UNIT.conflict_col'), 'model column has conflicting units across datasets');
+  assert.equal(staleOverrides.get('T_UNIT.ghost_col'), 'column missing from source catalog');
+
+  const staleDebts = new Map(
+    result.errors.filter((e) => e.code === 'STALE_UNIT_DEBT').map((e) => [e.key, e.reason]),
+  );
+  assert.equal(staleDebts.size, 4);
+  assert.equal(
+    staleDebts.get('T_UNIT.debt_model_only_bad_assumed'),
+    'assumed_unit KB (data_size, scale=1000) does not match model unit packets/s (packet_rate, scale=1)',
+  );
+  assert.equal(staleDebts.get('T_UNIT.debt_bad_kind'), 'entry kind "omit" does not match actual "mismatch"');
+  assert.equal(staleDebts.get('T_UNIT.override_omit'), 'already covered by unit_overrides');
+  assert.equal(staleDebts.get('T_UNIT.matched_debt_col'), 'model unit already matches source unit');
+});
+
 test('verifySqliteAgainstSignature detects OVERRIDE_FALSIFIED_BY_DATA and MODEL_NON_NULL_FALSIFIED_BY_DATA including reserved column names', () => {
   const workDir = mkdtempSync(join(tmpdir(), 'source-link-sqlite-'));
   try {
@@ -615,6 +850,21 @@ test('regression check on real icloud generation-contract, source_catalog, and s
   assert.equal(result.summary.errorsByCode.SCALAR_TYPE_MISMATCH ?? 0, 0);
   assert.equal(result.summary.nonNullOverridesActive, 1);
   assert.equal(result.summary.staleEntries, 0);
+  assert.equal(result.summary.unitColumnsInSource, 84);
+  assert.equal(result.summary.unitColumnsMatched, 71);
+  assert.equal(result.summary.missingModelUnits, 0);
+  assert.equal(result.summary.unitMismatches, 0);
+  assert.equal(result.summary.modelUnitConflicts, 0);
+  assert.equal(result.summary.unitOverridesActive, 0);
+  assert.equal(result.summary.unitDebtActive, 19);
+  assert.equal(result.summary.modelOnlyUnits, 6);
+  assert.equal(result.summary.unverifiedModelOnlyUnits, 0);
+  assert.equal(result.summary.errorsByCode.MISSING_MODEL_UNIT ?? 0, 0);
+  assert.equal(result.summary.errorsByCode.UNIT_MISMATCH ?? 0, 0);
+  assert.equal(result.summary.errorsByCode.MODEL_ONLY_UNIT ?? 0, 0);
+  assert.equal(result.summary.errorsByCode.MODEL_UNIT_CONFLICT ?? 0, 0);
+  assert.equal(result.summary.errorsByCode.STALE_UNIT_OVERRIDE ?? 0, 0);
+  assert.equal(result.summary.errorsByCode.STALE_UNIT_DEBT ?? 0, 0);
   assert.equal(result.summary.nullabilityNarrowing, 0);
   assert.equal(result.summary.nullabilityWidening, 0);
   assert.equal(result.summary.nullableFkOneCardinality, 0);
@@ -668,8 +918,24 @@ test('CLI check-source-link.mjs supports --json, --report-only, and exits 1 on e
   assert.equal(parsed.summary.nullabilityWidening, 0);
   assert.equal(parsed.summary.nonNullOverridesActive, 1);
   assert.equal(parsed.summary.staleEntries, 0);
+  assert.equal(parsed.summary.unitColumnsInSource, 84);
+  assert.equal(parsed.summary.unitColumnsMatched, 71);
+  assert.equal(parsed.summary.missingModelUnits, 0);
+  assert.equal(parsed.summary.unitMismatches, 0);
+  assert.equal(parsed.summary.modelUnitConflicts, 0);
+  assert.equal(parsed.summary.unitOverridesActive, 0);
+  assert.equal(parsed.summary.unitDebtActive, 19);
+  assert.equal(parsed.summary.modelOnlyUnits, 6);
+  assert.equal(parsed.summary.unverifiedModelOnlyUnits, 0);
   assert.equal(parsed.summary.nullableFkOneCardinality, 0);
   assert.equal(parsed.summary.missingEnumWires, 0);
+
+  const humanPassRun = runCli('--contract', contractPath);
+  assert.equal(humanPassRun.status, 0, humanPassRun.stderr);
+  assert.match(
+    humanPassRun.stdout,
+    /Units: 71\/84 matched \| Unit overrides: 0 \| Unit debt: 19 \| Model-only: 6/,
+  );
 
   const workDir = mkdtempSync(join(tmpdir(), 'source-link-cli-'));
   try {
@@ -691,6 +957,28 @@ test('CLI check-source-link.mjs supports --json, --report-only, and exits 1 on e
     assert.equal(failRun.status, 1);
     assert.match(failRun.stdout, /Source-Link Check: FAILED/);
     assert.match(failRun.stdout, /ne\.category\.ap/);
+
+    // Regression guard: dropping PhysicalServerDisk.capacity unit must fail with MISSING_MODEL_UNIT.
+    const unitBrokenContract = JSON.parse(readFileSync(join(WORKTREE_ROOT, contractPath), 'utf8'));
+    const diskDs = unitBrokenContract.model.datasets.find((d) => d.id === 'source_PhysicalServerDisk');
+    const diskCap = diskDs.fields.find((f) => f.column === 'capacity');
+    diskCap.unit = null;
+    const unitBrokenPath = join(workDir, 'generation-contract-unit-broken.json');
+    writeFileSync(unitBrokenPath, JSON.stringify(unitBrokenContract));
+
+    const unitFailRun = runCli('--contract', unitBrokenPath, '--json');
+    assert.equal(unitFailRun.status, 1);
+    const unitFailReport = JSON.parse(unitFailRun.stdout);
+    assert.equal(unitFailReport.ok, false);
+    assert.equal(unitFailReport.summary.errorsByCode.MISSING_MODEL_UNIT, 1);
+    assert.ok(
+      unitFailReport.errors.some(
+        (e) =>
+          e.code === 'MISSING_MODEL_UNIT' &&
+          e.table === 'PhysicalServerDisk' &&
+          e.column === 'capacity',
+      ),
+    );
   } finally {
     rmSync(workDir, { recursive: true, force: true });
   }

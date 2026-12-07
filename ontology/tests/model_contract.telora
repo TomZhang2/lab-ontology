@@ -11,6 +11,8 @@ use crate::query as query;
 use crate::world as world;
 use std::test;
 use std::codec;
+use std::json as json;
+use std::string as string;
 use std::value::{Value};
 
 @s::entity_by("Item")
@@ -154,4 +156,47 @@ pub def provenance_requires_a_real_canonical_relation: test::Test = test::should
         relations::validate_sources([SourceNotes.type], ["other"])
     },
     "unknown relation"
+);
+
+@s::bind(ItemId.type, "id")
+@s::dataset("described_items", "described_items", ["id"])
+@s::metric("ts")
+type DescribedItem = struct {
+    @g::exact("id")
+    id: ItemId,
+    @edsl::dimension_description("metric_dim", "指标维度", "维度说明文本")
+    @edsl::measure_description("metric_avg", "指标均值", "度量说明文本")
+    @edsl::localized_dimension("metric_dim", "zh-CN", "本地化名称", "本地化说明")
+    @g::view("metric_dim", True, [g::Filter::Eq])
+    @samples::field(statistics, [{statistic: samples::Statistic::Mean, publish: "metric_avg"}])
+    value: Option(Utilization),
+    ts: scalars::DateTimeUtc
+};
+
+pub def field_member_descriptions_are_published: test::Test = test::should_ok(
+    fn() {
+        let described_world = world::from_definitions_with_entities(
+            "model-contract-descriptions",
+            [preparation::local_definition(preparation::mapping("described_items", DescribedItem.type))],
+            [],
+            [],
+            [],
+            [],
+            profile
+        );
+        let published = json::stringify(
+            world::publication(described_world, world::prepare(described_world))
+        );
+        if string::contains(published, "指标维度") && string::contains(published, "维度说明文本") && string::contains(
+            published,
+            "指标均值"
+        ) && string::contains(published, "度量说明文本") && string::contains(
+            published,
+            "本地化名称"
+        ) && string::contains(published, "本地化说明") {
+            ()
+        } else {
+            fail!("missing member description text in publication", published)
+        }
+    }
 );

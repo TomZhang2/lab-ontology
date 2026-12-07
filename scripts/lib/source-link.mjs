@@ -36,11 +36,103 @@ export function normalizeScalar(typeText) {
   return match ? match[1] : trimmed;
 }
 
+export const SOURCE_UNIT_MAP = Object.freeze({
+  'bits_per_second|bit_rate': Object.freeze({ symbol: 'bit/s', quantity: 'bit_rate', scale: 1 }),
+  'bytes_per_second|byte_rate': Object.freeze({ symbol: 'byte/s', quantity: 'data_rate', scale: 1 }),
+  'byte|data_size': Object.freeze({ symbol: 'byte', quantity: 'data_size', scale: 1 }),
+  'day|time': Object.freeze({ symbol: 'day', quantity: 'time', scale: 86400 }),
+  'decibel_milliwatt|power_level': Object.freeze({ symbol: 'dBm', quantity: 'power_level', scale: 1 }),
+  'degree_celsius|thermodynamic_temperature': Object.freeze({
+    symbol: '°C',
+    quantity: 'thermodynamic_temperature',
+    scale: 1,
+  }),
+  'gigabits_per_second|bit_rate': Object.freeze({
+    symbol: 'Gbit/s',
+    quantity: 'bit_rate',
+    scale: 1000000000,
+  }),
+  'hertz|frequency': Object.freeze({ symbol: 'Hz', quantity: 'frequency', scale: 1 }),
+  'kilobits_per_second|bit_rate': Object.freeze({
+    symbol: 'kbit/s',
+    quantity: 'bit_rate',
+    scale: 1000,
+  }),
+  'kilobyte|data_size': Object.freeze({ symbol: 'KB', quantity: 'data_size', scale: 1000 }),
+  'megabits_per_second|bit_rate': Object.freeze({
+    symbol: 'Mbit/s',
+    quantity: 'bit_rate',
+    scale: 1000000,
+  }),
+  'megabyte|data_size': Object.freeze({ symbol: 'MB', quantity: 'data_size', scale: 1000000 }),
+  'millisecond|time': Object.freeze({ symbol: 'ms', quantity: 'time', scale: 0.001 }),
+  'one|ratio': Object.freeze({ symbol: '1', quantity: 'ratio', scale: 1 }),
+  'percent|ratio': Object.freeze({ symbol: '%', quantity: 'ratio', scale: 0.01 }),
+  'watt|power': Object.freeze({ symbol: 'W', quantity: 'power', scale: 1 }),
+});
+
 export function mapSourceScalar(rawType) {
   if (typeof rawType !== 'string' || !Object.hasOwn(SOURCE_SCALAR_MAP, rawType)) {
     throw new Error(`Unknown source scalar type: ${String(rawType)}`);
   }
   return SOURCE_SCALAR_MAP[rawType];
+}
+
+/**
+ * Maps a source catalog `(unitName, unitType)` pair to a canonical unit descriptor,
+ * returning `null` when both inputs are empty and throwing on unknown pairs.
+ */
+export function mapSourceUnit(unitName, unitType) {
+  const nameEmpty = unitName == null || unitName === '';
+  const typeEmpty = unitType == null || unitType === '';
+  if (nameEmpty && typeEmpty) {
+    return null;
+  }
+  const key = `${unitName ?? ''}|${unitType ?? ''}`;
+  if (!Object.hasOwn(SOURCE_UNIT_MAP, key)) {
+    throw new Error(`Unknown source unit: ${String(unitName)} / ${String(unitType)}`);
+  }
+  return { ...SOURCE_UNIT_MAP[key] };
+}
+
+/**
+ * Validates and normalizes a unit object to `{ symbol, quantity, scale }`, or `null`.
+ */
+export function normalizeUnit(unit) {
+  if (unit == null) {
+    return null;
+  }
+  if (typeof unit !== 'object') {
+    throw new Error(`Expected unit object or null, got ${typeof unit}`);
+  }
+  if (typeof unit.symbol !== 'string' || unit.symbol.trim().length === 0) {
+    throw new Error(`Invalid unit symbol: ${String(unit.symbol)}`);
+  }
+  if (typeof unit.quantity !== 'string' || unit.quantity.trim().length === 0) {
+    throw new Error(`Invalid unit quantity: ${String(unit.quantity)}`);
+  }
+  if (typeof unit.scale !== 'number' || !Number.isFinite(unit.scale) || unit.scale <= 0) {
+    throw new Error(`Invalid unit scale: ${String(unit.scale)}`);
+  }
+  return {
+    symbol: String(unit.symbol),
+    quantity: String(unit.quantity),
+    scale: Number(unit.scale),
+  };
+}
+
+function unitsEqual(a, b) {
+  if (a == null && b == null) return true;
+  if (a == null || b == null) return false;
+  return a.symbol === b.symbol && a.quantity === b.quantity && a.scale === b.scale;
+}
+
+function formatUnit(u) {
+  return u ? `${u.symbol} (${u.quantity}, scale=${u.scale})` : 'null';
+}
+
+function unitSignatureKey(u) {
+  return u ? `${u.symbol}|${u.quantity}|${u.scale}` : 'null';
 }
 
 function extractWireValue(wire) {
@@ -128,6 +220,7 @@ export function extractImportSignatureFromWasm(wasmBytes) {
           column: f.column,
           scalar: normalizeScalar(f.storage_type),
           nullable: Boolean(f.nullable),
+          unit: normalizeUnit(f.unit),
         })),
         roles: payload.roles ?? [],
       });
@@ -191,6 +284,7 @@ export function extractImportSignatureFromContract(contractJson) {
       column: f.column,
       scalar: normalizeScalar(f.scalar),
       nullable: Boolean(f.nullable),
+      unit: normalizeUnit(f.unit),
     })),
     roles: [],
   }));
@@ -230,6 +324,8 @@ export function extractProviderSignatureFromCatalog(catalogJson, exceptionsJson 
   const nonNullOverrides = exceptionsJson?.non_null_overrides ?? {};
   const excludedTables = exceptionsJson?.excluded_tables ?? {};
   const legacyNonNullDebt = exceptionsJson?.legacy_non_null_debt ?? {};
+  const unitOverrides = exceptionsJson?.unit_overrides ?? {};
+  const legacyUnitDebt = exceptionsJson?.legacy_unit_debt ?? {};
 
   const tables = new Map();
 
@@ -263,6 +359,9 @@ export function extractProviderSignatureFromCatalog(catalogJson, exceptionsJson 
         nullable: f.nullable === 'Y',
         isPK: f.isPK === 'Y',
         enumWires,
+        unit: mapSourceUnit(f.unitName, f.unitType),
+        rawUnitName: f.unitName ?? null,
+        rawUnitType: f.unitType ?? null,
       });
     }
     tables.set(ds.table, columnMap);
@@ -273,6 +372,8 @@ export function extractProviderSignatureFromCatalog(catalogJson, exceptionsJson 
     nonNullOverrides,
     excludedTables,
     legacyNonNullDebt,
+    unitOverrides,
+    legacyUnitDebt,
   };
 }
 
@@ -340,6 +441,19 @@ export function checkImportAgainstContract(wasmSig, contractSig) {
           message: `Column "${wDs.table}.${col}" nullable differs: Wasm=${wf.nullable} vs contract=${cf.nullable}`,
         });
       }
+      const wasmUnit = normalizeUnit(wf.unit);
+      const contractUnit = normalizeUnit(cf.unit);
+      if (!unitsEqual(wasmUnit, contractUnit)) {
+        findings.push({
+          code: 'WASM_CONTRACT_DRIFT',
+          dataset: id,
+          table: wDs.table,
+          column: col,
+          wasmUnit,
+          contractUnit,
+          message: `Column "${wDs.table}.${col}" unit differs: Wasm=${formatUnit(wasmUnit)} vs contract=${formatUnit(contractUnit)}`,
+        });
+      }
     }
 
     for (const [col] of contractCols) {
@@ -402,6 +516,8 @@ export function checkSourceLink(importSig, providerSig) {
   const nonNullOverrides = providerSig.nonNullOverrides ?? {};
   const excludedTables = providerSig.excludedTables ?? {};
   const legacyNonNullDebt = providerSig.legacyNonNullDebt ?? {};
+  const unitOverrides = providerSig.unitOverrides ?? {};
+  const legacyUnitDebt = providerSig.legacyUnitDebt ?? {};
 
   let staleEntries = 0;
 
@@ -473,6 +589,7 @@ export function checkSourceLink(importSig, providerSig) {
           datasets: [],
           anyNonNull: false,
           scalars: new Set(),
+          unitMap: new Map(),
         };
         modelColsByKey.set(key, entry);
       }
@@ -483,6 +600,15 @@ export function checkSourceLink(importSig, providerSig) {
         entry.anyNonNull = true;
       }
       entry.scalars.add(field.scalar);
+      const fieldUnit = normalizeUnit(field.unit);
+      const fieldUnitKey = unitSignatureKey(fieldUnit);
+      if (!entry.unitMap.has(fieldUnitKey)) {
+        entry.unitMap.set(fieldUnitKey, { unit: fieldUnit, datasets: [] });
+      }
+      const unitBucket = entry.unitMap.get(fieldUnitKey);
+      if (!unitBucket.datasets.includes(ds.id)) {
+        unitBucket.datasets.push(ds.id);
+      }
 
       if (!sourceTable) continue;
 
@@ -522,7 +648,15 @@ export function checkSourceLink(importSig, providerSig) {
   }
 
   let physicalColumnsChecked = 0;
+  let unitColumnsInSource = 0;
+  let unitColumnsMatched = 0;
+  let modelOnlyUnits = 0;
   const requiredNonNull = new Map();
+  const missingUnitMap = new Map();
+  const mismatchUnitMap = new Map();
+  const modelOnlyUnitMap = new Map();
+  const conflictingUnitCols = new Set();
+
   for (const [key, modelCol] of modelColsByKey) {
     const sourceCol = providerSig.tables.get(modelCol.table)?.get(modelCol.column);
     if (!sourceCol) continue;
@@ -540,6 +674,39 @@ export function checkSourceLink(importSig, providerSig) {
         datasets: modelCol.datasets,
         message: `Nullability widening on "${key}": source is non-null but model declares nullable`,
       });
+    }
+
+    if (modelCol.unitMap.size > 1) {
+      conflictingUnitCols.add(key);
+      const units = [...modelCol.unitMap.values()].map((u) => ({
+        unit: u.unit,
+        datasets: u.datasets,
+      }));
+      errors.push({
+        code: 'MODEL_UNIT_CONFLICT',
+        table: modelCol.table,
+        column: modelCol.column,
+        datasets: modelCol.datasets,
+        units,
+        message: `Model column "${key}" has conflicting units across datasets: ${units.map((u) => `${formatUnit(u.unit)} [${u.datasets.join(', ')}]`).join(' vs ')}`,
+      });
+    } else {
+      const onlyBucket = modelCol.unitMap.values().next().value;
+      const modelUnit = onlyBucket ? onlyBucket.unit : null;
+      const sourceUnit = sourceCol.unit ?? null;
+      if (sourceUnit !== null) {
+        unitColumnsInSource++;
+        if (modelUnit === null) {
+          missingUnitMap.set(key, { modelCol, sourceCol, kind: 'omit' });
+        } else if (!unitsEqual(modelUnit, sourceUnit)) {
+          mismatchUnitMap.set(key, { modelCol, sourceCol, modelUnit, kind: 'mismatch' });
+        } else {
+          unitColumnsMatched++;
+        }
+      } else if (modelUnit !== null) {
+        modelOnlyUnits++;
+        modelOnlyUnitMap.set(key, { modelCol, sourceCol, modelUnit, kind: 'model_only' });
+      }
     }
   }
 
@@ -603,6 +770,136 @@ export function checkSourceLink(importSig, providerSig) {
         reason,
         message: `Stale legacy_non_null_debt "${key}": ${reason}`,
       });
+    }
+  }
+
+  const requiredUnit = new Map([...missingUnitMap, ...mismatchUnitMap, ...modelOnlyUnitMap]);
+  const unitOverrideKeys = new Set(Object.keys(unitOverrides));
+  const unitDebtKeys = new Set(Object.keys(legacyUnitDebt));
+
+  const isValidUnitLedgerEntry = (entry, required) => {
+    if (entry?.kind != null && entry.kind !== required.kind) {
+      return false;
+    }
+    if (required.kind === 'model_only' && entry?.assumed_unit != null) {
+      return unitsEqual(normalizeUnit(entry.assumed_unit), required.modelUnit);
+    }
+    return true;
+  };
+
+  const isCoveredByUnitLedger = (key, required) => {
+    if (unitOverrideKeys.has(key)) {
+      return isValidUnitLedgerEntry(unitOverrides[key], required);
+    }
+    if (unitDebtKeys.has(key)) {
+      return isValidUnitLedgerEntry(legacyUnitDebt[key], required);
+    }
+    return false;
+  };
+
+  for (const [key, required] of requiredUnit) {
+    if (isCoveredByUnitLedger(key, required)) continue;
+    const { modelCol, sourceCol, modelUnit, kind } = required;
+    if (kind === 'omit') {
+      errors.push({
+        code: 'MISSING_MODEL_UNIT',
+        table: modelCol.table,
+        column: modelCol.column,
+        datasets: modelCol.datasets,
+        sourceUnit: sourceCol.unit,
+        message: `Missing model unit on "${key}": source has ${formatUnit(sourceCol.unit)} but model declares none`,
+      });
+    } else if (kind === 'mismatch') {
+      errors.push({
+        code: 'UNIT_MISMATCH',
+        table: modelCol.table,
+        column: modelCol.column,
+        datasets: modelCol.datasets,
+        sourceUnit: sourceCol.unit,
+        modelUnit,
+        message: `Unit mismatch on "${key}": model=${formatUnit(modelUnit)} vs source=${formatUnit(sourceCol.unit)}`,
+      });
+    } else {
+      errors.push({
+        code: 'MODEL_ONLY_UNIT',
+        table: modelCol.table,
+        column: modelCol.column,
+        datasets: modelCol.datasets,
+        modelUnit,
+        message: `Unverified model-only unit on "${key}": model declares ${formatUnit(modelUnit)} while source catalog declares none`,
+      });
+    }
+  }
+
+  const diagnoseUnitNotInRequired = (key, entry) => {
+    if (requiredUnit.has(key)) {
+      const required = requiredUnit.get(key);
+      if (entry?.kind != null && entry.kind !== required.kind) {
+        return `entry kind "${entry.kind}" does not match actual "${required.kind}"`;
+      }
+      if (required.kind === 'model_only' && entry?.assumed_unit != null) {
+        return `assumed_unit ${formatUnit(normalizeUnit(entry.assumed_unit))} does not match model unit ${formatUnit(required.modelUnit)}`;
+      }
+    }
+    const { table, column } = splitTableColumnKey(key);
+    const sourceCol = column ? providerSig.tables.get(table)?.get(column) : undefined;
+    if (!sourceCol) return 'column missing from source catalog';
+    const modelCol = modelColsByKey.get(key);
+    if (!modelCol) return 'column no longer exists in model';
+    if (conflictingUnitCols.has(key) || modelCol.unitMap.size > 1) {
+      return 'model column has conflicting units across datasets';
+    }
+    if (sourceCol.unit == null) return 'neither source nor model declares a unit';
+    return 'model unit already matches source unit';
+  };
+
+  const pushStaleUnitEntry = (code, label, key, reason) => {
+    const { table, column } = splitTableColumnKey(key);
+    staleEntries++;
+    errors.push({
+      code,
+      table,
+      column,
+      key,
+      reason,
+      message: `Stale ${label} "${key}": ${reason}`,
+    });
+  };
+
+  let unitOverridesActive = 0;
+  for (const key of unitOverrideKeys) {
+    const entry = unitOverrides[key];
+    if (requiredUnit.has(key) && isValidUnitLedgerEntry(entry, requiredUnit.get(key))) {
+      unitOverridesActive++;
+    } else {
+      pushStaleUnitEntry(
+        'STALE_UNIT_OVERRIDE',
+        'unit_override',
+        key,
+        diagnoseUnitNotInRequired(key, entry),
+      );
+    }
+  }
+
+  let unitDebtActive = 0;
+  for (const key of unitDebtKeys) {
+    const entry = legacyUnitDebt[key];
+    if (unitOverrideKeys.has(key)) {
+      pushStaleUnitEntry(
+        'STALE_UNIT_DEBT',
+        'legacy_unit_debt',
+        key,
+        'already covered by unit_overrides',
+      );
+    } else if (requiredUnit.has(key) && isValidUnitLedgerEntry(entry, requiredUnit.get(key))) {
+      unitDebtActive++;
+    } else {
+      pushStaleUnitEntry(
+        'STALE_UNIT_DEBT',
+        'legacy_unit_debt',
+        key,
+        diagnoseUnitNotInRequired(key, entry),
+      );
     }
   }
 
@@ -719,6 +1016,15 @@ export function checkSourceLink(importSig, providerSig) {
       nullabilityWidening: warningsByCode.NULLABILITY_WIDENING ?? 0,
       nonNullOverridesActive,
       staleEntries,
+      unitColumnsInSource,
+      unitColumnsMatched,
+      missingModelUnits: errorsByCode.MISSING_MODEL_UNIT ?? 0,
+      unitMismatches: errorsByCode.UNIT_MISMATCH ?? 0,
+      modelUnitConflicts: errorsByCode.MODEL_UNIT_CONFLICT ?? 0,
+      unitOverridesActive,
+      unitDebtActive,
+      modelOnlyUnits,
+      unverifiedModelOnlyUnits: errorsByCode.MODEL_ONLY_UNIT ?? 0,
       enumColumnsTotal,
       enumColumnsWithValues,
       enumColumnsMatched,

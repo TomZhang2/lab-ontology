@@ -91,5 +91,133 @@
       "source": "ontology/src/semantic_model.telora (@domain::event clock requirement) & corpus check (0 NULLs)",
       "reason": "Event temporal mapping requires a non-null UTC clock; upstream logical metadata nullable=Y is looser than event contract."
     }
+  },
+  "unit_overrides": {},
+  "legacy_unit_debt": {
+    "NetworkDeviceInterfaceKPI.ifHCInOctetsSpeed": {
+      "kind": "omit",
+      "source": "icloud_model/src/typed/interface_kpi.telora (ReportedOctetsRate) vs icloud_model/data/source_catalog.json (bytes_per_second); issue #154",
+      "reason": "Legacy model uses unscaled ReportedOctetsRate without unit declaration while source catalog declares bytes_per_second."
+    },
+    "NetworkDeviceInterfaceKPI.ifHCOutOctetsSpeed": {
+      "kind": "omit",
+      "source": "icloud_model/src/typed/interface_kpi.telora (ReportedOctetsRate) vs icloud_model/data/source_catalog.json (bytes_per_second); issue #154",
+      "reason": "Legacy model uses unscaled ReportedOctetsRate without unit declaration while source catalog declares bytes_per_second."
+    },
+    "PhysicalServerProcessor.frequency": {
+      "kind": "omit",
+      "source": "icloud_model/src/typed/server_processor.telora (@g::null_if_view) vs icloud_model/data/source_catalog.json (hertz); issue #154",
+      "reason": "Legacy model exposes integer frequency with -1 sentinel handling without unit declaration while source catalog declares hertz."
+    },
+    "PonDevicePonPortKPI.ifInBandRate": {
+      "kind": "omit",
+      "source": "icloud_model/src/typed/pon_port_kpi.telora (PortUtilization) vs icloud_model/data/source_catalog.json (percent); issue #154",
+      "reason": "Legacy model uses unscaled PortUtilization without unit declaration while source catalog declares percent."
+    },
+    "PonDevicePonPortKPI.ifOutBandRate": {
+      "kind": "omit",
+      "source": "icloud_model/src/typed/pon_port_kpi.telora (PortUtilization) vs icloud_model/data/source_catalog.json (percent); issue #154",
+      "reason": "Legacy model uses unscaled PortUtilization without unit declaration while source catalog declares percent."
+    },
+    "StorageHardDriveKPI.avgreadiosize": {
+      "kind": "omit",
+      "source": "icloud_model/src/typed/storage_disk_kpi.telora (StorageIoSize) vs icloud_model/data/source_catalog.json (kilobyte); issue #154",
+      "reason": "Legacy model uses StorageIoSize without @q::unit declaration while source catalog declares kilobyte."
+    },
+    "StorageHardDriveKPI.avgwriteiosize": {
+      "kind": "omit",
+      "source": "icloud_model/src/typed/storage_disk_kpi.telora (StorageIoSize) vs icloud_model/data/source_catalog.json (kilobyte); issue #154",
+      "reason": "Legacy model uses StorageIoSize without @q::unit declaration while source catalog declares kilobyte."
+    },
+    "PhysicalServerDisk.remainingLifespan": {
+      "kind": "omit",
+      "source": "icloud_model/src/typed/server_disk.telora (remaining_lifespan: Option(String)); issue #152",
+      "reason": "Source declares percent/ratio on a string column; model currently preserves Option(String) without unit metadata."
+    },
+    "SYS_BackupPower.remainLifeDays": {
+      "kind": "omit",
+      "source": "icloud_model/src/typed/storage_backup_power.telora (remain_life_days: Option(String)); issue #152",
+      "reason": "Source declares day/time on a string column with '-1' sentinel; model currently preserves Option(String) without unit metadata."
+    },
+    "PonDeviceOnuKPI.ifHCInOctetsSpeed": {
+      "kind": "mismatch",
+      "source": "icloud_model/src/typed/onu_kpi.telora (q::BitsPerSecond) vs icloud_model/data/source_catalog.json (bytes_per_second); issue #151",
+      "reason": "Legacy model maps column to BitsPerSecond (bit/s, bit_rate) while source catalog declares bytes_per_second (byte/s, byte_rate)."
+    },
+    "PonDeviceOnuKPI.ifHCOutOctetsSpeed": {
+      "kind": "mismatch",
+      "source": "icloud_model/src/typed/onu_kpi.telora (q::BitsPerSecond) vs icloud_model/data/source_catalog.json (bytes_per_second); issue #151",
+      "reason": "Legacy model maps column to BitsPerSecond (bit/s, bit_rate) while source catalog declares bytes_per_second (byte/s, byte_rate)."
+    },
+    "PonDevicePonPortKPI.ifHCInOctetsSpeed": {
+      "kind": "mismatch",
+      "source": "icloud_model/src/typed/pon_port_kpi.telora (q::BitsPerSecond) vs icloud_model/data/source_catalog.json (bytes_per_second); issue #151",
+      "reason": "Legacy model maps column to BitsPerSecond (bit/s, bit_rate) while source catalog declares bytes_per_second (byte/s, byte_rate)."
+    },
+    "PonDevicePonPortKPI.ifHCOutOctetsSpeed": {
+      "kind": "mismatch",
+      "source": "icloud_model/src/typed/pon_port_kpi.telora (q::BitsPerSecond) vs icloud_model/data/source_catalog.json (bytes_per_second); issue #151",
+      "reason": "Legacy model maps column to BitsPerSecond (bit/s, bit_rate) while source catalog declares bytes_per_second (byte/s, byte_rate)."
+    },
+    "NetworkDeviceInterfaceKPI.ifOutPktSpeed": {
+      "kind": "model_only",
+      "assumed_unit": {
+        "symbol": "packets/s",
+        "quantity": "packet_rate",
+        "scale": 1
+      },
+      "source": "icloud_model/src/typed/interface_kpi.telora (PacketsPerSecond) vs icloud_model/data/source_catalog.json (no unit)",
+      "reason": "Source catalog currently omits unitName/unitType; model assumes packets/s (pps) pending upstream metadata confirmation."
+    },
+    "NetworkDeviceInterfaceKPI.ifInPktSpeed": {
+      "kind": "model_only",
+      "assumed_unit": {
+        "symbol": "packets/s",
+        "quantity": "packet_rate",
+        "scale": 1
+      },
+      "source": "icloud_model/src/typed/interface_kpi.telora (PacketsPerSecond) vs icloud_model/data/source_catalog.json (no unit)",
+      "reason": "Source catalog currently omits unitName/unitType; model assumes packets/s (pps) pending upstream metadata confirmation."
+    },
+    "NetworkDeviceInterfaceKPI.ifHCInMulticastPktsSpeed": {
+      "kind": "model_only",
+      "assumed_unit": {
+        "symbol": "packets/s",
+        "quantity": "packet_rate",
+        "scale": 1
+      },
+      "source": "icloud_model/src/typed/interface_kpi.telora (PacketsPerSecond) vs icloud_model/data/source_catalog.json (no unit)",
+      "reason": "Source catalog currently omits unitName/unitType; model assumes packets/s (pps) pending upstream metadata confirmation."
+    },
+    "NetworkDeviceInterfaceKPI.ifHCOutMulticastPktsSpeed": {
+      "kind": "model_only",
+      "assumed_unit": {
+        "symbol": "packets/s",
+        "quantity": "packet_rate",
+        "scale": 1
+      },
+      "source": "icloud_model/src/typed/interface_kpi.telora (PacketsPerSecond) vs icloud_model/data/source_catalog.json (no unit)",
+      "reason": "Source catalog currently omits unitName/unitType; model assumes packets/s (pps) pending upstream metadata confirmation."
+    },
+    "NetworkDeviceInterfaceKPI.ifHCInBroadtPktSpeed": {
+      "kind": "model_only",
+      "assumed_unit": {
+        "symbol": "packets/s",
+        "quantity": "packet_rate",
+        "scale": 1
+      },
+      "source": "icloud_model/src/typed/interface_kpi.telora (PacketsPerSecond) vs icloud_model/data/source_catalog.json (no unit)",
+      "reason": "Source catalog currently omits unitName/unitType; model assumes packets/s (pps) pending upstream metadata confirmation."
+    },
+    "NetworkDeviceInterfaceKPI.ifHCOutBroadPktSpeed": {
+      "kind": "model_only",
+      "assumed_unit": {
+        "symbol": "packets/s",
+        "quantity": "packet_rate",
+        "scale": 1
+      },
+      "source": "icloud_model/src/typed/interface_kpi.telora (PacketsPerSecond) vs icloud_model/data/source_catalog.json (no unit)",
+      "reason": "Source catalog currently omits unitName/unitType; model assumes packets/s (pps) pending upstream metadata confirmation."
+    }
   }
 }

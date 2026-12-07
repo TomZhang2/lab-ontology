@@ -131,3 +131,10 @@ assert.equal(device.dimensions.device_cpu_sample.origin, undefined);
 const alarms = facts.get('datasets/current_alarm');
 assert.equal(alarms.dimensions.res_id.groupable, true);
 assert.equal(alarms.measures.alarm_device_reference_count.aggregate, 'CountDistinct');
+
+const serverDisk = facts.get('datasets/source_PhysicalServerDisk');
+assert.deepEqual(serverDisk.fields.capacity.unit, {symbol: 'MB', quantity: 'data_size', scale: 1000000});
+assert.ok(serverDisk.dimensions.capacity.names?.includes('服务器硬盘容量'));
+assert.ok(serverDisk.dimensions.capacity.doc?.includes('-1 表示缺失'));
+assert.ok(facts.get('datasets/current_alarm').measures.alarm_device_reference_count.doc?.includes('MEDN'));
+assert.ok(facts.get('datasets/source_PonDeviceKPI').measures.pon_device_unreachable_rate_avg.doc?.includes('非空采样值'));
