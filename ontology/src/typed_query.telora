@@ -804,11 +804,12 @@ pub def build_query_projected: Fn(Dialect, qb::QueryAst, Array(String), Array((S
     }
 };
 
-def check_type: Fn(edsl::PreparedPayload, Array(Dataset), Request, Dialect) -> Value = fn(
+def check_type: Fn(edsl::PreparedPayload, Array(Dataset), Request, Dialect, Option(String)) -> Value = fn(
     payload,
     catalog,
     request,
-    dialect
+    dialect,
+    distinct_column
 ) {
     let existence = match request.existence { Some(value) => value, None => [] };
     let outer_nodes = array::filter(request.nodes, fn(node) {
@@ -1135,7 +1136,16 @@ def check_type: Fn(edsl::PreparedPayload, Array(Dataset), Request, Dialect) -> V
         request.projections,
         fn(p) { (`\{p.node}_\{p.id}`, p.name) }
     ), if counted_partition { [("__dari_partition_total", "partition_total_count"), ("__dari_partition_fetched", "partition_fetched_count")] } else { [] }]);
-    let query = build_query_projected(dialect, ast, nonnull_columns, renames);
+    let query_ast = match (dialect, distinct_column) {
+        (Dialect::Uql, Some(name)) => match array::find(request.projections, fn(p) {
+            p.name == name && p.kind == "dimension"
+        }) {
+            Some(p) => uql::rewrite_count_distinct_input(ast, `\{p.node}_\{p.id}`),
+            None => ast,
+        },
+        _ => ast,
+    };
+    let query = build_query_projected(dialect, query_ast, nonnull_columns, renames);
     let total_query = if ast.selection != None {
         let population = build_query(dialect, ast <~ {selection: None}, nonnull_columns);
         Some(population <~ {sql: `SELECT COUNT(*) AS total FROM (\{population.sql}) AS \{quote(dialect, "__dari_population")}`})

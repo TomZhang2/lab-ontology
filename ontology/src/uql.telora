@@ -1094,13 +1094,33 @@ def rejects_null_join_row: Fn(qb::Expr, String) -> Bool = fn(expr, alias) {
     }
 };
 
-def filter_join: Fn(qb::Join, Option(qb::Expr)) -> qb::Join = fn(join, filter) {
-    if join.kind == qb::JoinKind::Left && on_has_exists(join.condition) && (
-        match filter {
-            Some(predicate) => rejects_null_join_row(predicate, join.source.alias),
-            None => False,
+# Every alternative of a positive EXISTS must require the outer column.
+def exists_rejects_null_join_row: Fn(qb::Exists, String) -> Bool = fn(ex, alias) {
+    if ex.negated || ex.peer != None || ex.link != None || ex.path != [] ||
+        ex.grouping != [] || ex.having != [] {
+        False
+    } else {
+        let requires_alias = fn(pairs: Array(qb::ColumnEq)) {
+            array::any(pairs, fn(pair) {
+                pair.left.source == alias || pair.right.source == alias
+            })
+        };
+        match ex.alternatives {
+            None => requires_alias(ex.pairs),
+            Some(branches) => branches != [] && array::all(branches, requires_alias),
         }
-    ) {
+    }
+};
+
+def filter_join: Fn(qb::Join, qb::Plan, Bool) -> qb::Join = fn(join, plan, projection_rejects_null) {
+    let alias = join.source.alias;
+    let predicate_rejects_null = match plan.filter {
+        Some(predicate) => rejects_null_join_row(predicate, alias),
+        None => False,
+    };
+    if join.kind == qb::JoinKind::Left && on_has_exists(join.condition) &&
+        (projection_rejects_null || predicate_rejects_null ||
+            array::any(plan.exists, fn(ex) { exists_rejects_null_join_row(ex, alias) })) {
         join <~ {kind: qb::JoinKind::Inner}
     } else {
         join
@@ -1181,7 +1201,7 @@ def emit_partitioned: Fn(qb::Plan, qb::PartitionedTopN, RenderCtx) -> Emitted = 
         plan.joins,
         join_initial,
         fn(state, join) {
-            let rendered = render_join(filter_join(join, plan.filter), state.ctx);
+            let rendered = render_join(filter_join(join, plan, False), state.ctx);
             {sql: array::push(state.sql, rendered.sql), ctx: rendered.ctx}
         }
     );
@@ -1302,7 +1322,7 @@ def emit_rows_from: Fn(qb::Plan, Bool, RenderCtx, Option(String)) -> Emitted = f
                     plan.joins,
                     join_initial,
                     fn(state, join) {
-                        let value = render_join(filter_join(join, plan.filter), state.ctx);
+                        let value = render_join(filter_join(join, plan, False), state.ctx);
                         {sql: array::push(state.sql, value.sql), ctx: value.ctx}
                     }
                 );
@@ -1563,6 +1583,34 @@ pub def build_query: Fn(qb::QueryAst) -> qb::Query = fn(ast) {
     finish_query(render_plan(ast), ast, [])
 };
 
+# Consumers discard NULL only after the leaf is evaluated. Restrict the
+# rewrite to a single join and projections that cannot mix its unmatched
+# rows with retained rows before that point.
+def rewrite_for_nonnull_projection: Fn(qb::QueryAst, Array(String), Bool) -> qb::QueryAst = fn(ast, columns, distinct_count) {
+    match ast.plan {
+        qb::QueryPlan::Rows(plan) => if columns != [] && array::length(plan.joins) == 1 &&
+            plan.limit == None && plan.offset == None && plan.partition == None && qb::latest_calls(plan) == [] &&
+            (!distinct_count || (ast.selection == None && plan.grouping == [] && plan.having == [])) {
+            let join = plan.joins[0];
+            let rejects = array::any(plan.projection, fn(item) {
+                match item {
+                    qb::SelectItem::NamedExpr(output) => array::any(columns, fn(name) { name == output.alias }) &&
+                        is_direct_column_of(output.expr, join.source.alias) &&
+                        (plan.grouping == [] || array::any(plan.grouping, fn(key) { key == output.expr })),
+                    _ => False,
+                }
+            });
+            if rejects { ast <~ {plan: qb::QueryPlan::Rows(plan <~ {joins: [filter_join(join, plan, True)]})} }
+            else { ast }
+        } else { ast },
+        _ => ast,
+    }
+};
+
+pub def rewrite_count_distinct_input: Fn(qb::QueryAst, String) -> qb::QueryAst = fn(ast, column) {
+    rewrite_for_nonnull_projection(ast, [column], True)
+};
+
 # Wrapper uses SELECT * so outer selection ordering keys remain reachable.
 pub def build_query_projected: Fn(qb::QueryAst, Array(String), Array((String, String))) -> qb::Query = fn(ast, columns, typed_projection) {
     if columns == [] {
@@ -1573,7 +1621,7 @@ pub def build_query_projected: Fn(qb::QueryAst, Array(String), Array((String, St
         } else {
             ()
         };
-        let rendered = render_plan(ast);
+        let rendered = render_plan(rewrite_for_nonnull_projection(ast, columns, False));
         let condition = string::join(
             array::map(
                 columns,

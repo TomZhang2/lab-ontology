@@ -859,8 +859,9 @@ def check_leaf: Fn(
     Array(typed::Dataset),
     Array(typed::Relation),
     String,
-    Value
-) -> Value = fn(payload, catalog, relations, contract_id, input) {
+    Value,
+    Option(String)
+) -> Value = fn(payload, catalog, relations, contract_id, input, distinct_column) {
     let envelope = codec::decode@[Envelope](input).unwrap!();
     let raw = codec::decode@[Intent](envelope.intent).unwrap!();
     let prepared = prepare_time_projections(payload, catalog, raw);
@@ -1412,7 +1413,7 @@ def check_leaf: Fn(
     }.ty!(typed::Request);
     let dialect = match envelope.dialect { Some(value) => value, None => typed::Dialect::Sqlite };
     let lowered = match request.pair {
-        None => typed::check_type(payload, catalog, lowered_request, dialect),
+        None => typed::check_type(payload, catalog, lowered_request, dialect, distinct_column),
         Some(roots) => pair::check_type(
             payload,
             catalog,
@@ -1750,10 +1751,10 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
             if size == 0 || request.steps[size - 1].kind != "count_distinct" {
                 let cast = lower_cast(request, casts);
                 match cast.1 {
-                    None => check_leaf(payload, catalog, relations, contract_id, input),
+                    None => check_leaf(payload, catalog, relations, contract_id, input, None),
                     Some(_) => {
                         let lowered = codec::decode@[UnionLeaf](check_leaf(payload, catalog, relations, contract_id,
-                            codec::encode(envelope <~ {intent: codec::encode(cast.0)}))).unwrap!();
+                            codec::encode(envelope <~ {intent: codec::encode(cast.0)}), None)).unwrap!();
                         let result = project_cast(cast_result(lowered, cast.1, dialect), request, dialect);
                         codec::encode(result <~ {receipt: result.receipt <~ {
                             inputDigest: hash::sha256(json::stringify(envelope.intent))
@@ -1770,8 +1771,10 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
                     fn(entry) { entry.1 }
                 );
                 let leaf_input = codec::encode(envelope <~ {intent: codec::encode(request <~ {steps})});
-                let leaf = codec::decode@[UnionLeaf](check_leaf(payload, catalog, relations, contract_id, leaf_input)).unwrap!();
                 let selected = codec::decode@[CountDistinct](step.body).unwrap!();
+                let leaf = codec::decode@[UnionLeaf](check_leaf(
+                    payload, catalog, relations, contract_id, leaf_input, Some(selected.column)
+                )).unwrap!();
                 if !payload.profile.allow_distinct || !qb::is_sql_identifier(selected.column) ||
                     !array::any(leaf.columns, fn(column) { column.name == selected.column }) ||
                     array::any(steps, fn(previous) { previous.id == step.id }) || step.id == "" {
@@ -1893,7 +1896,7 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
                     } else { step }
                 });
                 let narrowed = codec::encode(plan <~ {steps});
-                let leaf = codec::decode@[UnionLeaf](check_leaf(payload, catalog, relations, contract_id, codec::encode({intent: narrowed, dialect: envelope.dialect}.ty!(Envelope)))).unwrap!();
+                let leaf = codec::decode@[UnionLeaf](check_leaf(payload, catalog, relations, contract_id, codec::encode({intent: narrowed, dialect: envelope.dialect}.ty!(Envelope)), None)).unwrap!();
                 let columns = array::map(record.fields, fn(field) {
                     if !qb::is_sql_identifier(field.name) || array::length(array::filter(record.fields, fn(f) { f.name == field.name })) != 1 {
                         fail!("union_all output names must be unique identifiers", field.value)

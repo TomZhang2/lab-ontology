@@ -483,6 +483,46 @@ pub def correlated_left_join_rewrites_only_when_where_rejects_null: test::Test =
     })
 });
 
+pub def correlated_left_join_consumers: test::Test = test::should_ok(fn() {
+    let target = qb::source_with_hint(null_time.0, "devices", "device");
+    let target_id = qb::column(target.1, "id");
+    let key = qb::on_eq(qb::source_column_ref(source.1, "id"), qb::source_column_ref(target.1, "id"));
+    let lookup = qb::on_and([key, qb::on_exists(qb::exists_not(correlated))]);
+    let input = plan <~ {
+        joins: [qb::join_on(qb::JoinKind::Left, target.1, lookup)],
+        projection: [qb::named_expr_item(target_id, "device_id")],
+        ordering: []
+    };
+    let main_pair = qb::column_eq(qb::source_column_ref(source.1, "id"), qb::source_column_ref(peer.1, "id"));
+    let target_pair = qb::column_eq(qb::source_column_ref(target.1, "id"), qb::source_column_ref(peer.1, "id"));
+    let positive = qb::exists(peer.1, [target_pair], None);
+    let alternatives = qb::exists_union(peer.1, [[target_pair], [main_pair]], None);
+    let ast = fn(rows: qb::Plan) { qb::finish(target.0, qb::QueryPlan::Rows(rows)) };
+    let grouped = input <~ {grouping: [target_id], projection: array::push(input.projection, count)};
+    let derived_value = qb::scalar(qb::ScalarFunction::If, [qb::is_not_null(target_id), target_id, id]);
+    let fallback = input <~ {projection: [qb::named_expr_item(derived_value, "device_id")]};
+    let expect_join = fn(query: qb::Query, inner: Bool) {
+        let expected = if inner { "INNER JOIN" } else { "LEFT JOIN" };
+        if !string::contains(query.sql, expected) || !string::contains(query.sql, "NOT EXISTS") {
+            fail!("unexpected join or missing lookup guard", expected, query.sql)
+        } else { () }
+    };
+    let expect_distinct_join = fn(rows: qb::Plan, inner: Bool) {
+        expect_join(uql::build_query(uql::rewrite_count_distinct_input(ast(rows), "device_id")), inner)
+    };
+    expect_join(uql::build_query(ast(input <~ {exists: [positive]})), True);
+    expect_join(uql::build_query(ast(input <~ {exists: [qb::exists_not(positive)]})), False);
+    expect_join(uql::build_query(ast(input <~ {exists: [alternatives]})), False);
+    expect_join(uql::build_query_projected(ast(grouped), ["device_id"], []), True);
+    expect_join(uql::build_query_projected(ast(fallback), ["device_id"], []), False);
+    expect_distinct_join(input, True);
+    expect_distinct_join(grouped, False);
+    expect_distinct_join(input <~ {
+        limit: Some(take.1), ordering: [qb::order_by(qb::OrderKey::Expr(target_id), qb::Ordering::Asc)]
+    }, False);
+    expect_distinct_join(fallback, False)
+});
+
 def scalar_inner: qb::ScalarSubquery = qb::scalar_subquery_spec(
     peer.1,
     [],
