@@ -26,9 +26,13 @@ def rate_statistics: samples::Group(q::BytesPerSecond) = samples::group(
     "pon_ethernet_rate", q::BytesPerSecond.type,
     samples::Statistic::Mean, [samples::Statistic::Max], None
 );
+def received_octets_statistics: samples::Group(ReceivedOctets) = samples::group(
+    "pon_ethernet_received_octets", ReceivedOctets.type,
+    samples::Statistic::Max, [samples::Statistic::Sum], None
+);
 def transmitted_octets_statistics: samples::Group(TransmittedOctets) = samples::group(
     "pon_ethernet_transmitted_octets", TransmittedOctets.type,
-    samples::Statistic::Max, [], None
+    samples::Statistic::Max, [samples::Statistic::Sum], None
 );
 @domain::bind(PonEthernetPortById.type, "raw_res_id")
 @domain::dataset(
@@ -96,13 +100,26 @@ type PonDeviceEthernetPortKPI = struct {
     hw_optics_tx_power: Option(TxOpticalPower),
     @m::column("ifHCInOctets")
     @g::view("if_hc_in_octets", True, g::numeric_filters)
+    @edsl::measure_alias("pon_ethernet_rx_octets_max", "周期内端口接收流量最大值")
+    @edsl::measure_description("pon_ethernet_rx_octets_sum", "PON 以太网口接收流量合计", "累加采集时间落在查询窗口内的各周期接收字节增量。")
+    @samples::field(
+        received_octets_statistics,
+        [
+            {statistic: samples::Statistic::Max, publish: "pon_ethernet_rx_octets_max"},
+            {statistic: samples::Statistic::Sum, publish: "pon_ethernet_rx_octets_sum"}
+        ]
+    )
     if_hc_in_octets: Option(ReceivedOctets),
     @m::column("ifHCOutOctets")
     @g::view("if_hc_out_octets", True, g::numeric_filters)
     @samples::field(
         transmitted_octets_statistics,
-        [{statistic: samples::Statistic::Max, publish: "pon_ethernet_tx_octets_max"}]
+        [
+            {statistic: samples::Statistic::Max, publish: "pon_ethernet_tx_octets_max"},
+            {statistic: samples::Statistic::Sum, publish: "pon_ethernet_tx_octets_sum"}
+        ]
     )
+    @edsl::measure_description("pon_ethernet_tx_octets_sum", "PON 以太网口发送流量合计", "累加采集时间落在查询窗口内的各周期发送字节增量。")
     if_hc_out_octets: Option(TransmittedOctets),
     @m::column("ifInBandRate")
     @g::view("if_in_band_rate", True, g::numeric_filters)

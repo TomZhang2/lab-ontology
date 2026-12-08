@@ -2,7 +2,6 @@ use ontology::quantity as statistic_quantity;
 use super::metric_values as metric;
 use ontology::quantity as presentation;
 use ontology::semantic as domain;
-# 使用原始样本尺度，不引入加总或有效次数加权
 use super::inventory as i;
 use super::pon_quantities as q;
 use super::pon_device as p;
@@ -204,8 +203,12 @@ type PonDeviceOnuKPI = struct {
     # 源目录定义该物理列为周期内 LOFI 告警数。
     @samples::field(
         metric::DownstreamBipErrors_statistics,
-        [{statistic: samples::Statistic::Mean, publish: "onu_lofi_alarm_count_avg"}]
+        [
+            {statistic: samples::Statistic::Mean, publish: "onu_lofi_alarm_count_avg"},
+            {statistic: samples::Statistic::Sum, publish: "onu_lofi_alarm_count_sum"}
+        ]
     )
+    @edsl::measure_description("onu_lofi_alarm_count_sum", "ONU LOFI 告警总次数", "累加采集时间落在查询窗口内的各周期 LOFI 告警增量。")
     @domain::count("onu_lofi_alarm_count_observation_count")
     down_bip_error: Option(metric::DownstreamBipErrors),
 };

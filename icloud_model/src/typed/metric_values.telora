@@ -161,13 +161,14 @@ pub use self::{
 };
 
 type MeanDownstreamBipErrors = struct(q::MeanReportedCount);
+@q::calculations([q::Calculation::Compare, q::Calculation::Mean, q::Calculation::Min, q::Calculation::Max, q::Calculation::Round, q::Calculation::Sum])
 @q::mean_result(MeanDownstreamBipErrors.type)
-type DownstreamBipErrors = struct(q::ReportedCount);
+type DownstreamBipErrors = struct(Int);
 def DownstreamBipErrors_statistics: samples::Group(DownstreamBipErrors) = samples::group(
     "DownstreamBipErrors",
     DownstreamBipErrors.type,
     samples::Statistic::Mean,
-    [],
+    [samples::Statistic::Sum],
     None
 );
 pub use self::{DownstreamBipErrors, MeanDownstreamBipErrors, DownstreamBipErrors_statistics};

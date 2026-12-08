@@ -42,7 +42,7 @@ def ping_statistics: samples::Group(PingResponseTime) = samples::group(
 @domain::dataset(
     "source_PonDeviceKPI",
     "PonDeviceKPI",
-    ["raw_res_id", "raw_tenant_id", "raw_ts"]
+    ["raw_res_id", "raw_ts"]
 )
 @edsl::dataset_description("PON 设备 KPI 采样", "每行是设备在一个采集时刻的观测。设备 KPI 按资源 ID 关联到 PON 设备。")
 @domain::metric("raw_ts")

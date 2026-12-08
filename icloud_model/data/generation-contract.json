@@ -7905,7 +7905,6 @@
         ],
         "grain": [
           "raw_res_id",
-          "raw_tenant_id",
           "raw_ts"
         ],
         "id": "source_PonDeviceKPI",
