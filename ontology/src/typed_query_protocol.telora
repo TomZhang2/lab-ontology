@@ -1873,6 +1873,8 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
                                 "ic::STORAGE_DEVICE" => "manufacturer",
                                 "ic::FC_SWITCH" => "manufacturer",
                                 "ic::PON_DEVICE" => "manufacturer",
+                                "ic::PON_OLT" => "manufacturer",
+                                "ic::PON_ONU" => "manufacturer",
                                 _ => "",
                             };
                             expected != "" && member.node == plan.root && member.member == expected
