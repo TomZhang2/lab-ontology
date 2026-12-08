@@ -48,6 +48,7 @@ def profile: qb::PlanProfile = {
         qb::ScalarFunction::Not,
         qb::ScalarFunction::BinaryText,
         qb::ScalarFunction::RegexMatch,
+        qb::ScalarFunction::ParseCapacityMb,
         qb::ScalarFunction::UtcTimeBucket(
             {unit: qb::UtcBucketUnit::Hour, encoding: qb::UtcBucketEncoding::DateTimeUtc}
         ),

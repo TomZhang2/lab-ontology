@@ -73,12 +73,14 @@ type StorageDeviceKPI = struct {
     @edsl::measure_alias("storage_memory_usage", "存储设备内存利用率")
     @edsl::measure_alias("storage_memory_usage_max", "存储设备内存最大利用率")
     @edsl::measure_alias("storage_memory_usage_min", "存储设备内存最小利用率")
+    @edsl::measure_alias("storage_memory_usage_latest", "存储设备最新采样内存利用率")
     @samples::field(
-        metric::memory_summary,
+        metric::memory_statistics,
         [
             {statistic: samples::Statistic::Mean, publish: "storage_memory_usage"},
             {statistic: samples::Statistic::Max, publish: "storage_memory_usage_max"},
-            {statistic: samples::Statistic::Min, publish: "storage_memory_usage_min"}
+            {statistic: samples::Statistic::Min, publish: "storage_memory_usage_min"},
+            {statistic: samples::Statistic::Latest, publish: "storage_memory_usage_latest"}
         ]
     )
     @domain::count("storage_memory_usage_observation_count")

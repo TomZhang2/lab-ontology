@@ -5,6 +5,7 @@ use ontology::enum_values as ev;
 use ontology::knowledge_policy as knowledge_policy;
 use super::inventory as i;
 use super::storage as storage;
+use super::server_disk::{DiskCapacity};
 use super::fc_switch as fc;
 use ontology::model as m;
 use ontology::groups as g;
@@ -65,6 +66,8 @@ type SysStorageDisk = struct {
     role: Option(StorageStorageDiskRole),
     @m::column("totalCapacity")
     @g::exact_field
+    @g::capacity_mb_view("total_capacity_mb", quantity::TextMegabytes.type, DiskCapacity.type)
+    @edsl::dimension_description("total_capacity_mb", "存储硬盘容量", "容量以 MB 计，缺失或无法解析为非负整数的值为空。")
     total_capacity: Option(quantity::TextMegabytes),
     @m::column("remainLife")
     @g::exact_field

@@ -195,6 +195,9 @@ def raw_expression: Fn(g::Node) -> Value = fn(node) {
         g::Node::Ipv4(input) => object(
             [("op", Value::String("ipv4")), ("input", raw_expression(input))]
         ),
+        g::Node::ParseCapacityMb(input) => object(
+            [("op", Value::String("parse_capacity_mb")), ("input", raw_expression(input))]
+        ),
         g::Node::NullIf((input, marker)) => object([
             ("op", Value::String("null_if")), ("input", raw_expression(input)),
             ("sentinel", codec::encode(marker))

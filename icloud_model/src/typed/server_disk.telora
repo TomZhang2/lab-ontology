@@ -221,7 +221,7 @@ def relations: Array(r::Relation) = [
 ];
 pub use self::{relations};
 
-pub use self::{PhysicalServerDisk, ServerDiskById};
+pub use self::{PhysicalServerDisk, ServerDiskById, DiskCapacity};
 
 pub use self::{
     ServerDiskInterfaceType,

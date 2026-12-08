@@ -207,6 +207,7 @@ def expression_types: Fn(g::Node) -> Array(Type) = fn(node) {
         g::Node::Column(c) => [c.value],
         g::Node::Seconds(input) => expression_types(input),
         g::Node::Ipv4(input) => expression_types(input),
+        g::Node::ParseCapacityMb(input) => expression_types(input),
         g::Node::NullIf((input, _)) => expression_types(input),
         g::Node::UtcBucket(b) => expression_types(b.input),
         g::Node::Rate(inputs) => array::concat(

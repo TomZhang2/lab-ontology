@@ -342,6 +342,7 @@ def remap_node: Fn(groups::Node, Fn(Int) -> Int) -> groups::Node = fn(node, inde
         groups::Node::Column(value) => groups::Node::Column(column(value)),
         groups::Node::Seconds(input) => groups::Node::Seconds(remap_node(input, index)),
         groups::Node::Ipv4(input) => groups::Node::Ipv4(remap_node(input, index)),
+        groups::Node::ParseCapacityMb(input) => groups::Node::ParseCapacityMb(remap_node(input, index)),
         groups::Node::NullIf((input, marker)) => groups::Node::NullIf((remap_node(input, index), marker)),
         groups::Node::UtcBucket(bucket) => groups::Node::UtcBucket(
             bucket <~ {input: remap_node(bucket.input, index)}

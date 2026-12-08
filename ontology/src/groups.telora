@@ -34,6 +34,7 @@ type Node = enum {
     Column(Column),
     Seconds(Node),
     Ipv4(Node),
+    ParseCapacityMb(Node),
     NullIf((Node, qb::Val)),
     UtcBucket(BucketInput),
     Rate(RateInputs),
@@ -761,6 +762,10 @@ def lower: Fn(qb::BuildCtx, qb::Source, Node) -> (qb::BuildCtx, qb::Expr) = fn(c
             let lowered = lower(ctx, source, input);
             edsl::canonical_ipv4_view(lowered.0, lowered.1)
         },
+        Node::ParseCapacityMb(input) => {
+            let lowered = lower(ctx, source, input);
+            (lowered.0, qb::scalar(qb::ScalarFunction::ParseCapacityMb, [lowered.1]))
+        },
         Node::NullIf((input, sentinel)) => {
             let lowered = lower(ctx, source, input);
             let code = qb::bind(lowered.0, sentinel);
@@ -1239,6 +1244,7 @@ pub use self::{field_view, view};
 # 派生视图也在源字段上声明；局部准备时才绑定实际字段索引。
 type FieldExpressionKind = enum {
     Ipv4,
+    ParseCapacityMb,
     NullIf(qb::Val),
     UtcBucket((qb::UtcBucketUnit, qb::UtcBucketEncoding))
 };
@@ -1330,6 +1336,27 @@ def null_if_view: for(T) Fn(
     }
 };
 
+def capacity_mb_view: for(Input, Output) Fn(
+    String, TypeOf(Input), TypeOf(Output)
+) -> Fn(property::FieldPropertyCtx, Option(FieldExpressions)) -> FieldExpressions = fn(id, input, value) {
+    property_contract::publish_name(id);
+    if representation(input) != String.type || representation(value) != Int.type {
+        fail!("Capacity view requires text input and integer output", id)
+    } else { () };
+    fn(ctx, previous) {
+        if ctx.ty != input && ctx.ty != Option(Input).type {
+            fail!("Capacity view input type must match the field type", ctx.name)
+        } else { () };
+        let before = match previous { Some(spec) => spec.items, None => [] };
+        {
+            items: array::push(before, {
+                id, input, value, input_nullable: ctx.ty != input,
+                kind: FieldExpressionKind::ParseCapacityMb, filters: numeric_filters
+            }.ty!(FieldExpression))
+        }
+    }
+};
+
 def utc_bucket_view: Fn(
     String,
     qb::UtcBucketUnit
@@ -1393,6 +1420,7 @@ def field_expressions_for: Fn(model::PreparedDataset) -> Array(BindingFacts) = f
                         );
                         let node = match view.kind {
                             FieldExpressionKind::Ipv4 => Node::Ipv4(input),
+                            FieldExpressionKind::ParseCapacityMb => Node::ParseCapacityMb(input),
                             FieldExpressionKind::NullIf(sentinel) => Node::NullIf((input, sentinel)),
                             FieldExpressionKind::UtcBucket(bucket) => Node::UtcBucket(
                                 {input, unit: bucket.0, encoding: bucket.1}
@@ -1405,6 +1433,7 @@ def field_expressions_for: Fn(model::PreparedDataset) -> Array(BindingFacts) = f
                                 True
                             },
                             FieldExpressionKind::Ipv4 => True,
+                            FieldExpressionKind::ParseCapacityMb => True,
                             FieldExpressionKind::NullIf(_) => True,
                         };
                         {
@@ -1442,7 +1471,7 @@ def field_expressions_for: Fn(model::PreparedDataset) -> Array(BindingFacts) = f
         }
     )
 };
-pub use self::{ipv4_view, null_if_view, utc_bucket_view, FieldExpressions, field_expressions_for};
+pub use self::{ipv4_view, capacity_mb_view, null_if_view, utc_bucket_view, FieldExpressions, field_expressions_for};
 
 type FieldStatistic = struct {
     group: NumericGroupFacts,

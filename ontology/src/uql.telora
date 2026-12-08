@@ -122,6 +122,7 @@ def scalar_sql: Fn(qb::ScalarFunction, Array(String)) -> String = fn(function, p
         qb::ScalarFunction::Substr => `substr(\{string::join(parts, ", ")})`,
         qb::ScalarFunction::Instr => `instr(\{parts[0]}, \{parts[1]})`,
         qb::ScalarFunction::BinaryText => fail!("UQL spec does not define binary text collation"),
+        qb::ScalarFunction::ParseCapacityMb => fail!("UQL does not define checked integer parsing"),
         qb::ScalarFunction::RegexMatch => `(\{parts[0]} REGEXP \{parts[1]})`,
         qb::ScalarFunction::If => `CASE WHEN \{parts[0]} THEN \{parts[1]} ELSE \{parts[2]} END`,
         qb::ScalarFunction::Add => `(\{parts[0]} + \{parts[1]})`,

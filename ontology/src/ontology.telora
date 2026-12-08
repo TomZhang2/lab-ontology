@@ -4975,7 +4975,8 @@ def graph_measure_projection: Fn(
         (right.0, item, array::push(right.2, item))
     } else {
         let proof = graph_count_subject_grain(payload, request, selection.node);
-        if !proof.0 && !graph_contextual_measure_grain(payload, request, selection.node) {
+        # Repeated copies of the same sample carry the same value and ordering key.
+        if measure.aggregate != qb::AggregateFunction::Latest && !proof.0 && !graph_contextual_measure_grain(payload, request, selection.node) {
             let owner = array::find(
                 request.edges,
                 fn(edge) {

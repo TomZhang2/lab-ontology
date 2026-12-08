@@ -433,6 +433,7 @@ def physical_node: Fn(g::Node, Array(edsl::FieldEntry)) -> g::Node = fn(node, fi
         g::Node::Column(value) => g::Node::Column(column(value)),
         g::Node::Seconds(input) => g::Node::Seconds(physical_node(input, fields)),
         g::Node::Ipv4(input) => g::Node::Ipv4(physical_node(input, fields)),
+        g::Node::ParseCapacityMb(input) => g::Node::ParseCapacityMb(physical_node(input, fields)),
         g::Node::NullIf((input, marker)) => g::Node::NullIf((physical_node(input, fields), marker)),
         g::Node::UtcBucket(bucket) => g::Node::UtcBucket(
             bucket <~ {input: physical_node(bucket.input, fields)}
@@ -454,6 +455,7 @@ def anchor_column: Fn(g::Node) -> Int = fn(node) {
         g::Node::Column(column) => column.index,
         g::Node::Seconds(input) => anchor_column(input),
         g::Node::Ipv4(input) => anchor_column(input),
+        g::Node::ParseCapacityMb(input) => anchor_column(input),
         g::Node::NullIf((input, _)) => anchor_column(input),
         g::Node::UtcBucket(bucket) => anchor_column(bucket.input),
         g::Node::Rate(inputs) => anchor_column(inputs.amount),
