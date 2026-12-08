@@ -38,7 +38,8 @@ type Intent = struct {
     pair: Option(PairRoots),
     nodes: Array(Node),
     steps: Array(Step),
-    branches: Option(Array(Value))
+    branches: Option(Array(Value)),
+    regroup: Option(Bool)
 };
 type Member = struct {
     kind: String,
@@ -1340,13 +1341,13 @@ def check_leaf: Fn(
                     fail!("pivot does not accept an ordered input", step.body)
                 } else if !state.projected {
                     fail!("pivot requires a preceding projection", step.body)
-                } else if state.identity != [] && pivot.rank_columns != Some("WindowMeasureDescKeyAsc") {
-                    fail!("pivot over identity grouping requires window_measure ranking", step.body)
+                } else if state.identity != [] && pivot.rank_columns != Some("WindowMeasureDescKeyAsc") && pivot.rank_columns != Some("FirstLastDeclineDescKeyAsc") {
+                    fail!("pivot over identity grouping requires window_measure or first_last_decline ranking", step.body)
                 } else if pivot.max_rows < 1 || pivot.max_rows > 500 {
                     fail!("pivot max_rows must be within 1..500", pivot.max_rows)
                 } else if pivot.max_columns < 1 || pivot.max_columns > 500 {
                     fail!("pivot max_columns must be within 1..500", pivot.max_columns)
-                } else if pivot.rank_columns != None && pivot.rank_columns != Some("SumDescKeyAsc") && pivot.rank_columns != Some("WindowMeasureDescKeyAsc") {
+                } else if pivot.rank_columns != None && pivot.rank_columns != Some("SumDescKeyAsc") && pivot.rank_columns != Some("WindowMeasureDescKeyAsc") && pivot.rank_columns != Some("FirstLastDeclineDescKeyAsc") {
                     fail!("unsupported pivot column ranking", pivot.rank_columns)
                 } else if pivot.index == pivot.columns {
                     fail!(`pivot index and columns both select \{pivot.columns}`, pivot.columns)
@@ -1805,7 +1806,11 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
             let bare_group = (size == 2 && request.steps[0].kind == "group_by") || ordered_group;
             let grouped = bare_group || size == (if distinct { 3 } else { 4 });
             let order_index = if grouped { 2 } else { 0 };
-            if array::length(branches) < 2 ||
+            let regroup = request.regroup == Some(True);
+            if regroup && (array::length(branches) != 1 || !grouped || request.nodes != [] || request.pair != None) {
+                fail!("remote regroup requires one projected input and a grouped output", envelope.intent)
+            } else { () };
+            if (!regroup && array::length(branches) < 2) ||
                 (grouped && (request.steps[0].kind != "group_by" || request.steps[1].kind != "project")) ||
                 (if distinct {
                     size != order_index + 1
