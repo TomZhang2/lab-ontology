@@ -1332,18 +1332,30 @@ def check_leaf: Fn(
                 let pivot = codec::decode@[Pivot](step.body).unwrap!();
                 if envelope.dialect == Some(typed::Dialect::Uql) {
                     fail!("UQL dialect does not support remote pivot", step.body)
-                } else if request.pair != None || state.ordered || !state.projected ||
-                    (state.identity != [] && pivot.rank_columns != Some("WindowMeasureDescKeyAsc")) {
-                    fail!("pivot requires an unordered aggregate projection over one remote root")
-                } else if pivot.max_rows < 1 || pivot.max_rows > 500 || pivot.max_columns < 1 || pivot.max_columns > 500 {
-                    fail!("pivot budgets must be within 1..500")
+                } else if request.pair != None {
+                    fail!("pivot requires one remote root", step.body)
+                } else if state.ordered {
+                    fail!("pivot does not accept an ordered input", step.body)
+                } else if !state.projected {
+                    fail!("pivot requires a preceding projection", step.body)
+                } else if state.identity != [] && pivot.rank_columns != Some("WindowMeasureDescKeyAsc") {
+                    fail!("pivot over identity grouping requires window_measure ranking", step.body)
+                } else if pivot.max_rows < 1 || pivot.max_rows > 500 {
+                    fail!("pivot max_rows must be within 1..500", pivot.max_rows)
+                } else if pivot.max_columns < 1 || pivot.max_columns > 500 {
+                    fail!("pivot max_columns must be within 1..500", pivot.max_columns)
                 } else if pivot.rank_columns != None && pivot.rank_columns != Some("SumDescKeyAsc") && pivot.rank_columns != Some("WindowMeasureDescKeyAsc") {
-                    fail!("unsupported pivot column ranking", step.body)
-                } else if pivot.index == pivot.columns || array::length(state.projections) != 3
-                    || !array::any(state.projections, fn(p) { p.name == pivot.index && p.kind == "dimension" })
-                    || !array::any(state.projections, fn(p) { p.name == pivot.columns && p.kind == "dimension" })
-                    || !array::any(state.projections, fn(p) { p.name == pivot.values && p.kind == "measure" }) {
-                    fail!("pivot requires exactly two projected dimensions and one aggregate measure")
+                    fail!("unsupported pivot column ranking", pivot.rank_columns)
+                } else if pivot.index == pivot.columns {
+                    fail!(`pivot index and columns both select \{pivot.columns}`, pivot.columns)
+                } else if !array::any(state.projections, fn(p) { p.name == pivot.index && p.kind == "dimension" }) {
+                    fail!(`pivot index \{pivot.index} must select a projected dimension`, pivot.index)
+                } else if !array::any(state.projections, fn(p) { p.name == pivot.columns && p.kind == "dimension" }) {
+                    fail!(`pivot columns \{pivot.columns} must select a projected dimension`, pivot.columns)
+                } else if !array::any(state.projections, fn(p) { p.name == pivot.values && p.kind == "measure" }) {
+                    fail!(`pivot values \{pivot.values} must select a projected aggregate measure`, pivot.values)
+                } else if array::length(state.projections) != 3 {
+                    fail!(`pivot requires exactly three projected fields, got \{array::length(state.projections)}`, step.body)
                 } else {
                     state <~ {pivot: Some(pivot)}
                 }
@@ -1441,13 +1453,17 @@ def check_leaf: Fn(
         consumedStepIds: state.consumed
     }.ty!(Receipt);
     match lowered {
-        Value::Object(fields) => Value::Object(
-            dict::merge(
+        Value::Object(fields) => {
+            let result = dict::merge(
                 fields,
                 {container: codec::encode(state.container), receipt: codec::encode(receipt),
-                 pivot: codec::encode(state.pivot), pivot_rank: codec::encode(pivot_rank)}
-            )
-        ),
+                 pivot: codec::encode(state.pivot)}
+            );
+            Value::Object(match pivot_rank {
+                Some(rank) => dict::merge(result, {pivot_rank: rank}),
+                None => result
+            })
+        },
         _ => fail!("model lowering must return a result template"),
     }
 };
