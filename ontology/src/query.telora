@@ -627,6 +627,7 @@ def select_result: Fn(Query, QueryAst, Fn(Expr) -> String, Fn(String) -> String,
 };
 
 type PartitionedTopN = struct {
+    count_rows: Option(Bool),
     partition_by: Array(Expr),
     order_by: Array(OrderBy),
     take: Expr,
@@ -4834,7 +4835,7 @@ def partitioned_top_n_bound: Fn(Array(Expr), Array(OrderBy), Expr) -> Partitione
     order_by,
     take
 ) {
-    {partition_by, order_by, take}
+    {partition_by, order_by, take, count_rows: None}
 };
 
 pub use self::{

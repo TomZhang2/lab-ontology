@@ -87,7 +87,7 @@ def check_type: Fn(edsl::PreparedPayload,Array(typed::Dataset),Input,typed::Dial
         let local=fn(node:String){array::any(base.1.nodes,fn(n){n.id == node})};
         let predicates=array::filter(request.row_predicates,fn(p){
             let nodes=filter_nodes(p);
-            if array::any(nodes,local) && !array::all(nodes,local) {fail!("row filter cannot cross pair populations; compare aggregated outputs in query!")} else { () };
+            if array::any(nodes,local) && !array::all(nodes,local) {fail!("row filter cannot cross pair populations; compare aggregated outputs in query_remote!")} else { () };
             array::all(nodes,local)
         });
         let filtered=array::fold(predicates,(base.0,base.2),fn(state,p){
@@ -121,7 +121,7 @@ def check_type: Fn(edsl::PreparedPayload,Array(typed::Dataset),Input,typed::Dial
         let column=match array::find(columns,fn(c){c.name == column_name(p.node,p.id)}) {Some(c)=>c,None=>fail!("pair projection absent from model result",p.id)};
         {name:p.name,type:member.storage,logical:member.logical,nullable:if p.not_none {False} else {column.nullable}}.ty!(Column)
     });
-    if spec.rank != None && array::any(request.projections,fn(p){p.not_none}) {fail!("not_none with pair ranking requires projection in a following query!")} else { () };
+    if spec.rank != None && array::any(request.projections,fn(p){p.not_none}) {fail!("not_none with pair ranking requires projection in a following query_remote!")} else { () };
     let required = array::map(array::filter(request.projections, fn(p) { p.not_none }), fn(p) { column_name(p.node, p.id) });
     # 投影重命名非空且存在最终选择时，最外层 SELECT 直接携带投影、ORDER BY 与 LIMIT。
     let renames: Array((String, String)) = array::map(request.projections, fn(p) { (column_name(p.node, p.id), p.name) });

@@ -928,15 +928,16 @@ def render_partitioned: Fn(Plan, PartitionedTopN, BuildCtx) -> String = fn(plan,
     let pk_entries = array::enumerate(pt.partition_by);
     let ok_entries = array::enumerate(pt.order_by);
 
-    let pk_outer_parts = array::map(
+    let pk_outer_keys = array::map(
         pk_entries,
         fn(pair) {
             match expr_projection_ref(pair.1, plan.projection) {
-                Some(ref) => `\{ref} ASC`,
-                None => `__q_pk_\{pair.0} ASC`,
+                Some(ref) => `\{ref}`,
+                None => `__q_pk_\{pair.0}`,
             }
         }
     );
+    let pk_outer_parts = array::map(pk_outer_keys, fn(key) { `\{key} ASC` });
     let pk_hidden_parts = array::filter(
         pk_entries,
         fn(pair) {
@@ -1036,13 +1037,14 @@ def render_partitioned: Fn(Plan, PartitionedTopN, BuildCtx) -> String = fn(plan,
 
     let hidden_sqls = array::concat([pk_hidden, ok_hidden,]);
 
+    let count_columns = if pt.count_rows == Some(True) { [`count(*) OVER (PARTITION BY \{partition_sql}) AS __dari_partition_total`] } else { [] };
     let rn_column = `row_number() OVER (PARTITION BY \{partition_sql} ORDER BY \{window_order_sql}) AS __q_rn`;
-    let inner_columns = array::concat([inner_select_parts, hidden_sqls, [rn_column]]);
+    let inner_columns = array::concat([inner_select_parts, hidden_sqls, array::concat([[rn_column], count_columns])]);
     let inner_select_sql = string::join(inner_columns, ", ");
     let inner_sql = `SELECT \{inner_select_sql} FROM \{from_sql}\{join_text}\{where_clause}\{group_part}\{having_part}`;
 
     let outer_order_sql = string::join(array::concat([pk_outer_parts, ok_outer_parts,]), ", ");
-    let outer_select_sql = string::join(outer_refs, ", ");
+    let outer_select_sql = string::join(array::concat([outer_refs, if pt.count_rows == Some(True) { ["__dari_partition_total", `count(*) OVER (PARTITION BY \{string::join(pk_outer_keys, ", ")}) AS __dari_partition_fetched`] } else { [] }]), ", ");
     let take = render_expr(pt.take, ctx);
     `SELECT \{outer_select_sql} FROM (\{inner_sql}) AS __partitioned WHERE __q_rn <= \{take} ORDER BY \{outer_order_sql}`
 };

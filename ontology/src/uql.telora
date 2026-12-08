@@ -1167,7 +1167,10 @@ def emit_partitioned: Fn(qb::Plan, qb::PartitionedTopN, RenderCtx) -> Emitted = 
             }
         }
     );
-    let source = render_from(plan, window_order.ctx);
+    let count_partition = if pt.count_rows == Some(True) {
+        render_exprs(pt.partition_by, window_order.ctx)
+    } else { {sql: "", ctx: window_order.ctx}.ty!(Emitted) };
+    let source = render_from(plan, count_partition.ctx);
     let join_initial: Arguments = {sql: [], ctx: source.ctx};
     let joins = array::fold(
         plan.joins,
@@ -1190,8 +1193,9 @@ def emit_partitioned: Fn(qb::Plan, qb::PartitionedTopN, RenderCtx) -> Emitted = 
     );
     let take = emit_expr(pt.take, having.ctx);
     let hidden = array::concat([partition.hidden, ordered.hidden]);
+    let count_columns = if pt.count_rows == Some(True) { [`count(*) OVER (PARTITION BY \{count_partition.sql}) AS __dari_partition_total`] } else { [] };
     let row_number = `row_number() OVER (PARTITION BY \{window_partition.sql} ORDER BY \{string::join(window_order.sql, ", ")}) AS \`__q_rn\``;
-    let inner_items = array::concat([selected.sql, hidden, [row_number]]);
+    let inner_items = array::concat([selected.sql, hidden, array::concat([[row_number], count_columns])]);
     let join_sql = if array::length(plan.joins) > 0 {
         ` \{string::join(joins.sql, " ")}`
     } else {
@@ -1228,7 +1232,7 @@ def emit_partitioned: Fn(qb::Plan, qb::PartitionedTopN, RenderCtx) -> Emitted = 
     );
     let outer_order = string::join(array::concat([partition_order, ranked_order]), ", ");
     {
-        sql: `SELECT \{string::join(outer_columns, ", ")} FROM (\{inner_sql}) AS \`__q_partitioned\` WHERE \`__q_partitioned\`.\`__q_rn\` <= \{take.sql} ORDER BY \{outer_order}`,
+        sql: `SELECT \{string::join(array::concat([outer_columns, if pt.count_rows == Some(True) { ["__dari_partition_total", `count(*) OVER (PARTITION BY \{string::join(array::map(partition.outer, quoted), ", ")}) AS __dari_partition_fetched`] } else { [] }]), ", ")} FROM (\{inner_sql}) AS \`__q_partitioned\` WHERE \`__q_partitioned\`.\`__q_rn\` <= \{take.sql} ORDER BY \{outer_order}`,
         ctx: take.ctx
     }
 };

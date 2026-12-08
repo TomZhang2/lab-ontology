@@ -1043,8 +1043,9 @@ def emit_partitioned: Fn(qb::Plan, qb::PartitionedTopN, RenderCtx) -> Emitted = 
     let inner_alias = internal_alias(having.ctx);
     let take = emit_expr(pt.take, inner_alias.1);
     let hidden = array::concat([partition.hidden, ordered.hidden]);
+    let count_columns = if pt.count_rows == Some(True) { [`count(*) OVER (PARTITION BY \{string::join(window_partition, ", ")}) AS __dari_partition_total`] } else { [] };
     let row_number = `row_number() OVER (PARTITION BY \{string::join(window_partition, ", ")} ORDER BY \{string::join(window_order.sql, ", ")}) AS \{quoted(row_alias.0)}`;
-    let inner_items = array::concat([selected.sql, hidden, [row_number]]);
+    let inner_items = array::concat([selected.sql, hidden, array::concat([[row_number], count_columns])]);
     let join_sql = if array::length(plan.joins) > 0 {
         ` \{string::join(joins.sql, " ")}`
     } else {
@@ -1085,7 +1086,7 @@ def emit_partitioned: Fn(qb::Plan, qb::PartitionedTopN, RenderCtx) -> Emitted = 
     );
     let outer_order = string::join(array::concat([partition_order, ranked_order]), ", ");
     {
-        sql: `SELECT \{string::join(outer_columns, ", ")} FROM (\{inner_sql}) AS \{quoted(inner_alias.0)} WHERE \{quoted(inner_alias.0)}.\{quoted(row_alias.0)} <= \{take.sql} ORDER BY \{outer_order}`,
+        sql: `SELECT \{string::join(array::concat([outer_columns, if pt.count_rows == Some(True) { ["__dari_partition_total", `count(*) OVER (PARTITION BY \{string::join(array::map(partition.outer, quoted), ", ")}) AS __dari_partition_fetched`] } else { [] }]), ", ")} FROM (\{inner_sql}) AS \{quoted(inner_alias.0)} WHERE \{quoted(inner_alias.0)}.\{quoted(row_alias.0)} <= \{take.sql} ORDER BY \{outer_order}`,
         ctx: take.ctx
     }
 };

@@ -341,6 +341,12 @@ pub def remote_top_per_accepts_ungrouped_time_projection: test::Test = test::sho
     array::fold(["Sqlite", "Postgres", "Uql"], (), fn(state, dialect) {
         let sql = sql_of(transform_with(dialect, request));
         assert_true(string::contains(sql, "row_number() OVER (PARTITION BY"), sql);
-        assert_true(!string::contains(sql, "GROUP BY"), sql)
+        assert_true(!string::contains(sql, "GROUP BY"), sql);
+        let counted = string::replace(request, `"count":1`, `"count":1,"count_rows":true`);
+        let result = transform_with(dialect, counted);
+        let sql = sql_of(result);
+        assert_true(string::contains(sql, "count(*) OVER (PARTITION BY"), sql);
+        assert_true(string::contains(sql, "partition_total_count"), sql);
+        assert_true(string::contains(sql, "partition_fetched_count"), sql)
     })
 });

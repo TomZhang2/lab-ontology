@@ -118,7 +118,7 @@ type RowPredicate = enum {
 };
 type Existence = struct { anchor: String, peer: edsl::GraphNode, edge: edsl::GraphEdge, predicate: RowPredicate };
 type PartitionTerm = struct { direction: qb::Ordering, column: String };
-type Partition = struct { keys: Array(String), terms: Array(PartitionTerm), count: Int };
+type Partition = struct { keys: Array(String), terms: Array(PartitionTerm), count: Int, count_rows: Option(Bool) };
 type Request = struct {
     existence: Option(Array(Existence)),
     node: String,
@@ -953,7 +953,7 @@ def check_type: Fn(edsl::PreparedPayload, Array(Dataset), Request, Dialect) -> V
     # scalar result. Omit the redundant selection so result_bound proves that
     # property through the shared semantic kernel instead of host heuristics.
     if request.take == None && request.order_by != [] {
-        fail!("model order_by requires terminal take; order an intermediate table in query!")
+        fail!("model order_by requires terminal take; order an intermediate table in query_remote!")
     } else {
         ()
     };
@@ -1107,7 +1107,7 @@ def check_type: Fn(edsl::PreparedPayload, Array(Dataset), Request, Dialect) -> V
                 qb::order_by(qb::OrderKey::Expr(expr), qb::Ordering::Asc)
             })]);
             let bound = qb::take_bound(ast.ctx, spec.count);
-            let ranked = qb::validate(plan <~ {partition: Some(qb::partitioned_top_n_bound(keys, ordering, bound.1))}, payload.profile);
+            let ranked = qb::validate(plan <~ {partition: Some(qb::partitioned_top_n_bound(keys, ordering, bound.1) <~ {count_rows: spec.count_rows})}, payload.profile);
             ast <~ {ctx: bound.0, plan: qb::QueryPlan::Rows(ranked)}
         },
     };
@@ -1116,10 +1116,11 @@ def check_type: Fn(edsl::PreparedPayload, Array(Dataset), Request, Dialect) -> V
         fn(p) { `\{p.node}_\{p.id}` }
     );
     # 投影重命名非空且存在最终选择时，最外层 SELECT 直接携带投影、ORDER BY 与 LIMIT。
-    let renames: Array((String, String)) = array::map(
+    let counted_partition = match request.partition { Some(spec) => spec.count_rows == Some(True), None => False };
+    let renames: Array((String, String)) = array::concat([array::map(
         request.projections,
         fn(p) { (`\{p.node}_\{p.id}`, p.name) }
-    );
+    ), if counted_partition { [("__dari_partition_total", "partition_total_count"), ("__dari_partition_fetched", "partition_fetched_count")] } else { [] }]);
     let query = build_query_projected(dialect, ast, nonnull_columns, renames);
     let total_query = if ast.selection != None {
         let population = build_query(dialect, ast <~ {selection: None}, nonnull_columns);
@@ -1217,7 +1218,7 @@ def check_type: Fn(edsl::PreparedPayload, Array(Dataset), Request, Dialect) -> V
             total_sql: match total_query { Some(query) => Some(query.sql), None => None },
             total_bindings: match total_query { Some(query) => Some(query.bindings), None => None },
             bindings: query.bindings,
-            columns: public_columns,
+            columns: array::concat([public_columns, if counted_partition { [{name: "partition_total_count", type: intent::ResultType::Int, nullable: False, logical: "Int"}.ty!(Column), {name: "partition_fetched_count", type: intent::ResultType::Int, nullable: False, logical: "Int"}.ty!(Column)] } else { [] }]),
             max_rows: if request.take != None {
                 let limit = qb::result_bound(ast);
                 match finite_group_bound {

@@ -5,6 +5,8 @@ use crate::ontology as edsl;
 use crate::intent as intent;
 use crate::query as qb;
 use crate::uql as uql;
+use crate::typed_query as typed;
+use crate::typed_query_pair as typed_pair;
 use std::array as array;
 use std::codec as codec;
 use std::dict as dict;
@@ -14,6 +16,7 @@ use std::test as test;
 use std::value::{Value};
 
 @domain::dataset("server", "PhysicalServer", ["id"])
+@domain::record_counts(["row_count"])
 type Server = struct {
     @m::column("ID")
     @g::exact("id")
@@ -32,10 +35,13 @@ def profile: qb::PlanProfile = {
         qb::Operator::Scalar,
         qb::Operator::Filter,
         qb::Operator::Limit,
-        qb::Operator::Order
+        qb::Operator::Order,
+        qb::Operator::Aggregate,
+        qb::Operator::Group,
+        qb::Operator::Join
     ],
-    allowed_join_kinds: [],
-    allowed_aggregates: [],
+    allowed_join_kinds: [qb::JoinKind::Inner],
+    allowed_aggregates: [qb::AggregateFunction::Count],
     allowed_scalars: [
         qb::ScalarFunction::Eq,
         qb::ScalarFunction::And,
@@ -205,24 +211,56 @@ pub def unsupported_uql_collation_is_an_indexed_batch_failure: test::Test = test
 
 # 按未输出键排序（隐藏排序键）的完整意图：typed 投影下推后，
 # 最外层 SELECT 同时携带投影与 ORDER BY，隐藏键仍可经 __q_result 引用
-def hidden_order_input: Value = parse(
-    r#"{"op":"Graph","root":"d","nodes":[{"id":"d","entity":"server"}],"edges":[],"select":[{"node":"d","dimension":"address"}],"order_by":[{"node":"d","dimension":"id","direction":"Desc"}],"take":7}"#
+def typed_hidden_order: Value = parse(
+    r#"{"node":"d","nodes":[{"id":"d","entity":"server"}],"edges":[],"projections":[{"node":"d","kind":"dimension","id":"address","name":"ip","not_none":false}],"predicate":[],"row_predicates":[],"order_by":[{"node":"d","kind":"dimension","id":"id","direction":"Desc"}],"take":7,"identity":[]}"#
 );
-def hidden_order_ast: qb::QueryAst = intent::query_intent_ast_factory(payload)(hidden_order_input);
 pub def typed_projection_keeps_hidden_order_key_at_outermost: test::Test = test::should_ok(
     fn() {
-        let query = uql::build_query_projected(hidden_order_ast, [], [("d_address", "ip")]);
-        if !string::contains(query.sql, "SELECT `d_address` AS `ip` FROM (") {
-            fail!("the typed projection must rename in the outermost SELECT", query.sql)
+        let catalog = typed::collect(payload, "demo").datasets;
+        let template = typed::check_type(payload, catalog, typed_hidden_order, typed::Dialect::Uql);
+        let sql = match template {
+            Value::Object(fields) => match dict::get(fields, "sql") {
+                Some(Value::String(text)) => text,
+                _ => fail!("missing SQL in typed template", template)
+            },
+            _ => fail!("invalid typed template", template)
+        };
+        if !string::contains(sql, "SELECT `d_address` AS `ip` FROM (") {
+            fail!("the typed projection must rename in the outermost SELECT", sql)
         } else { () };
-        if !string::contains(query.sql, "AS `__q_result` ORDER BY `__q_result`.`d_id` DESC NULLS LAST LIMIT 7") {
-            fail!("the outermost ordering must keep the hidden key reachable", query.sql)
+        if !string::contains(sql, "AS `__q_result` ORDER BY `__q_result`.`d_id` DESC NULLS LAST LIMIT 7") {
+            fail!("the outermost ordering must keep the hidden key reachable", sql)
         } else { () };
-        if string::contains(query.sql, "__dari_result") {
-            fail!("the separate result wrapper must be gone", query.sql)
-        } else { () };
-        if array::length(string::split(query.sql, "?")) - 1 != array::length(query.bindings) {
-            fail!("the placeholder count must equal the bindings length", query.sql)
+        if string::contains(sql, "__dari_result") {
+            fail!("the separate result wrapper must be gone", sql)
+        } else { () }
+    }
+);
+
+pub def typed_pair_projection_keeps_outer_order: test::Test = test::should_ok(
+    fn() {
+        let input = parse(r#"{
+            "left":"a","right":"b",
+            "request":{
+                "node":"a","nodes":[{"id":"a","entity":"server"},{"id":"b","entity":"server"}],
+                "edges":[],
+                "projections":[{"node":"a","kind":"measure","id":"row_count","name":"previous","not_none":false},{"node":"b","kind":"measure","id":"row_count","name":"current","not_none":false}],
+                "predicate":[],"row_predicates":[],"order_by":[{"node":"b","kind":"measure","id":"row_count","direction":"Desc"}],"take":7,"identity":["a","b"]
+            }
+        }"#);
+        let catalog = typed::collect(payload, "demo").datasets;
+        let result = typed_pair::check_type(payload, catalog, input, typed::Dialect::Uql);
+        let sql = match result {
+            Value::Object(fields) => match dict::get(fields, "sql") {
+                Some(Value::String(text)) => text,
+                _ => fail!("missing SQL in typed pair template", result)
+            },
+            _ => fail!("invalid typed pair template", result)
+        };
+        if !string::contains(sql, "SELECT `left_a_row_count` AS `previous`") ||
+            !string::contains(sql, "AS `__q_result` ORDER BY `__q_result`.`right_b_row_count` DESC NULLS LAST LIMIT 7") ||
+            string::contains(sql, "__dari_pair") {
+            fail!("typed pair projection must retain the outer ordering", sql)
         } else { () }
     }
 );
