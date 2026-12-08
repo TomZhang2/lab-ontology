@@ -36,7 +36,7 @@ try {
   assert.match(powerType.name, /ontology.*quantity.*Dbm/);
   assert(!powerType.codec.operations.includes('Add'));
   assert(!powerType.codec.operations.includes('Ratio'));
-  assert.throws(() => program(power, `data bad = query! {let a = from(result); a |> project({power:a.power + a.power})};`), /does not allow Add/);
+  assert.throws(() => program(power, `data bad = query_local! {let a = from(result); a |> project({power:a.power + a.power})};`), /does not allow Add/);
 
   const rate = program(`let a = from(ic::source_NetworkApRadioKPI); a |> project({rate:a.ap_radio_uplink_rate}) |> take(1)`);
   const rateType = base(rate.bindings.get('result').type.inner.fields.rate);

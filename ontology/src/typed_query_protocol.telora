@@ -989,7 +989,7 @@ def check_leaf: Fn(
     let member = fn(value: Value) {
         if expression_kind(value) != "member" {
             fail!(
-                "model expression requires a direct member reference; prepare computed fields in query!",
+                "model expression requires a direct member reference; prepare computed fields in query_remote!",
                 value
             )
         } else {
@@ -1332,11 +1332,12 @@ def check_leaf: Fn(
                 let pivot = codec::decode@[Pivot](step.body).unwrap!();
                 if envelope.dialect == Some(typed::Dialect::Uql) {
                     fail!("UQL dialect does not support remote pivot", step.body)
-                } else if request.pair != None || state.identity != [] || state.ordered || !state.projected {
+                } else if request.pair != None || state.ordered || !state.projected ||
+                    (state.identity != [] && pivot.rank_columns != Some("WindowMeasureDescKeyAsc")) {
                     fail!("pivot requires an unordered aggregate projection over one remote root")
                 } else if pivot.max_rows < 1 || pivot.max_rows > 500 || pivot.max_columns < 1 || pivot.max_columns > 500 {
                     fail!("pivot budgets must be within 1..500")
-                } else if pivot.rank_columns != None && pivot.rank_columns != Some("SumDescKeyAsc") {
+                } else if pivot.rank_columns != None && pivot.rank_columns != Some("SumDescKeyAsc") && pivot.rank_columns != Some("WindowMeasureDescKeyAsc") {
                     fail!("unsupported pivot column ranking", step.body)
                 } else if pivot.index == pivot.columns || array::length(state.projections) != 3
                     || !array::any(state.projections, fn(p) { p.name == pivot.index && p.kind == "dimension" })
@@ -1407,6 +1408,33 @@ def check_leaf: Fn(
             dialect
         ),
     };
+    let pivot_rank = match state.pivot {
+        Some(pivot) => if pivot.rank_columns == Some("WindowMeasureDescKeyAsc") {
+            let projections = array::filter(state.projections, fn(p) { p.name == pivot.columns || p.name == pivot.values });
+            let key = match array::find(projections, fn(p) { p.name == pivot.columns }) {
+                Some(field) => field,
+                None => fail!("missing pivot ranking projection", pivot.columns)
+            };
+            let measure = match array::find(projections, fn(p) { p.name == pivot.values }) {
+                Some(field) => field,
+                None => fail!("missing pivot ranking projection", pivot.values)
+            };
+            if state.identity != [] && state.identity != [key.node] {
+                fail!("pivot window ranking requires identity grouping on its series node", pivot.columns)
+            } else { () };
+            let rank_request = lowered_request <~ {
+                projections,
+                identity: state.identity,
+                order_by: [
+                    {node: measure.node, kind: measure.kind, id: measure.id, direction: qb::Ordering::Desc}.ty!(typed::Order),
+                    {node: key.node, kind: key.kind, id: key.id, direction: qb::Ordering::Asc}.ty!(typed::Order)
+                ],
+                take: Some(pivot.max_columns)
+            };
+            Some(typed::check_type(payload, catalog, rank_request, dialect))
+        } else { None },
+        None => None
+    };
     let receipt = {
         contractId: contract_id,
         inputDigest: hash::sha256(json::stringify(envelope.intent)),
@@ -1417,7 +1445,7 @@ def check_leaf: Fn(
             dict::merge(
                 fields,
                 {container: codec::encode(state.container), receipt: codec::encode(receipt),
-                 pivot: codec::encode(state.pivot)}
+                 pivot: codec::encode(state.pivot), pivot_rank: codec::encode(pivot_rank)}
             )
         ),
         _ => fail!("model lowering must return a result template"),
@@ -1697,7 +1725,8 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
         Some(branches) => {
             let size = array::length(request.steps);
             let distinct = size > 0 && request.steps[size - 1].kind == "count_distinct";
-            let bare_group = size == 2 && request.steps[0].kind == "group_by";
+            let ordered_group = size == 3 && request.steps[0].kind == "group_by" && request.steps[2].kind == "order_by";
+            let bare_group = (size == 2 && request.steps[0].kind == "group_by") || ordered_group;
             let grouped = bare_group || size == (if distinct { 3 } else { 4 });
             let order_index = if grouped { 2 } else { 0 };
             if array::length(branches) < 2 ||
@@ -1708,7 +1737,7 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
                     size != order_index + 2 || request.steps[order_index].kind != "order_by" ||
                         request.steps[order_index + 1].kind != "take"
                 }) {
-                fail!("remote union_all requires a bounded result. For an overall aggregate, use group_by({}) followed by a terminal project and omit top or take. Other supported forms include terminal count_distinct, bounded group_by and project, or global order_by followed by top or take", envelope.intent)
+                fail!("remote union_all requires a bounded result. For an overall aggregate, use group_by({}) followed by a terminal project and omit top or take. For grouping on one nonnullable closed enum key, use group_by and project with optional order_by. Other supported forms include terminal count_distinct or global order_by followed by top or truncate", envelope.intent)
             } else { () };
             let inputs = array::map(branches, fn(branch) {
                 let original = codec::decode@[Intent](branch).unwrap!();
@@ -1966,9 +1995,9 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
             let columns = population.1;
             let receipt = {contractId: contract_id, inputDigest: hash::sha256(json::stringify(envelope.intent)),
                 consumedStepIds: array::map(request.steps, fn(step) { step.id })}.ty!(Receipt);
-            if bare_group {
+            let group_bound = if bare_group {
                 let keys = codec::decode@[Record](request.steps[0].body).unwrap!().fields;
-                let bound = if keys == [] { 1 } else {
+                if keys == [] { 1 } else {
                     let key = if array::length(keys) == 1 { codec::decode@[Output](keys[0].value).unwrap!() }
                         else { fail!("unlimited union grouping requires one closed variant key", request.steps[0].body) };
                     let column = match array::find(checked[0].columns, fn(c) { c.name == key.name }) {
@@ -1980,8 +2009,10 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
                         None => fail!("unlimited union grouping requires a closed variant key", keys[0].value),
                     };
                     array::length(types::describe(cast.variant_enum).variants)
-                };
-                codec::encode({container: "table", receipt, columns, max_rows: bound,
+                }
+            } else { 0 };
+            if bare_group && !ordered_group {
+                codec::encode({container: "table", receipt, columns, max_rows: group_bound,
                     union_branches: checked, sql: population.0, total_sql: None}.ty!(UnionTemplate))
             } else if distinct {
                 let step = request.steps[size - 1];
@@ -2035,10 +2066,16 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
                     } else { "" };
                     `\{order_key} \{direction}\{nulls}`
                 }), ", ");
-                let take = qb::public_take(codec::decode@[Take](request.steps[order_index + 1].body).unwrap!().count);
-                codec::encode({container: "table", receipt, columns, max_rows: take, union_branches: checked,
-                    sql: `SELECT * FROM (\{population.0}) AS __dari_union_result ORDER BY \{order_sql} LIMIT \{take}`,
-                    total_sql: Some(`SELECT COUNT(*) AS total FROM (\{population.0}) AS __dari_union_result`)}.ty!(UnionTemplate))
+                let ordered_sql = `SELECT * FROM (\{population.0}) AS __dari_union_result ORDER BY \{order_sql}`;
+                if ordered_group {
+                    codec::encode({container: "table", receipt, columns, max_rows: group_bound,
+                        union_branches: checked, sql: ordered_sql, total_sql: None}.ty!(UnionTemplate))
+                } else {
+                    let take = qb::public_take(codec::decode@[Take](request.steps[order_index + 1].body).unwrap!().count);
+                    codec::encode({container: "table", receipt, columns, max_rows: take, union_branches: checked,
+                        sql: `\{ordered_sql} LIMIT \{take}`,
+                        total_sql: Some(`SELECT COUNT(*) AS total FROM (\{population.0}) AS __dari_union_result`)}.ty!(UnionTemplate))
+                }
             }
         }
     }

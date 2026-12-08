@@ -96,7 +96,7 @@ try {
       rows |> order_by(asc(rows.id)) |> take(110)
     };
     data pooled=query_remote! {let k=from(ic::device_kpi); k |> project({cpu:k.cpu_usage}) |> take_opt()};
-    data equal_devices=query! {let r=from(devices);r |> project({cpu:avg(r.cpu)}) |> take_opt()};
+    data equal_devices=query_local! {let r=from(devices);r |> project({cpu:avg(r.cpu)}) |> take_opt()};
     answer tree! {Answer [Table(data=devices),if let Some(p)=pooled [UseValue(ref=p.cpu)] else [],if let Some(e)=equal_devices [UseValue(ref=e.cpu)] else []]};`,host.model);
   const result=resolve(program,sqlite(db),{},{model:{contractId:host.model.contractId,implementationId:host.model.implementationId,
     execute(plan,parameters){const query=host.bind(plan,parameters);return {...query,rows:db.prepare(query.sql).all(...query.bindings)};}}});
@@ -108,11 +108,11 @@ try {
   const meanType=base(program.bindings.get('equal_devices').type.inner.fields.cpu);
   assert.equal(meanType.name,deviceMean.name,'Two-stage aggregation preserves the business type');
   assert.throws(()=>check(`data devices=query_remote! {let k=from(ic::device_kpi);k |> project({cpu:k.cpu_usage,mem:k.memory_usage}) |> take(1)};
-    data invalid=query! {let r=from(devices);r |> project({value:r.cpu+r.mem})};answer tree! {Answer []};`,host.model),/type|same|Add/i);
+    data invalid=query_local! {let r=from(devices);r |> project({value:r.cpu+r.mem})};answer tree! {Answer []};`,host.model),/type|same|Add/i);
   db.exec(`CREATE TABLE NetworkDeviceInterfaceKPI(resId TEXT,tenantId TEXT,ts TEXT,ifInErrors INTEGER);
     INSERT INTO NetworkDeviceInterfaceKPI VALUES ('p','t','2026-11-01T00:00:00.000Z',1),('p','t','2026-11-01T01:00:00.000Z',2);`);
   const errors=check(`data raw=query_remote! {let p=from(ic::interface_kpi);let r=p |> project({n:p.interface_kpi__ifInErrors});r |> order_by(asc(r.n)) |> take(10)};
-    data local_mean=query! {let r=from(raw);r |> project({n:avg(r.n)}) |> take_opt()};
+    data local_mean=query_local! {let r=from(raw);r |> project({n:avg(r.n)}) |> take_opt()};
     data remote_mean=query_remote! {let p=from(ic::interface_kpi);p |> project({n:p.interface_in_errors}) |> take_opt()};
     answer tree! {Answer [if let Some(x)=local_mean [UseValue(ref=x.n)] else [],if let Some(y)=remote_mean [UseValue(ref=y.n)] else []]};`,host.model);
   const errorMeans=resolve(errors,sqlite(db),{},{model:{contractId:host.model.contractId,implementationId:host.model.implementationId,
