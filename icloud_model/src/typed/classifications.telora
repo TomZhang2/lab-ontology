@@ -45,7 +45,6 @@ type PowerWorkMode = enum {
     Active,
     @ev::description("Standby", "备电")
     Standby,
-    @ev::description("Unknown", "未知")
     Unknown,
 };
 pub use self::{PowerWorkMode};
@@ -158,7 +157,7 @@ type DeviceClass = enum {
     @ev::description("无线接入点", "无线接入点")
     Ap,
 
-    @ev::description("天关", "天关")
+    @ev::description("天关设备", "天关设备")
     Tianguan,
 
     @ev::description("打印机", "打印机")
@@ -172,7 +171,7 @@ type DeviceClass = enum {
 
     @ev::description(
         "Explicit source category ne.category.unknown; not the fallback",
-        "其他设备：显式来源类别，不是未匹配值的兜底"
+        "其他网络设备"
     )
     Others,
     @ev::description("Unrecognized source category fallback", "未知分类：未匹配来源值的兜底")

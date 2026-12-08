@@ -33,15 +33,15 @@
 
 当传入 `--wasm` 且 Wasm 自定义段 `telora.build.information` 中的 `entries['ontology.knowledge']` 包含 `program` 与 `data` 时，脚本通过 `new Function('data', publication.program)(publication.data)` 执行知识构建程序得到 `graph` 与 `vocabulary`，并核对以下三类中文语义发布：
 
-- 度量中文名称：来源 `columnType` 为 `measure` 且 `businessName_cn` 包含中文（排除 `ID`、`名称`、`名字`、`编码`、`编号`、`备注`、`描述`、`说明` 等通用噪声词）的列，在已发布的非计数度量词条（`name`、`aliases`、`doc`）中须覆盖该中文名称
-- 枚举值中文别名：封闭枚举列上包含可核对中文描述 `valueDesc_cn` 的枚举项，在对应已发布维度 `canonical_values` 关联类型值词条（`id`、`label`、`name`、`aliases`、`doc`）中须存在包含中文字符（CJK）的文本并与该中文描述匹配
-- 布尔语义中文标签：来源标量为 `Bool` 且 `description_cn` 包含 `{true: '...', false: '...'}` 业务标签的列，在对应已发布维度词条（`name`、`aliases`、`doc`）的组合文本中须完整覆盖可核对的 `businessName_cn`、`true` 标签与 `false` 标签
+- 度量中文名称：来源 `columnType` 为 `measure` 且 `businessName_cn` 包含中文（排除 `ID`、`名称`、`名字`、`编码`、`编号`、`备注`、`描述`、`说明` 等通用噪声词）的列，在已发布的非计数度量词条（`name`、`aliases`、`doc`）中须覆盖该中文名称，或在 `data/knowledge_term_mappings.json` 中声明已验证的改写映射
+- 枚举值中文别名：封闭枚举列上包含可核对中文描述 `valueDesc_cn` 的枚举项，在对应已发布维度 `canonical_values` 关联类型值词条（`id`、`label`、`name`、`aliases`、`doc`）中须存在包含中文字符（CJK）的文本并按正向子串匹配该中文描述，或在 `data/knowledge_term_mappings.json` 中声明对应编码的改写映射
+- 布尔语义中文标签：来源标量为 `Bool` 且 `description_cn` 包含 `{true: '...', false: '...'}` 业务标签的列，须在对应已发布维度词条覆盖可核对的 `businessName_cn`；若该列通过 `@v::map` 发布了闭域枚举取值词条，则 `true` / `false` 标签须分别在对应 `true` / `false` 取值词条中匹配（或通过 `knowledge_term_mappings.json` 映射），否则在维度词条组合文本中核对
 
-脚本同时输出非阻断的可观测性指标 `dimensionCnChecked` 与 `dimensionCnMatched`，用于统计来源 `columnType` 为 `dimension` 且 `businessName_cn` 可核对的已发布维度的中文名称覆盖情况。仅传入 `--contract` 或使用不含 `program` 的 Wasm 时，不执行知识图谱中文核对，也不检查中文例外账本。
+脚本同时输出非阻断的可观测性指标 `dimensionCnChecked` 与 `dimensionCnMatched`，用于统计来源 `columnType` 为 `dimension` 且 `businessName_cn` 可核对的已发布维度的中文名称覆盖情况。仅传入 `--contract` 或使用不含 `program` 的 Wasm 时，不执行知识图谱中文核对，也不检查中文映射与例外账本。
 
-### 例外账本条目
+### 词条改写映射与例外账本
 
-`data/source_exceptions.json` 通过互斥账本管理尚未修复或确认豁免的差异，条目均以 `table.column` 为键；已修复或重叠的条目会触发对应的 `STALE_*` 报错：
-
-- `enum_overrides` / `legacy_enum_debt`：分别记录已确认豁免和遗留待治理的 `UNPUBLISHED_CATALOG_ENUM` 列；二者同时存在或来源/模型状态已变化时触发 `STALE_ENUM_OVERRIDE` 或 `STALE_ENUM_DEBT`
-- `knowledge_cn_overrides` / `legacy_knowledge_cn_debt`：分别记录已确认豁免和遗留待治理的 `MISSING_CN_IN_KNOWLEDGE` 列，支持可选字段 `kind`（`measure`、`enum_value` 或 `boolean_semantics`）校验；`kind` 不匹配、列已满足中文覆盖或键重叠时触发 `STALE_KNOWLEDGE_CN_OVERRIDE` 或 `STALE_KNOWLEDGE_CN_DEBT`
+- `data/knowledge_term_mappings.json`：一等公民的目录词条消歧与规范化映射表，按 `measures`、`enum_values`、`boolean_semantics` 维护 `catalog_cn` 到 `published_cn` 的显式改写关系。当映射的 `published_cn` 未出现在知识词条时触发 `UNMATCHED_TERM_MAPPING`；当 `catalog_cn` 与当前目录不一致、知识词条已直接覆盖原始目录名或映射未命中有效目录列/编码时触发 `STALE_TERM_MAPPING`
+- `data/source_exceptions.json`：通过互斥账本管理尚未修复或确认豁免的差异，条目均以 `table.column` 为键；已修复或重叠的条目会触发对应的 `STALE_*` 报错：
+  - `enum_overrides` / `legacy_enum_debt`：分别记录已确认豁免和遗留待治理的 `UNPUBLISHED_CATALOG_ENUM` 列；二者同时存在或来源/模型状态已变化时触发 `STALE_ENUM_OVERRIDE` 或 `STALE_ENUM_DEBT`
+  - `knowledge_cn_overrides` / `legacy_knowledge_cn_debt`：分别记录已确认豁免和遗留待治理的 `MISSING_CN_IN_KNOWLEDGE` 列，支持可选字段 `kind`（`measure`、`enum_value` 或 `boolean_semantics`）校验；`kind` 不匹配、列已满足中文覆盖（含经 `knowledge_term_mappings.json` 映射覆盖）或键重叠时触发 `STALE_KNOWLEDGE_CN_OVERRIDE` 或 `STALE_KNOWLEDGE_CN_DEBT`

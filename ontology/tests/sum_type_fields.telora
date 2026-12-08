@@ -308,3 +308,61 @@ pub def computed_source_type_must_match: test::Test = test::should_fail_with(
     },
     "computed classification source has incompatible type"
 );
+type CardRole = enum {
+    @ev::description("DaughterCard", "子卡")
+    DaughterCard,
+    @ev::description("MainBoard", "槽位单板")
+    MainBoard
+};
+@s::dataset("slot_cards", "slot_cards", ["id"])
+type BoolMappedRow = struct {
+    @g::exact("id")
+    id: String,
+    @v::map(
+        CardRole.type,
+        "card_role",
+        [v::member(CardRole::DaughterCard, [True]), v::member(CardRole::MainBoard, [False])]
+    )
+    is_daughter_card: Option(Bool)
+};
+pub def bool_wire_value_domain_publishes_values_and_lowers_bool_bindings: test::Test = test::should_ok(
+    fn() {
+        let bool_payload = s::payload("bool-mapped", [BoolMappedRow.type], profile);
+        let dim = require(
+            array::find(
+                bool_payload.dimensions,
+                fn(d) {
+                    d.id == "card_role"
+                }
+            )
+        );
+        let bool_program = publication::prepare(bool_payload, "lab", []);
+        let contract = codec::decode@[publication::Contract](bool_program.contract).unwrap!();
+        let member = require(
+            array::find(
+                contract.datasets[0].members,
+                fn(m) {
+                    m.id == "card_role"
+                }
+            )
+        );
+        let filtered = json::parse(
+            r#"{"op":"Graph","root":"s","nodes":[{"id":"s","entity":"slot_cards"}],"edges":[],"select":[{"node":"s","dimension":"id"},{"node":"s","dimension":"card_role"}],"filters":[{"node":"s","dimension":"card_role","op":"Eq","value":"DaughterCard"}],"order_by":[{"column":"s_id","direction":"Asc"}],"take":10}"#
+        ).unwrap!();
+        let query = sqlite::build_query(intent::query_intent_ast_factory(bool_payload)(filtered));
+        if array::length(dim.canonical_values) != 2 || !member.nullable {
+            fail!("unexpected dim/member", dim, member)
+        } else {
+            ()
+        };
+        let d_val = require(array::find(dim.canonical_values, fn(c) { c.id == "DaughterCard" }));
+        let m_val = require(array::find(dim.canonical_values, fn(c) { c.id == "MainBoard" }));
+        if d_val.wires != [edsl::FilterInput::Bool(True)] || m_val.wires != [edsl::FilterInput::Bool(False)] {
+            fail!("unexpected canonical_values wires", dim.canonical_values)
+        } else if !array::any(query.bindings, fn(b) { b == q::Val::Bool(True) }) || !array::any(query.bindings, fn(b) { b == q::Val::Bool(False) }) {
+            fail!("expected Bool bindings in lowered query", query)
+        } else {
+            ()
+        }
+    }
+);

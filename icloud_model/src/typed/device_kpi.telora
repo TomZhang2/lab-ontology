@@ -48,11 +48,10 @@ type NetworkDeviceKPI = struct {
     ts: s::DateTimeUtc,
     @m::column("cpuUsage")
     @g::view("device_cpu_sample", True, g::numeric_filters)
-    @edsl::measure_alias("cpu_usage", "网络设备 CPU 使用率")
-    @edsl::measure_alias("cpu_usage", "整机 CPU 使用率")
-    @edsl::measure_alias("device_cpu_latest", "网络设备最新 CPU 使用率")
-    @edsl::measure_alias("cpu_peak", "网络设备 CPU 使用率峰值")
-    @edsl::measure_alias("device_cpu_sample_min", "网络设备 CPU 使用率最小值")
+    @edsl::measure_alias("cpu_usage", "网络设备整机 CPU 利用率")
+    @edsl::measure_alias("device_cpu_latest", "网络设备整机最新 CPU 利用率")
+    @edsl::measure_alias("cpu_peak", "网络设备整机 CPU 峰值利用率")
+    @edsl::measure_alias("device_cpu_sample_min", "网络设备整机 CPU 最小利用率")
     @samples::field(
         metric::cpu_statistics,
         [
@@ -66,11 +65,10 @@ type NetworkDeviceKPI = struct {
     cpu_usage: Option(metric::CpuUtilization),
     @m::column("memUsage")
     @g::view("device_memory_sample", True, g::numeric_filters)
-    @edsl::measure_alias("memory_usage", "网络设备内存使用率")
-    @edsl::measure_alias("memory_usage", "整机内存使用率")
-    @edsl::measure_alias("device_memory_latest", "网络设备最新内存使用率")
-    @edsl::measure_alias("memory_peak", "网络设备内存使用率峰值")
-    @edsl::measure_alias("device_memory_sample_min", "网络设备内存使用率最小值")
+    @edsl::measure_alias("memory_usage", "网络设备整机内存利用率")
+    @edsl::measure_alias("device_memory_latest", "网络设备整机最新内存利用率")
+    @edsl::measure_alias("memory_peak", "网络设备整机内存峰值利用率")
+    @edsl::measure_alias("device_memory_sample_min", "网络设备整机内存最小利用率")
     @samples::field(
         metric::memory_statistics,
         [

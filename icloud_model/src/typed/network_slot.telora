@@ -3,6 +3,7 @@ use super::component_health as health;
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
 use ontology::knowledge_policy as knowledge_policy;
+use ontology::values as v;
 use super::inventory as i;
 use super::frame as frame;
 use ontology::model as m;
@@ -27,7 +28,6 @@ type IEnterpriseSlot = struct {
     product_model: Option(String),
     @m::column("functionType")
     @g::exact_field
-    @edsl::dimension_alias("function_type", "功能类型")
     @edsl::dimension_description("function_type", "插槽功能类型", "网络设备插槽的功能类型，区分风扇、电源及其他板卡。")
     function_type: Option(NetworkSlotFunctionType),
     @g::exact("slot_id")
@@ -38,10 +38,12 @@ type IEnterpriseSlot = struct {
     @edsl::field_role(edsl::FieldRole::Appellation)
     name: String,
     @m::column("isDaughterCard")
-    @g::view("slot_is_daughter_card", True, g::equality_filters)
-    @edsl::dimension_description("slot_is_daughter_card", "是否子卡", "区分单板与子卡：true 表示子卡，false 表示单板；空值表示未知，不归入子卡或单板。")
-    @edsl::dimension_alias("slot_is_daughter_card", "子卡")
-    @edsl::dimension_alias("slot_is_daughter_card", "单板")
+    @v::map(
+        SlotCardKind.type,
+        "slot_is_daughter_card",
+        [v::member(SlotCardKind::DaughterCard, [True]), v::member(SlotCardKind::MainBoard, [False])]
+    )
+    @edsl::dimension_description("slot_is_daughter_card", "是否子卡", "区分槽位单板与子卡；空值表示未知，不归入子卡或槽位单板。")
     is_daughter_card: Option(Bool),
     @m::column("productName")
     @g::search_field
@@ -146,6 +148,14 @@ def relations: Array(r::Relation) = [
     ),
 ];
 @knowledge_policy::reverse_references(True)
+type SlotCardKind = enum {
+    @ev::description("DaughterCard", "子卡")
+    DaughterCard,
+    @ev::description("MainBoard", "槽位单板")
+    MainBoard,
+};
+
+@knowledge_policy::reverse_references(True)
 type NetworkSlotFunctionType = enum {
     @ev::description("FAN", "风扇")
     @ev::rename("FAN")
@@ -162,4 +172,4 @@ pub use self::{relations};
 
 pub use self::{IEnterpriseSlot, NetworkSlotById, NetworkSlotByNativeId};
 
-pub use self::{NetworkSlotOperstatus, NetworkSlotAdminstatus, NetworkSlotFunctionType};
+pub use self::{NetworkSlotOperstatus, NetworkSlotAdminstatus, NetworkSlotFunctionType, SlotCardKind};

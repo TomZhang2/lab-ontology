@@ -66,7 +66,6 @@ type IEntPonElement = struct {
     @m::column("unifiedStatus")
     @g::exact_field
     @edsl::dimension_alias("unified_status", "设备状态")
-    @edsl::dimension_alias("unified_status", "统一状态")
     unified_status: Option(i::DeviceStatus),
     @m::column("refParentSubnet")
     @g::exact("ref_parent_subnet")

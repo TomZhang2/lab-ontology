@@ -83,11 +83,10 @@ type PonDevicePonPortKPI = struct {
     if_out_band_rate: Option(PortUtilization),
     @m::column("onuHwOpticsTxPower")
     @g::view("onu_hw_optics_tx_power", True, g::numeric_filters)
-    @edsl::dimension_alias("onu_hw_optics_tx_power", "PON 端口发送光功率")
+    @edsl::dimension_alias("onu_hw_optics_tx_power", "PON 端口发送采样光功率")
     @edsl::measure_alias("pon_port_optics_tx_power", "PON 端口发送光功率")
-    @edsl::measure_alias("pon_port_optics_tx_power", "光模块发送光功率")
-    @edsl::measure_alias("pon_port_optics_tx_power_max", "PON 端口发送光功率最大值")
-    @edsl::measure_alias("pon_port_optics_tx_power_min", "PON 端口发送光功率最小值")
+    @edsl::measure_alias("pon_port_optics_tx_power_max", "PON 端口发送最大光功率")
+    @edsl::measure_alias("pon_port_optics_tx_power_min", "PON 端口发送最小光功率")
     @samples::field(
         q::Dbm_statistics,
         [
@@ -113,6 +112,9 @@ type PonDevicePonPortKPI = struct {
     hw_optics_temperature: Option(q::DegreesCelsius),
     @m::column("ifHCInOctetsSpeed")
     @g::view("if_hc_in_octets_speed", True, g::numeric_filters)
+    @edsl::measure_alias("pon_port_rx_rate", "PON 端口接收字节速率")
+    @edsl::measure_alias("pon_port_rx_rate_max", "PON 端口接收最大字节速率")
+    @edsl::measure_alias("pon_port_rx_rate_min", "PON 端口接收最小字节速率")
     @samples::field(
         q::BytesPerSecond_statistics,
         [
@@ -125,6 +127,9 @@ type PonDevicePonPortKPI = struct {
     if_hc_in_octets_speed: Option(q::BytesPerSecond),
     @m::column("ifHCOutOctetsSpeed")
     @g::view("if_hc_out_octets_speed", True, g::numeric_filters)
+    @edsl::measure_alias("pon_port_tx_rate", "PON 端口发送字节速率")
+    @edsl::measure_alias("pon_port_tx_rate_max", "PON 端口发送最大字节速率")
+    @edsl::measure_alias("pon_port_tx_rate_min", "PON 端口发送最小字节速率")
     @samples::field(
         q::BytesPerSecond_statistics,
         [

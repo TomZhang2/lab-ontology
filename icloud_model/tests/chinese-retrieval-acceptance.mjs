@@ -1,7 +1,7 @@
 /**
- * 中文检索与语义降级验收脚本，验证模型仓的两项核心职责：
- * 1. `ontology.knowledge` 中静态中文词汇、单位、收发方向与限定词的发布结果。
- * 2. 通过 `ontology/model`（`transform`）生成参数化 SQL，并使用具体绑定参数（`true` / `false` / `800` / `Offline`）在内存 SQLite 测试夹具上执行验证。
+ * 中文检索精度与语义降级验收脚本，验证模型仓的两项核心职责：
+ * 1. `ontology.knowledge` 中中文词汇的精确唯一命中、子串不串味、跨域防冲突，以及单位、收发方向与限定词发布结果。
+ * 2. 通过 `ontology/model`（`transform`）基于词表解析出的成员标识与具体绑定参数生成参数化 SQL，并在内存 SQLite 夹具上执行验证。
  *
  * 注意：针对中文自然语言用户问句的端到端检索与参数抽取能力由下游检索与 Agent 流水线单独验证。
  */
@@ -23,98 +23,277 @@ const { graph, vocabulary } = new Function('data', publication.program)(publicat
 const facts = new Map([...graph.facts, ...graph.relations].map((f) => [f.key, f.value]));
 const vocabByKey = new Map(vocabulary.map((v) => [v.key, v]));
 
-function findVocab(kind, term, ownerPrefix = null) {
-  const norm = (s) => String(s ?? '').replace(/\s+/g, '').toLowerCase();
+const ALL_SEARCH_KINDS = ['Dimension', 'Measure', 'Value'];
+const norm = (s) => String(s ?? '').replace(/\s+/g, '').toLowerCase();
+const entryTexts = (v) => [v.name, ...(v.aliases ?? [])].filter(Boolean);
+
+function findExactVocab(term, kinds = ALL_SEARCH_KINDS) {
+  const kindSet = new Set(Array.isArray(kinds) ? kinds : [kinds]);
   const target = norm(term);
-  return vocabulary.filter((v) => {
-    if (kind && v.kind !== kind) return false;
-    if (ownerPrefix && !v.key.startsWith(ownerPrefix)) return false;
-    const pool = [v.name, ...(v.aliases ?? []), v.doc].filter(Boolean);
-    return pool.some((t) => norm(t).includes(target));
-  });
-}
-
-function assertHit(kind, term, expectedKey, ownerPrefix = null) {
-  const hits = findVocab(kind, term, ownerPrefix);
-  assert.ok(
-    hits.some((h) => h.key === expectedKey),
-    `Expected term "${term}" (${kind}) to hit "${expectedKey}", got [${hits.map((h) => h.key).join(', ')}]`,
+  return vocabulary.filter(
+    (v) => kindSet.has(v.kind) && entryTexts(v).some((t) => norm(t) === target),
   );
-  return vocabByKey.get(expectedKey);
 }
 
-// 1. 插槽功能类型与是否子卡
-assertHit('Dimension', '功能类型', 'datasets/network_slot#dimensions/function_type');
-assertHit('Dimension', '插槽功能类型', 'datasets/network_slot#dimensions/function_type');
+function findSubstringVocab(term, kinds = ALL_SEARCH_KINDS) {
+  const kindSet = new Set(Array.isArray(kinds) ? kinds : [kinds]);
+  const target = norm(term);
+  return vocabulary.filter(
+    (v) => kindSet.has(v.kind) && entryTexts(v).some((t) => norm(t).includes(target)),
+  );
+}
+
+function assertExactUniqueHit(term, expectedKey, kinds = ALL_SEARCH_KINDS) {
+  const hits = findExactVocab(term, kinds);
+  assert.deepEqual(
+    hits.map((h) => h.key),
+    [expectedKey],
+    `Expected exact match for "${term}" (${[].concat(kinds).join(',')}) to uniquely hit "${expectedKey}", got [${hits.map((h) => h.key).join(', ')}]`,
+  );
+  return hits[0];
+}
+
+function assertSubstringUniqueHit(term, expectedKey, kinds = ALL_SEARCH_KINDS) {
+  const hits = findSubstringVocab(term, kinds);
+  assert.deepEqual(
+    hits.map((h) => h.key),
+    [expectedKey],
+    `Expected substring match for "${term}" (${[].concat(kinds).join(',')}) to uniquely hit "${expectedKey}", got [${hits.map((h) => h.key).join(', ')}]`,
+  );
+  return hits[0];
+}
+
+function assertNoHit(term, kinds = ALL_SEARCH_KINDS) {
+  const hits = findSubstringVocab(term, kinds);
+  assert.deepEqual(
+    hits.map((h) => h.key),
+    [],
+    `Expected substring match for "${term}" (${[].concat(kinds).join(',')}) to hit nothing, got [${hits.map((h) => h.key).join(', ')}]`,
+  );
+}
+
+function assertExactNoHit(term, kinds = ALL_SEARCH_KINDS) {
+  const hits = findExactVocab(term, kinds);
+  assert.deepEqual(
+    hits.map((h) => h.key),
+    [],
+    `Expected exact match for "${term}" (${[].concat(kinds).join(',')}) to hit nothing, got [${hits.map((h) => h.key).join(', ')}]`,
+  );
+}
+
+function assertAllowedHits(term, expectedKeys, kinds = ALL_SEARCH_KINDS) {
+  const hits = findSubstringVocab(term, kinds);
+  const actual = [...new Set(hits.map((h) => h.key))].sort();
+  const expected = [...new Set(expectedKeys)].sort();
+  assert.deepEqual(
+    actual,
+    expected,
+    `Expected substring match for "${term}" (${[].concat(kinds).join(',')}) to hit exactly [${expected.join(', ')}], got [${actual.join(', ')}]`,
+  );
+  return hits;
+}
+
+// 1. 插槽功能类型与是否子卡（含 Bool 取值词条与防「单板」撞车校验）
+assertExactUniqueHit('插槽功能类型', 'datasets/network_slot#dimensions/function_type');
+assertSubstringUniqueHit('插槽功能类型', 'datasets/network_slot#dimensions/function_type');
+assertExactNoHit('功能类型', 'Dimension');
 assert.equal(facts.get('datasets/network_slot').dimensions.function_type.groupable, true);
 
-const daughterCardVocab = assertHit('Dimension', '是否子卡', 'datasets/network_slot#dimensions/slot_is_daughter_card');
-assertHit('Dimension', '子卡', 'datasets/network_slot#dimensions/slot_is_daughter_card');
-assertHit('Dimension', '单板', 'datasets/network_slot#dimensions/slot_is_daughter_card');
+const slotCardDim = facts.get('datasets/network_slot').dimensions.slot_is_daughter_card;
+assertExactUniqueHit('是否子卡', 'datasets/network_slot#dimensions/slot_is_daughter_card');
+assertSubstringUniqueHit('是否子卡', 'datasets/network_slot#dimensions/slot_is_daughter_card');
+const daughterCardVal = assertExactUniqueHit('子卡', `${slotCardDim.type}#values/DaughterCard`);
+assertExactUniqueHit('槽位单板', `${slotCardDim.type}#values/MainBoard`);
+const mainBoardVal = assertSubstringUniqueHit('槽位单板', `${slotCardDim.type}#values/MainBoard`);
+// 裸「单板」绝不能命中 slot_is_daughter_card 维度，也不能作为任何词条的精确全称
+assert.equal(
+  findSubstringVocab('单板', 'Dimension').some(
+    (v) => v.key === 'datasets/network_slot#dimensions/slot_is_daughter_card',
+  ),
+  false,
+  'Bare "单板" must not hit slot_is_daughter_card dimension',
+);
+assertExactNoHit('单板', ALL_SEARCH_KINDS);
 assert.equal(facts.get('datasets/network_slot').fields.is_daughter_card.nullable, true);
 assert.equal(facts.get('datasets/network_slot').fields.is_daughter_card.storage_type, 'Bool');
-assert.ok(daughterCardVocab.doc.includes('true 表示子卡') && daughterCardVocab.doc.includes('false 表示单板'));
-assert.ok(!/false\s*表示\s*子卡|true\s*表示\s*单板/.test(daughterCardVocab.doc));
 
-// 2. 电源额定功率
-assertHit('Dimension', '额定功率', 'datasets/server_psu#dimensions/rated_power');
+// 2. 电源额定功率与服务器功率（角色前缀正交）
+assertExactUniqueHit('额定功率', 'datasets/server_psu#dimensions/rated_power');
+assertSubstringUniqueHit('额定功率', 'datasets/server_psu#dimensions/rated_power');
+assertNoHit('电源功率');
 assert.deepEqual(facts.get('datasets/server_psu').fields.rated_power.unit, {
   symbol: 'W',
   quantity: 'power',
   scale: 1,
 });
+for (const [term, expectedKey] of [
+  ['服务器设备功率', 'datasets/server_kpi#measures/server_system_power'],
+  ['服务器平均功率', 'datasets/server_kpi#measures/server_average_power'],
+  ['服务器峰值功率', 'datasets/server_kpi#measures/server_peak_power'],
+]) {
+  assertExactUniqueHit(term, expectedKey);
+  assertSubstringUniqueHit(term, expectedKey);
+}
 
-// 3. 光功率（成对收发方向与设备角色）
-assertHit('Measure', 'ONU 接收光功率', 'datasets/onu_kpi#measures/onu_rx_power');
-assertHit('Measure', 'ONU 发送光功率', 'datasets/onu_kpi#measures/onu_tx_power');
-assertHit('Measure', 'OLT 接收 ONU 光功率', 'datasets/onu_kpi#measures/onu_olt_rx');
-assertHit('Measure', 'PON 端口发送光功率', 'datasets/pon_port_kpi#measures/pon_port_optics_tx_power');
-assert.ok(!vocabByKey.get('datasets/onu_kpi#measures/onu_rx_power').aliases.some((a) => a.includes('发送')));
-assert.ok(!vocabByKey.get('datasets/onu_kpi#measures/onu_tx_power').aliases.some((a) => a.includes('接收')));
-assert.ok(!vocabByKey.get('datasets/pon_port_kpi#measures/pon_port_optics_tx_power').aliases.some((a) => a.includes('接收')));
+// 3. 光功率（跨 kind 唯一命中均值 + 插入式采样维度/极值 + 以太网口维度 + 断茎防串味）
+for (const [term, expectedKey] of [
+  ['ONU 接收光功率', 'datasets/onu_kpi#measures/onu_rx_power'],
+  ['ONU 发送光功率', 'datasets/onu_kpi#measures/onu_tx_power'],
+  ['OLT 侧接收 ONU 的光功率', 'datasets/onu_kpi#measures/onu_olt_rx'],
+  ['PON 端口发送光功率', 'datasets/pon_port_kpi#measures/pon_port_optics_tx_power'],
+  ['PON 以太网口接收光功率', 'datasets/source_PonDeviceEthernetPortKPI#dimensions/hw_optics_rx_power'],
+  ['PON 以太网口发送光功率', 'datasets/source_PonDeviceEthernetPortKPI#dimensions/hw_optics_tx_power'],
+]) {
+  assertExactUniqueHit(term, expectedKey);
+  assertSubstringUniqueHit(term, expectedKey);
+}
+for (const [term, expectedKey] of [
+  ['ONU 接收最大光功率', 'datasets/onu_kpi#measures/onu_rx_power_max'],
+  ['ONU 接收最小光功率', 'datasets/onu_kpi#measures/onu_rx_power_min'],
+  ['ONU 发送最大光功率', 'datasets/onu_kpi#measures/onu_tx_power_max'],
+  ['ONU 发送最小光功率', 'datasets/onu_kpi#measures/onu_tx_power_min'],
+  ['OLT 侧接收 ONU 的最大光功率', 'datasets/onu_kpi#measures/onu_olt_rx_max'],
+  ['OLT 侧接收 ONU 的最小光功率', 'datasets/onu_kpi#measures/onu_olt_rx_min'],
+  ['PON 端口发送最大光功率', 'datasets/pon_port_kpi#measures/pon_port_optics_tx_power_max'],
+  ['PON 端口发送最小光功率', 'datasets/pon_port_kpi#measures/pon_port_optics_tx_power_min'],
+]) {
+  assertExactUniqueHit(term, expectedKey);
+  assertSubstringUniqueHit(term, expectedKey);
+}
+assertExactUniqueHit('ONU 接收采样光功率', 'datasets/onu_kpi#dimensions/onu_hw_optics_rx_power');
+assertExactUniqueHit('ONU 发送采样光功率', 'datasets/onu_kpi#dimensions/onu_hw_optics_tx_power');
+assertExactUniqueHit('OLT 侧接收 ONU 的采样光功率', 'datasets/onu_kpi#dimensions/hw_gpon_ont_optics_olt_rx_ont_power');
+assertExactUniqueHit('PON 端口发送采样光功率', 'datasets/pon_port_kpi#dimensions/onu_hw_optics_tx_power');
+
+assertNoHit('光模块发送光功率');
+assertNoHit('光模块接收光功率');
+assertNoHit('ONU 光功率');
+assertAllowedHits(
+  '接收光功率',
+  [
+    'datasets/onu_kpi#measures/onu_rx_power',
+    'datasets/source_PonDeviceEthernetPortKPI#dimensions/hw_optics_rx_power',
+  ],
+  ['Dimension', 'Measure'],
+);
+assertAllowedHits(
+  '发送光功率',
+  [
+    'datasets/onu_kpi#measures/onu_tx_power',
+    'datasets/pon_port_kpi#measures/pon_port_optics_tx_power',
+    'datasets/source_PonDeviceEthernetPortKPI#dimensions/hw_optics_tx_power',
+  ],
+  ['Dimension', 'Measure'],
+);
 assert.equal(facts.get('datasets/onu_kpi').fields.onu_hw_optics_rx_power.unit.symbol, 'dBm');
 assert.equal(facts.get('datasets/pon_port_kpi').fields.onu_hw_optics_tx_power.unit.symbol, 'dBm');
 
-// 4. 接口速率、包速率、带宽利用率与错误包数（收/发与单位区分）
-assertHit('Measure', '接口接收速率', 'datasets/interface_kpi#measures/interface_rx_rate');
-assertHit('Measure', '接口发送速率', 'datasets/interface_kpi#measures/interface_tx_rate');
-assertHit('Measure', '接口接收包速率', 'datasets/interface_kpi#measures/interface_rx');
-assertHit('Measure', '接口发送包速率', 'datasets/interface_kpi#measures/interface_tx');
-assertHit('Measure', '接收组播包数速率', 'datasets/interface_kpi#measures/interface_multicast_rx');
-assertHit('Measure', '发送组播包数速率', 'datasets/interface_kpi#measures/interface_multicast_tx');
-assertHit('Measure', '接收广播包速率', 'datasets/interface_kpi#measures/interface_broadcast_rx');
-assertHit('Measure', '发送广播包速率', 'datasets/interface_kpi#measures/interface_broadcast_tx');
-assertHit('Measure', '接口流入带宽利用率', 'datasets/interface_kpi#measures/interface_in_band_usage_avg');
-assertHit('Measure', '接口流出带宽利用率', 'datasets/interface_kpi#measures/interface_out_band_usage_avg');
-assertHit('Measure', '接口接收错误包数', 'datasets/interface_kpi#measures/interface_in_errors');
-assertHit('Measure', '接口发送错误包数', 'datasets/interface_kpi#measures/interface_out_errors');
+// 4. 接口与 PON/ONU 速率、包速率、带宽利用率与错误包数（量纲区分 + 去冗余近义）
+for (const [term, expectedKey] of [
+  ['接口接收字节速率', 'datasets/interface_kpi#measures/interface_rx_rate'],
+  ['接口发送字节速率', 'datasets/interface_kpi#measures/interface_tx_rate'],
+  ['接口接收速率', 'datasets/interface_kpi#measures/interface_rx_rate'],
+  ['接口发送速率', 'datasets/interface_kpi#measures/interface_tx_rate'],
+  ['接口接收包速率', 'datasets/interface_kpi#measures/interface_rx'],
+  ['接口发送包速率', 'datasets/interface_kpi#measures/interface_tx'],
+  ['接口接收组播包速率', 'datasets/interface_kpi#measures/interface_multicast_rx'],
+  ['接口发送组播包速率', 'datasets/interface_kpi#measures/interface_multicast_tx'],
+  ['接口接收广播包速率', 'datasets/interface_kpi#measures/interface_broadcast_rx'],
+  ['接口发送广播包速率', 'datasets/interface_kpi#measures/interface_broadcast_tx'],
+  ['接口流入带宽利用率', 'datasets/interface_kpi#measures/interface_in_band_usage_avg'],
+  ['接口流出带宽利用率', 'datasets/interface_kpi#measures/interface_out_band_usage_avg'],
+  ['接口接收错误包数', 'datasets/interface_kpi#measures/interface_in_errors'],
+  ['接口发送错误包数', 'datasets/interface_kpi#measures/interface_out_errors'],
+  ['ONU 接收字节速率', 'datasets/onu_kpi#measures/onu_rx'],
+  ['ONU 发送字节速率', 'datasets/onu_kpi#measures/onu_tx'],
+  ['PON 端口接收字节速率', 'datasets/pon_port_kpi#measures/pon_port_rx_rate'],
+  ['PON 端口发送字节速率', 'datasets/pon_port_kpi#measures/pon_port_tx_rate'],
+]) {
+  assertExactUniqueHit(term, expectedKey);
+  assertSubstringUniqueHit(term, expectedKey);
+}
+assertNoHit('接口入方向字节速率');
+assertNoHit('接口出方向字节速率');
+assertExactNoHit('接收组播包数速率');
+assertExactNoHit('发送组播包数速率');
+assertExactNoHit('包速率');
+assertExactNoHit('接收速率');
+assertExactNoHit('发送速率');
 
 assert.equal(facts.get('datasets/interface_kpi').fields.if_hc_in_octets_speed.unit.symbol, 'byte/s');
 assert.equal(facts.get('datasets/interface_kpi').fields.if_hc_out_octets_speed.unit.symbol, 'byte/s');
 assert.equal(facts.get('datasets/interface_kpi').fields.if_in_pkt_speed.unit.symbol, 'packets/s');
 assert.equal(facts.get('datasets/interface_kpi').fields.tx_speed.unit.symbol, 'packets/s');
-assert.ok(!vocabByKey.get('datasets/interface_kpi#measures/interface_rx_rate').aliases.some((a) => a.includes('包速率')));
-assert.ok(!vocabByKey.get('datasets/interface_kpi#measures/interface_rx').aliases.some((a) => a.includes('字节')));
 
-// 5. CPU 与内存限定词
-assertHit('Measure', '整机 CPU 使用率', 'datasets/device_kpi#measures/cpu_usage');
-assertHit('Measure', '单板 CPU 利用率', 'datasets/source_NetworkDeviceBoardKPI#measures/board_cpu_usage');
-assertHit('Measure', '服务器 CPU 平均利用率', 'datasets/server_kpi#measures/server_cpu_usage');
-assertHit('Measure', '存储设备 CPU 利用率', 'datasets/source_StorageDeviceKPI#measures/storage_cpu_usage');
-assertHit('Measure', 'PON 设备 CPU 使用率', 'datasets/source_PonDeviceKPI#measures/pon_cpu_usage');
-assertHit('Measure', 'ONU CPU 利用率', 'datasets/onu_kpi#measures/onu_cpu');
+// 5. CPU 与内存限定词（角色前缀 + 插入式统计量 + 禁止无角色泛名）
+for (const [term, expectedKey] of [
+  ['网络设备整机 CPU 利用率', 'datasets/device_kpi#measures/cpu_usage'],
+  ['网络设备整机 CPU 峰值利用率', 'datasets/device_kpi#measures/cpu_peak'],
+  ['网络设备整机 CPU 最小利用率', 'datasets/device_kpi#measures/device_cpu_sample_min'],
+  ['单板 CPU 利用率', 'datasets/source_NetworkDeviceBoardKPI#measures/board_cpu_usage'],
+  ['单板 CPU 最大利用率', 'datasets/source_NetworkDeviceBoardKPI#measures/board_cpu_usage_max'],
+  ['单板 CPU 最小利用率', 'datasets/source_NetworkDeviceBoardKPI#measures/board_cpu_usage_min'],
+  ['服务器 CPU 利用率', 'datasets/server_kpi#measures/server_cpu_usage'],
+  ['服务器 CPU 平均利用率', 'datasets/server_kpi#measures/server_cpu_usage'],
+  ['服务器 CPU 峰值利用率', 'datasets/server_kpi#measures/server_cpu_peak'],
+  ['服务器 CPU 最小利用率', 'datasets/server_kpi#measures/server_cpu_sample_min'],
+  ['存储设备 CPU 利用率', 'datasets/source_StorageDeviceKPI#measures/storage_cpu_usage'],
+  ['PON 设备 CPU 利用率', 'datasets/source_PonDeviceKPI#measures/pon_cpu_usage'],
+  ['ONU CPU 利用率', 'datasets/onu_kpi#measures/onu_cpu'],
+  ['网络设备整机内存利用率', 'datasets/device_kpi#measures/memory_usage'],
+  ['单板内存利用率', 'datasets/source_NetworkDeviceBoardKPI#measures/board_memory_usage'],
+  ['服务器内存利用率', 'datasets/server_kpi#measures/server_memory_usage'],
+  ['服务器内存平均利用率', 'datasets/server_kpi#measures/server_memory_usage'],
+  ['存储设备内存利用率', 'datasets/source_StorageDeviceKPI#measures/storage_memory_usage'],
+  ['PON 设备内存利用率', 'datasets/source_PonDeviceKPI#measures/pon_memory_usage'],
+  ['ONU 内存利用率', 'datasets/onu_kpi#measures/onu_mem'],
+]) {
+  assertExactUniqueHit(term, expectedKey);
+  assertSubstringUniqueHit(term, expectedKey);
+}
 
-assertHit('Measure', '整机内存使用率', 'datasets/device_kpi#measures/memory_usage');
-assertHit('Measure', '单板内存利用率', 'datasets/source_NetworkDeviceBoardKPI#measures/board_memory_usage');
-assertHit('Measure', '服务器内存平均利用率', 'datasets/server_kpi#measures/server_memory_usage');
-assertHit('Measure', '存储设备内存占用率', 'datasets/source_StorageDeviceKPI#measures/storage_memory_usage');
-assertHit('Measure', 'PON 设备内存使用率', 'datasets/source_PonDeviceKPI#measures/pon_memory_usage');
-assertHit('Measure', 'ONU 内存利用率', 'datasets/onu_kpi#measures/onu_mem');
+assertExactNoHit('设备 CPU 利用率');
+assertNoHit('设备内存占用率');
+assertExactNoHit('设备内存利用率');
+assertExactNoHit('CPU 利用率');
+assertExactNoHit('CPU 使用率');
+assertAllowedHits(
+  'CPU 利用率',
+  [
+    'datasets/device_kpi#measures/cpu_usage',
+    'datasets/device_kpi#measures/device_cpu_latest',
+    'datasets/source_NetworkDeviceBoardKPI#measures/board_cpu_usage',
+    'datasets/server_kpi#measures/server_cpu_usage',
+    'datasets/server_kpi#measures/server_cpu_latest',
+    'datasets/source_StorageDeviceKPI#measures/storage_cpu_usage',
+    'datasets/source_PonDeviceKPI#measures/pon_cpu_usage',
+    'datasets/onu_kpi#measures/onu_cpu',
+  ],
+  'Measure',
+);
 
-// 6. 状态与类型枚举值中文检索
+// 6. 状态与类型枚举值中文检索与消歧
 const dimTypeKey = (dsId, dimId) => facts.get(`datasets/${dsId}`).dimensions[dimId].type;
-assertHit('Dimension', '设备状态', 'datasets/network_device#dimensions/unified_status');
-assertHit('Value', '离线', `${dimTypeKey('network_device', 'unified_status')}#values/Offline`);
+assertNoHit('统一状态');
+assertAllowedHits(
+  '设备状态',
+  [
+    'datasets/network_device#dimensions/unified_status',
+    'datasets/server_device#dimensions/unified_status',
+    'datasets/storage_device#dimensions/unified_status',
+    'datasets/source_FCSwitchDevice#dimensions/unified_status',
+    'datasets/pon_device#dimensions/unified_status',
+    'datasets/pon_olt_role#dimensions/unified_status',
+    'datasets/pon_onu_role#dimensions/unified_status',
+    'datasets/source_EntCollaborationElement#dimensions/unified_status',
+  ],
+  'Dimension',
+);
+assert.ok(
+  findExactVocab('离线', 'Value').some(
+    (v) => v.key === `${dimTypeKey('network_device', 'unified_status')}#values/Offline`,
+  ),
+);
 const deviceStatusDim = facts.get('datasets/network_device').dimensions.unified_status;
 const offlineMember = deviceStatusDim.canonical_values.find((v) => v.id === 'Offline');
 assert.ok(
@@ -123,11 +302,31 @@ assert.ok(
     offlineMember.wires.some((w) => w.Text === '3'),
   'DeviceStatus::Offline must map canonical wires "1" and "3"',
 );
-assertHit('Value', '激活电源', `${dimTypeKey('server_psu', 'work_mode')}#values/Active`);
-assertHit('Value', '备电', `${dimTypeKey('server_psu', 'work_mode')}#values/Standby`);
-assertHit('Value', 'LLDP发现', `${dimTypeKey('physical_link', 'physical_link_type')}#values/Lldp`);
-assertHit('Value', 'SAS盘', `${dimTypeKey('source_SYS_StorageDisk', 'disk_type')}#values/Sas`);
-assertHit('Value', 'NL_SAS盘', `${dimTypeKey('source_SYS_StorageDisk', 'disk_type')}#values/NlSas`);
+
+assertSubstringUniqueHit('激活电源', `${dimTypeKey('server_psu', 'work_mode')}#values/Active`);
+assertSubstringUniqueHit('备电', `${dimTypeKey('server_psu', 'work_mode')}#values/Standby`);
+assert.equal(
+  vocabByKey.get(`${dimTypeKey('server_psu', 'work_mode')}#values/Unknown`)?.aliases.includes('未知'),
+  false,
+);
+assertSubstringUniqueHit('LLDP发现', `${dimTypeKey('physical_link', 'physical_link_type')}#values/Lldp`);
+assertExactUniqueHit('SAS盘', `${dimTypeKey('source_SYS_StorageDisk', 'disk_type')}#values/Sas`);
+assertSubstringUniqueHit('SAS盘', `${dimTypeKey('source_SYS_StorageDisk', 'disk_type')}#values/Sas`);
+assertExactUniqueHit('近线 SAS 磁盘', `${dimTypeKey('source_SYS_StorageDisk', 'disk_type')}#values/NlSas`);
+assertSubstringUniqueHit('近线 SAS 磁盘', `${dimTypeKey('source_SYS_StorageDisk', 'disk_type')}#values/NlSas`);
+assertSubstringUniqueHit('天关设备', `${dimTypeKey('network_device', 'device_class')}#values/Tianguan`);
+assertSubstringUniqueHit('其他网络设备', `${dimTypeKey('network_device', 'device_class')}#values/Others`);
+assertExactNoHit('刀片');
+assertAllowedHits(
+  '刀片服务器',
+  [
+    `${dimTypeKey('server_device', 'server_class')}#values/NeCategoryServerBlade`,
+    `${dimTypeKey('server_device', 'server_class')}#values/NeCategoryServerChassis`,
+  ],
+  'Value',
+);
+assertExactUniqueHit('非占用', `${dimTypeKey('port', 'port_occupancy')}#values/Idle`);
+assertExactUniqueHit('HPE存储设备', `${dimTypeKey('storage_device', 'storage_device_subclass')}#values/HpeStorageDevice`);
 
 const terminalStatusDim = facts.get('datasets/source_EntTerminalElement').dimensions.status;
 for (const [id, wire, cn] of [
@@ -138,7 +337,10 @@ for (const [id, wire, cn] of [
 ]) {
   const member = terminalStatusDim.canonical_values.find((v) => v.id === id);
   assert.ok(member && member.wires.some((w) => w.Int === wire), `TerminalDeviceStatus.${id} must map wire ${wire}`);
-  assertHit('Value', cn, `${terminalStatusDim.type}#values/${id}`);
+  assert.ok(
+    findExactVocab(cn, 'Value').some((v) => v.key === `${terminalStatusDim.type}#values/${id}`),
+    `Expected "${cn}" to hit ${terminalStatusDim.type}#values/${id}`,
+  );
 }
 
 // 7. 通过 telora-run 执行 ontology/model（transform）降级与内存 SQLite 夹具实参查询验证
@@ -201,7 +403,7 @@ async function executeTransform(request, db, scenario, dataset, intent, namedPar
   };
 }
 
-function buildSlotDaughterCardIntent() {
+function buildSlotCardKindIntent(logicalTypeKey, valueMemberId) {
   return {
     root: 's',
     nodes: [{ id: 's', dataset: 'ic::NETWORK_SLOT' }],
@@ -214,12 +416,13 @@ function buildSlotDaughterCardIntent() {
           name: 'unwrap_or',
           args: [
             {
-              kind: 'binary',
-              op: '==',
-              left: { kind: 'member', node: 's', member: 'slot_is_daughter_card' },
-              right: { kind: 'parameter', index: 0, input_type: 'Bool', nullable: false, logical: null },
+              kind: 'mapped_comparison',
+              value: { kind: 'member', node: 's', member: 'slot_is_daughter_card' },
+              logical: logicalTypeKey,
+              member: valueMemberId,
+              op: 'Eq',
             },
-            { kind: 'parameter', index: 1, input_type: 'Bool', nullable: false, logical: null, literal_false: true },
+            { kind: 'parameter', index: 0, input_type: 'Bool', nullable: false, logical: null, literal_false: true },
           ],
         },
       },
@@ -231,7 +434,7 @@ function buildSlotDaughterCardIntent() {
           fields: [
             { name: 'slot_id', value: { kind: 'member', node: 's', member: 'slot_id' } },
             { name: 'slot_name', value: { kind: 'member', node: 's', member: 'slot_name' } },
-            { name: 'is_daughter_card', value: { kind: 'member', node: 's', member: 'slot_is_daughter_card' } },
+            { name: 'slot_card_kind', value: { kind: 'member', node: 's', member: 'slot_is_daughter_card' } },
           ],
         },
       },
@@ -284,61 +487,67 @@ try {
     executions.push({
       scenario: 'slot_group_by_function_type',
       dataset: 'network_slot',
-      boundParams: q1.boundParams,
+      bindings: q1.bindings,
       rowCount: q1.rows.length,
       groups: q1.rows,
       sql: q1.sql,
     });
 
-    // 7.2 slot_filter_subboard_true
+    // 7.2 slot_filter_subboard (基于词表命中「子卡」动态解析枚举成员 DaughterCard)
+    const subboardLogical = daughterCardVal.key.split('#')[0];
+    const subboardMember = daughterCardVal.name;
     const q2a = await executeTransform(
       request,
       db,
-      'slot_filter_subboard_true',
+      'slot_filter_subboard',
       'network_slot',
-      buildSlotDaughterCardIntent(),
-      { __dari_0: 1 },
+      buildSlotCardKindIntent(subboardLogical, subboardMember),
     );
-    assert.match(q2a.sql, /isDaughterCard\s*=\s*:__dari_0/);
-    assert.equal(q2a.columns.find((c) => c.name === 'is_daughter_card')?.nullable, true);
+    assert.match(q2a.sql, /isDaughterCard\s*=/);
+    assert.ok(q2a.bindings.includes(true));
+    assert.equal(q2a.columns.find((c) => c.name === 'slot_card_kind')?.nullable, true);
     const subboardIds = q2a.rows.map((r) => r.slot_id).sort();
     assert.deepEqual(subboardIds, ['s1', 's5']);
-    assert.ok(q2a.rows.every((r) => r.is_daughter_card === 1));
+    assert.ok(q2a.rows.every((r) => r.slot_card_kind === subboardMember));
     executions.push({
-      scenario: 'slot_filter_subboard_true',
+      scenario: 'slot_filter_subboard',
       dataset: 'network_slot',
-      boundParams: q2a.boundParams,
+      resolvedValueMember: subboardMember,
+      bindings: q2a.bindings,
       rowCount: q2a.rows.length,
       rowIds: subboardIds,
       sql: q2a.sql,
     });
 
-    // 7.3 slot_filter_board_false
+    // 7.3 slot_filter_board (基于词表命中「槽位单板」动态解析枚举成员 MainBoard)
+    const mainBoardLogical = mainBoardVal.key.split('#')[0];
+    const mainBoardMember = mainBoardVal.name;
     const q2b = await executeTransform(
       request,
       db,
-      'slot_filter_board_false',
+      'slot_filter_board',
       'network_slot',
-      buildSlotDaughterCardIntent(),
-      { __dari_0: 0 },
+      buildSlotCardKindIntent(mainBoardLogical, mainBoardMember),
     );
-    assert.match(q2b.sql, /isDaughterCard\s*=\s*:__dari_0/);
-    assert.equal(q2b.columns.find((c) => c.name === 'is_daughter_card')?.nullable, true);
+    assert.match(q2b.sql, /isDaughterCard\s*=/);
+    assert.ok(q2b.bindings.includes(false));
+    assert.equal(q2b.columns.find((c) => c.name === 'slot_card_kind')?.nullable, true);
     const boardIds = q2b.rows.map((r) => r.slot_id).sort();
     assert.deepEqual(boardIds, ['s2', 's3']);
-    assert.ok(q2b.rows.every((r) => r.is_daughter_card === 0));
+    assert.ok(q2b.rows.every((r) => r.slot_card_kind === mainBoardMember));
     const subboardIdSet = new Set(subboardIds);
     assert.ok(boardIds.every((id) => !subboardIdSet.has(id)), 'Subboard and board results must be disjoint');
     executions.push({
-      scenario: 'slot_filter_board_false',
+      scenario: 'slot_filter_board',
       dataset: 'network_slot',
-      boundParams: q2b.boundParams,
+      resolvedValueMember: mainBoardMember,
+      bindings: q2b.bindings,
       rowCount: q2b.rows.length,
       rowIds: boardIds,
       sql: q2b.sql,
     });
 
-    // 7.4 验证未包 unwrap_or 时可空 Bool 过滤语义被显式拒绝（保留空值语义）
+    // 7.4 验证未包 unwrap_or 时可空映射比较被显式拒绝（保留空值语义）
     let nullableBoolRejected = false;
     try {
       await request('ontology/model', {
@@ -352,10 +561,11 @@ try {
                 id: 'f',
                 kind: 'filter',
                 body: {
-                  kind: 'binary',
-                  op: '==',
-                  left: { kind: 'member', node: 's', member: 'slot_is_daughter_card' },
-                  right: { kind: 'parameter', index: 0, input_type: 'Bool', nullable: false, logical: null },
+                  kind: 'mapped_comparison',
+                  value: { kind: 'member', node: 's', member: 'slot_is_daughter_card' },
+                  logical: subboardLogical,
+                  member: subboardMember,
+                  op: 'Eq',
                 },
               },
               {
@@ -376,7 +586,7 @@ try {
       assert.match(String(err.message), /unwrap_or/);
       nullableBoolRejected = true;
     }
-    assert.equal(nullableBoolRejected, true, 'Nullable Bool filter without unwrap_or! must be rejected');
+    assert.equal(nullableBoolRejected, true, 'Nullable SlotCardKind filter without unwrap_or must be rejected');
 
     // 7.5 psu_rated_power_gt_800
     const q3 = await executeTransform(
@@ -499,7 +709,7 @@ try {
     executions.push({
       scenario: 'network_device_offline',
       dataset: 'network_device',
-      boundParams: q4.boundParams,
+      bindings: q4.bindings,
       rowCount: q4.rows.length,
       rowIds: offlineDeviceIds,
       sql: q4.sql,
@@ -513,7 +723,7 @@ console.log(
   JSON.stringify(
     {
       ok: true,
-      vocabularyChecks: 'passed',
+      vocabularyChecks: 'strict_precision_passed',
       nullableBoolGuard: 'rejected_without_unwrap_or',
       executions,
     },

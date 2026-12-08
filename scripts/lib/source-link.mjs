@@ -326,7 +326,11 @@ export function extractImportSignatureFromContract(contractJson) {
   return { datasets, dimensions, relations };
 }
 
-export function extractProviderSignatureFromCatalog(catalogJson, exceptionsJson = {}) {
+export function extractProviderSignatureFromCatalog(
+  catalogJson,
+  exceptionsJson = {},
+  termMappingsJson = null,
+) {
   if (!catalogJson || !Array.isArray(catalogJson.datasets)) {
     throw new Error('Invalid source catalog: missing datasets array');
   }
@@ -342,6 +346,12 @@ export function extractProviderSignatureFromCatalog(catalogJson, exceptionsJson 
   const legacyEnumDebt = exceptionsJson?.legacy_enum_debt ?? {};
   const knowledgeCnOverrides = exceptionsJson?.knowledge_cn_overrides ?? {};
   const legacyKnowledgeCnDebt = exceptionsJson?.legacy_knowledge_cn_debt ?? {};
+  const termMappings = {
+    measures: termMappingsJson?.measures ?? {},
+    enumValues: termMappingsJson?.enum_values ?? termMappingsJson?.enumValues ?? {},
+    booleanSemantics:
+      termMappingsJson?.boolean_semantics ?? termMappingsJson?.booleanSemantics ?? {},
+  };
 
   const tables = new Map();
 
@@ -417,6 +427,7 @@ export function extractProviderSignatureFromCatalog(catalogJson, exceptionsJson 
     legacyEnumDebt,
     knowledgeCnOverrides,
     legacyKnowledgeCnDebt,
+    termMappings,
   };
 }
 
@@ -1425,6 +1436,119 @@ export function checkKnowledgeChinese(knowledge, providerSig) {
   let booleanSemanticsCnMatched = 0;
   const requiredCnGaps = new Map();
 
+  const measureMappings = providerSig.termMappings?.measures ?? {};
+  const enumValueMappings = providerSig.termMappings?.enumValues ?? {};
+  const booleanSemanticsMappings = providerSig.termMappings?.booleanSemantics ?? {};
+  const usedMeasureMappings = new Set();
+  const usedEnumMappings = new Set();
+  const usedBoolMappings = new Set();
+
+  const errors = [];
+  let termMappingsActive = 0;
+  let staleTermMappings = 0;
+  let unmatchedTermMappings = 0;
+
+  const pushStaleTermMapping = ({ kind, key, wire = null, slot = null, reason }) => {
+    const { table, column } = splitTableColumnKey(key);
+    const qualified =
+      wire !== null ? `${key} [${wire}]` : slot !== null ? `${key} (${slot})` : key;
+    staleTermMappings++;
+    errors.push({
+      code: 'STALE_TERM_MAPPING',
+      kind,
+      table,
+      column,
+      key,
+      ...(wire !== null ? { wire } : {}),
+      ...(slot !== null ? { slot } : {}),
+      reason,
+      message: `Stale knowledge term mapping "${qualified}": ${reason}`,
+    });
+  };
+
+  const evaluateTermWithMapping = ({
+    kind,
+    key,
+    wire = null,
+    slot = null,
+    catalogCn,
+    mappingEntry,
+    markUsed,
+    rawMatcher,
+    mappedMatcher,
+  }) => {
+    const rawMatched = rawMatcher(catalogCn);
+    if (!mappingEntry) {
+      return { matched: rawMatched, errorKind: null };
+    }
+    markUsed();
+    const { table, column } = splitTableColumnKey(key);
+    const qualified =
+      wire !== null ? `${key} [${wire}]` : slot !== null ? `${key} (${slot})` : key;
+
+    if (
+      typeof mappingEntry.catalog_cn !== 'string' ||
+      normalizeCnText(mappingEntry.catalog_cn) !== normalizeCnText(catalogCn)
+    ) {
+      pushStaleTermMapping({
+        kind,
+        key,
+        wire,
+        slot,
+        reason: `catalog_cn "${mappingEntry.catalog_cn ?? ''}" does not match source catalog "${catalogCn}"`,
+      });
+      return { matched: rawMatched, errorKind: 'stale' };
+    }
+
+    if (rawMatched) {
+      pushStaleTermMapping({
+        kind,
+        key,
+        wire,
+        slot,
+        reason: `knowledge already covers source catalog term "${catalogCn}"; rewrite mapping is redundant`,
+      });
+      return { matched: true, errorKind: 'stale' };
+    }
+
+    if (typeof mappingEntry.published_cn !== 'string' || !isCheckableCnTerm(mappingEntry.published_cn)) {
+      unmatchedTermMappings++;
+      errors.push({
+        code: 'UNMATCHED_TERM_MAPPING',
+        kind,
+        table,
+        column,
+        key,
+        ...(wire !== null ? { wire } : {}),
+        ...(slot !== null ? { slot } : {}),
+        catalogCn,
+        publishedCn: mappingEntry.published_cn ?? null,
+        message: `Unmatched knowledge term mapping "${qualified}": published_cn "${mappingEntry.published_cn ?? ''}" is missing or invalid`,
+      });
+      return { matched: false, errorKind: 'unmatched' };
+    }
+
+    if (mappedMatcher(mappingEntry.published_cn)) {
+      termMappingsActive++;
+      return { matched: true, errorKind: null };
+    }
+
+    unmatchedTermMappings++;
+    errors.push({
+      code: 'UNMATCHED_TERM_MAPPING',
+      kind,
+      table,
+      column,
+      key,
+      ...(wire !== null ? { wire } : {}),
+      ...(slot !== null ? { slot } : {}),
+      catalogCn,
+      publishedCn: mappingEntry.published_cn,
+      message: `Unmatched knowledge term mapping "${qualified}": published term "${mappingEntry.published_cn}" (mapped from "${catalogCn}") not found in knowledge`,
+    });
+    return { matched: false, errorKind: 'unmatched' };
+  };
+
   for (const [table, colMap] of providerSig.tables) {
     for (const [colName, sourceCol] of colMap) {
       const key = `${table}.${colName}`;
@@ -1433,13 +1557,25 @@ export function checkKnowledgeChinese(knowledge, providerSig) {
         const publishedMeasures = publishedMeasuresByCol.get(key) ?? [];
         if (publishedMeasures.length > 0) {
           measureCnChecked++;
-          const target = normalizeCnText(sourceCol.businessNameCn);
-          const matched = publishedMeasures.some((m) =>
-            m.texts.some((t) => normalizeCnText(t).includes(target)),
-          );
-          if (matched) {
+          const measureMatcher = (term) => {
+            const target = normalizeCnText(term);
+            return publishedMeasures.some((m) =>
+              m.texts.some((t) => normalizeCnText(t).includes(target)),
+            );
+          };
+          const mappingEntry = Object.hasOwn(measureMappings, key) ? measureMappings[key] : null;
+          const res = evaluateTermWithMapping({
+            kind: 'measure',
+            key,
+            catalogCn: sourceCol.businessNameCn,
+            mappingEntry,
+            markUsed: () => usedMeasureMappings.add(key),
+            rawMatcher: measureMatcher,
+            mappedMatcher: measureMatcher,
+          });
+          if (res.matched) {
             measureCnMatched++;
-          } else {
+          } else if (res.errorKind !== 'unmatched') {
             requiredCnGaps.set(key, {
               kind: 'measure',
               table,
@@ -1470,28 +1606,80 @@ export function checkKnowledgeChinese(knowledge, providerSig) {
         const publishedDims = publishedDimsByCol.get(key) ?? [];
         if (sem !== null && publishedDims.length > 0) {
           booleanSemanticsCnChecked++;
-          const rawTerms = [
-            ...(isCheckableCnTerm(sourceCol.businessNameCn) ? [sourceCol.businessNameCn] : []),
-            sem.trueLabel,
-            sem.falseLabel,
+          const publishedEnumDims = publishedEnumDimsByCol.get(key) ?? [];
+          const hasEnumDims = publishedEnumDims.length > 0;
+          const combinedDimTexts = publishedDims.flatMap((d) => d.texts);
+          const enumTrueTexts = hasEnumDims
+            ? publishedEnumDims.flatMap((d) => d.wireToTexts.get('true') ?? [])
+            : [];
+          const enumFalseTexts = hasEnumDims
+            ? publishedEnumDims.flatMap((d) => d.wireToTexts.get('false') ?? [])
+            : [];
+
+          const slots = [
+            ...(isCheckableCnTerm(sourceCol.businessNameCn)
+              ? [
+                  {
+                    slot: 'dimension',
+                    catalogCn: sourceCol.businessNameCn.trim(),
+                    texts: combinedDimTexts,
+                  },
+                ]
+              : []),
+            {
+              slot: 'true',
+              catalogCn: sem.trueLabel,
+              texts: hasEnumDims ? enumTrueTexts : combinedDimTexts,
+            },
+            {
+              slot: 'false',
+              catalogCn: sem.falseLabel,
+              texts: hasEnumDims ? enumFalseTexts : combinedDimTexts,
+            },
           ];
-          const requiredTerms = [];
-          const seenTerms = new Set();
-          for (const term of rawTerms) {
-            const nt = normalizeCnText(term);
-            if (!nt || seenTerms.has(nt)) continue;
-            seenTerms.add(nt);
-            requiredTerms.push(term);
+
+          const colBoolMappings = Object.hasOwn(booleanSemanticsMappings, key)
+            ? booleanSemanticsMappings[key]
+            : null;
+          const missingTerms = [];
+          const seenMissing = new Set();
+          let hasUnmatchedMapping = false;
+
+          for (const item of slots) {
+            const boolMatcher = (term) => {
+              const target = normalizeCnText(term);
+              return item.texts.some((t) => normalizeCnText(t).includes(target));
+            };
+            const mappingEntry =
+              colBoolMappings && Object.hasOwn(colBoolMappings, item.slot)
+                ? colBoolMappings[item.slot]
+                : null;
+            const res = evaluateTermWithMapping({
+              kind: 'boolean_semantics',
+              key,
+              slot: item.slot,
+              catalogCn: item.catalogCn,
+              mappingEntry,
+              markUsed: () => usedBoolMappings.add(`${key}\0${item.slot}`),
+              rawMatcher: boolMatcher,
+              mappedMatcher: boolMatcher,
+            });
+            if (!res.matched) {
+              if (res.errorKind === 'unmatched') {
+                hasUnmatchedMapping = true;
+              } else {
+                const nt = normalizeCnText(item.catalogCn);
+                if (!seenMissing.has(nt)) {
+                  seenMissing.add(nt);
+                  missingTerms.push(item.catalogCn);
+                }
+              }
+            }
           }
-          const combinedNormalizedTexts = publishedDims.flatMap((d) =>
-            d.texts.map((t) => normalizeCnText(t)),
-          );
-          const missingTerms = requiredTerms.filter(
-            (term) => !combinedNormalizedTexts.some((nt) => nt.includes(normalizeCnText(term))),
-          );
-          if (missingTerms.length === 0) {
+
+          if (missingTerms.length === 0 && !hasUnmatchedMapping) {
             booleanSemanticsCnMatched++;
-          } else if (!requiredCnGaps.has(key)) {
+          } else if (missingTerms.length > 0 && !requiredCnGaps.has(key)) {
             requiredCnGaps.set(key, {
               kind: 'boolean_semantics',
               table,
@@ -1509,6 +1697,9 @@ export function checkKnowledgeChinese(knowledge, providerSig) {
         if (publishedEnumDims.length > 0) {
           const seenPairs = new Set();
           const missingValues = [];
+          const colEnumMappings = Object.hasOwn(enumValueMappings, key)
+            ? enumValueMappings[key]
+            : null;
           for (const entry of sourceCol.enumEntries ?? []) {
             if (!isCheckableCnTerm(entry.valueDescCn)) continue;
             const expectedCn = entry.valueDescCn.trim();
@@ -1517,20 +1708,32 @@ export function checkKnowledgeChinese(knowledge, providerSig) {
             seenPairs.add(pairKey);
 
             enumValueCnChecked++;
-            const target = normalizeCnText(expectedCn);
-            const matched = publishedEnumDims.some((dim) =>
-              (dim.wireToTexts.get(entry.value) ?? []).some((t) => {
-                const nt = normalizeCnText(t);
-                return (
-                  /[\u4e00-\u9fff]/u.test(t) &&
-                  nt.length > 0 &&
-                  (nt.includes(target) || (nt.length >= 2 && target.includes(nt)))
-                );
-              }),
+            const wireTexts = publishedEnumDims.flatMap(
+              (dim) => dim.wireToTexts.get(entry.value) ?? [],
             );
-            if (matched) {
+            const enumMatcher = (term) => {
+              const target = normalizeCnText(term);
+              return wireTexts.some(
+                (t) => /[\u4e00-\u9fff]/u.test(t) && normalizeCnText(t).includes(target),
+              );
+            };
+            const mappingEntry =
+              colEnumMappings && Object.hasOwn(colEnumMappings, entry.value)
+                ? colEnumMappings[entry.value]
+                : null;
+            const res = evaluateTermWithMapping({
+              kind: 'enum_value',
+              key,
+              wire: entry.value,
+              catalogCn: expectedCn,
+              mappingEntry,
+              markUsed: () => usedEnumMappings.add(`${key}\0${entry.value}`),
+              rawMatcher: enumMatcher,
+              mappedMatcher: enumMatcher,
+            });
+            if (res.matched) {
               enumValueCnMatched++;
-            } else {
+            } else if (res.errorKind !== 'unmatched') {
               missingValues.push({ wire: entry.value, expectedCn });
             }
           }
@@ -1545,6 +1748,54 @@ export function checkKnowledgeChinese(knowledge, providerSig) {
           }
         }
       }
+    }
+  }
+
+  for (const key of Object.keys(measureMappings)) {
+    if (usedMeasureMappings.has(key)) continue;
+    const { table, column } = splitTableColumnKey(key);
+    const sourceCol = column ? providerSig.tables.get(table)?.get(column) : undefined;
+    const reason = !sourceCol
+      ? 'column missing from source catalog'
+      : sourceCol.columnType !== 'measure' || !isCheckableCnTerm(sourceCol.businessNameCn)
+        ? 'column has no checkable Chinese measure in source catalog'
+        : 'measure is not published in knowledge';
+    pushStaleTermMapping({ kind: 'measure', key, reason });
+  }
+
+  for (const [key, wireMap] of Object.entries(enumValueMappings)) {
+    const { table, column } = splitTableColumnKey(key);
+    const sourceCol = column ? providerSig.tables.get(table)?.get(column) : undefined;
+    const publishedDims = publishedEnumDimsByCol.get(key) ?? [];
+    for (const wire of Object.keys(wireMap ?? {})) {
+      if (usedEnumMappings.has(`${key}\0${wire}`)) continue;
+      const entry = sourceCol?.enumEntries?.find((e) => e.value === wire);
+      const reason = !sourceCol
+        ? 'column missing from source catalog'
+        : !isClosedCatalogEnum(sourceCol) || publishedDims.length === 0
+          ? 'column has no checkable closed enum dimension in knowledge'
+          : !entry || !isCheckableCnTerm(entry.valueDescCn)
+            ? `enum wire "${wire}" missing or has no checkable Chinese label in source catalog`
+            : 'enum mapping is unused';
+      pushStaleTermMapping({ kind: 'enum_value', key, wire, reason });
+    }
+  }
+
+  for (const [key, slotMap] of Object.entries(booleanSemanticsMappings)) {
+    const { table, column } = splitTableColumnKey(key);
+    const sourceCol = column ? providerSig.tables.get(table)?.get(column) : undefined;
+    const sem = sourceCol?.scalar === 'Bool' ? parseBooleanValueSemantics(sourceCol.descriptionCn) : null;
+    const publishedDims = publishedDimsByCol.get(key) ?? [];
+    for (const slot of Object.keys(slotMap ?? {})) {
+      if (usedBoolMappings.has(`${key}\0${slot}`)) continue;
+      const reason = !sourceCol
+        ? 'column missing from source catalog'
+        : sourceCol.scalar !== 'Bool' || sem === null || publishedDims.length === 0
+          ? 'column has no checkable boolean semantics in knowledge'
+          : !['dimension', 'true', 'false'].includes(slot)
+            ? `unknown boolean semantics slot "${slot}"`
+            : 'boolean semantics slot is not checkable in source catalog';
+      pushStaleTermMapping({ kind: 'boolean_semantics', key, slot, reason });
     }
   }
 
@@ -1565,7 +1816,6 @@ export function checkKnowledgeChinese(knowledge, providerSig) {
     return false;
   };
 
-  const errors = [];
   for (const [key, gap] of requiredCnGaps) {
     if (isCoveredByKnowledgeCnLedger(key, gap)) continue;
     if (gap.kind === 'measure') {
@@ -1695,7 +1945,10 @@ export function checkKnowledgeChinese(knowledge, providerSig) {
       missingCnInKnowledge: errors.filter((e) => e.code === 'MISSING_CN_IN_KNOWLEDGE').length,
       knowledgeCnOverridesActive,
       knowledgeCnDebtActive,
-      staleEntries,
+      termMappingsActive,
+      unmatchedTermMappings,
+      staleTermMappings,
+      staleEntries: staleEntries + staleTermMappings,
     },
     errors,
     warnings: [],

@@ -74,8 +74,8 @@ type NetworkDeviceInterfaceKPI = struct {
     @m::column("ifInBandRate")
     @g::view("if_in_band_rate", True, g::numeric_filters)
     @edsl::measure_alias("interface_in_band_usage_avg", "接口流入带宽利用率")
-    @edsl::measure_alias("interface_in_band_usage_max", "接口流入带宽利用率最大值")
-    @edsl::measure_alias("interface_in_band_usage_min", "接口流入带宽利用率最小值")
+    @edsl::measure_alias("interface_in_band_usage_max", "接口流入带宽最大利用率")
+    @edsl::measure_alias("interface_in_band_usage_min", "接口流入带宽最小利用率")
     @samples::field(
         metric::InboundBandwidthUtilization_statistics,
         [
@@ -89,8 +89,8 @@ type NetworkDeviceInterfaceKPI = struct {
     @m::column("ifOutBandRate")
     @g::view("if_out_band_rate", True, g::numeric_filters)
     @edsl::measure_alias("interface_out_band_usage_avg", "接口流出带宽利用率")
-    @edsl::measure_alias("interface_out_band_usage_max", "接口流出带宽利用率最大值")
-    @edsl::measure_alias("interface_out_band_usage_min", "接口流出带宽利用率最小值")
+    @edsl::measure_alias("interface_out_band_usage_max", "接口流出带宽最大利用率")
+    @edsl::measure_alias("interface_out_band_usage_min", "接口流出带宽最小利用率")
     @samples::field(
         metric::OutboundBandwidthUtilization_statistics,
         [
@@ -103,8 +103,8 @@ type NetworkDeviceInterfaceKPI = struct {
     if_out_band_rate: Option(metric::OutboundBandwidthUtilization),
     @m::column("ifHCInOctetsSpeed")
     @g::view("if_hc_in_octets_speed", True, g::numeric_filters)
+    @edsl::measure_alias("interface_rx_rate", "接口接收字节速率")
     @edsl::measure_alias("interface_rx_rate", "接口接收速率")
-    @edsl::measure_alias("interface_rx_rate", "接口入方向字节速率")
     @samples::field(
         octet_statistics,
         [{statistic: samples::Statistic::Mean, publish: "interface_rx_rate"}]
@@ -113,8 +113,8 @@ type NetworkDeviceInterfaceKPI = struct {
     if_hc_in_octets_speed: Option(ReportedOctetsRate),
     @m::column("ifHCOutOctetsSpeed")
     @g::view("if_hc_out_octets_speed", True, g::numeric_filters)
+    @edsl::measure_alias("interface_tx_rate", "接口发送字节速率")
     @edsl::measure_alias("interface_tx_rate", "接口发送速率")
-    @edsl::measure_alias("interface_tx_rate", "接口出方向字节速率")
     @samples::field(
         octet_statistics,
         [{statistic: samples::Statistic::Mean, publish: "interface_tx_rate"}]
@@ -132,7 +132,6 @@ type NetworkDeviceInterfaceKPI = struct {
     if_in_pkt_speed: Option(PacketsPerSecond),
     @m::column("ifHCInMulticastPktsSpeed")
     @g::view("if_hc_in_multicast_pkts_speed", True, g::numeric_filters)
-    @edsl::measure_alias("interface_multicast_rx", "接收组播包数速率")
     @edsl::measure_alias("interface_multicast_rx", "接口接收组播包速率")
     @samples::field(
         packet_statistics,
@@ -142,7 +141,6 @@ type NetworkDeviceInterfaceKPI = struct {
     if_hc_in_multicast_pkts_speed: Option(PacketsPerSecond),
     @m::column("ifHCOutMulticastPktsSpeed")
     @g::view("if_hc_out_multicast_pkts_speed", True, g::numeric_filters)
-    @edsl::measure_alias("interface_multicast_tx", "发送组播包数速率")
     @edsl::measure_alias("interface_multicast_tx", "接口发送组播包速率")
     @samples::field(
         packet_statistics,
@@ -152,7 +150,6 @@ type NetworkDeviceInterfaceKPI = struct {
     if_hc_out_multicast_pkts_speed: Option(PacketsPerSecond),
     @m::column("ifHCInBroadtPktSpeed")
     @g::view("if_hc_in_broadt_pkt_speed", True, g::numeric_filters)
-    @edsl::measure_alias("interface_broadcast_rx", "接收广播包速率")
     @edsl::measure_alias("interface_broadcast_rx", "接口接收广播包速率")
     @samples::field(
         packet_statistics,
@@ -162,7 +159,6 @@ type NetworkDeviceInterfaceKPI = struct {
     if_hc_in_broadt_pkt_speed: Option(PacketsPerSecond),
     @m::column("ifHCOutBroadPktSpeed")
     @g::view("if_hc_out_broad_pkt_speed", True, g::numeric_filters)
-    @edsl::measure_alias("interface_broadcast_tx", "发送广播包速率")
     @edsl::measure_alias("interface_broadcast_tx", "接口发送广播包速率")
     @samples::field(
         packet_statistics,

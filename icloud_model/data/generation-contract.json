@@ -10477,7 +10477,7 @@
           },
           {
             "id": "Tianguan",
-            "label": "天关",
+            "label": "天关设备",
             "wires": [
               {
                 "Text": "TianGuan"
@@ -12962,7 +12962,7 @@
           },
           {
             "id": "NeCategoryServerBlade",
-            "label": "Blade",
+            "label": "Blade server",
             "wires": [
               {
                 "Text": "ne.category.server.blade"
@@ -15591,21 +15591,40 @@
       {
         "authorized": true,
         "column": "isDaughterCard",
-        "computed": false,
+        "computed": true,
         "dataset": "network_slot",
         "filterable": true,
         "groupable": false,
         "half_open": false,
         "id": "slot_is_daughter_card",
         "input_kinds": [
-          "Bool"
+          "Text"
         ],
         "ops": [
           "Eq",
           "Ne"
         ],
         "projectable": true,
-        "values": []
+        "values": [
+          {
+            "id": "DaughterCard",
+            "label": "DaughterCard",
+            "wires": [
+              {
+                "Bool": true
+              }
+            ]
+          },
+          {
+            "id": "MainBoard",
+            "label": "MainBoard",
+            "wires": [
+              {
+                "Bool": false
+              }
+            ]
+          }
+        ]
       },
       {
         "authorized": true,

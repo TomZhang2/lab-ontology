@@ -207,7 +207,7 @@ type StorageStorageDiskType = enum {
     @ev::rename("ssd_disk")
     @ev::alias("SSD")
     Ssd,
-    @ev::description("NL SAS", "NL_SAS盘")
+    @ev::description("NL SAS", "近线 SAS 磁盘")
     @ev::rename("NL_SAS")
     NlSas,
 

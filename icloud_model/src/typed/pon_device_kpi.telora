@@ -69,9 +69,9 @@ type PonDeviceKPI = struct {
     raw_project_id: String,
     @m::column("cpuUsage")
     @g::view("cpu_usage", True, g::numeric_filters)
-    @edsl::measure_alias("pon_cpu_usage", "PON 设备 CPU 使用率")
-    @edsl::measure_alias("pon_cpu_sample_max", "PON 设备 CPU 使用率最大值")
-    @edsl::measure_alias("pon_cpu_sample_min", "PON 设备 CPU 使用率最小值")
+    @edsl::measure_alias("pon_cpu_usage", "PON 设备 CPU 利用率")
+    @edsl::measure_alias("pon_cpu_sample_max", "PON 设备 CPU 最大利用率")
+    @edsl::measure_alias("pon_cpu_sample_min", "PON 设备 CPU 最小利用率")
     @samples::field(
         metric::cpu_summary,
         [
@@ -84,7 +84,7 @@ type PonDeviceKPI = struct {
     raw_cpu_usage: Option(metric::CpuUtilization),
     @m::column("memUsage")
     @g::view("mem_usage", True, g::numeric_filters)
-    @edsl::measure_alias("pon_memory_usage", "PON 设备内存使用率")
+    @edsl::measure_alias("pon_memory_usage", "PON 设备内存利用率")
     @samples::field(
         memory_statistics,
         [{statistic: samples::Statistic::Mean, publish: "pon_memory_usage"}]
@@ -94,6 +94,7 @@ type PonDeviceKPI = struct {
     @m::column("neContrlableRate")
     @edsl::dimension_description("ne_unreachable_rate", "不可达率", "百分比，数值越高表示越难到达。趋势与每台设备的 TOP3 可按原始采集时间及采样值计算。")
     @edsl::measure_description("pon_device_unreachable_rate_avg", "不可达比率采样均值", "对查询窗口内非空采样值取均值。按 OLT 身份分组后可用于设备排名。")
+    @edsl::measure_alias("pon_device_unreachable_rate_avg", "当日不可达比率")
     @edsl::measure_description("pon_device_unreachable_rate_max", "不可达比率采样最大值", "对查询窗口内非空采样值取最大值。")
     @g::view("ne_unreachable_rate", True, g::numeric_filters)
     @samples::field(

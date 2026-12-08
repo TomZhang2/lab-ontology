@@ -118,7 +118,7 @@ type PortOccupancy = enum {
     @ev::description("Occupied", "占用")
     @ev::itag(0)
     Occupied,
-    @ev::description("Idle", "空闲")
+    @ev::description("Idle", "非占用")
     @ev::itag(1)
     Idle,
 };

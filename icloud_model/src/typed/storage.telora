@@ -87,7 +87,6 @@ type HuaweiStorageDevice = struct {
     @m::column("unifiedStatus")
     @g::exact_field
     @edsl::dimension_alias("unified_status", "设备状态")
-    @edsl::dimension_alias("unified_status", "统一状态")
     unified_status: Option(i::DeviceStatus),
     @m::column("usedCapacity")
     @g::view("used_capacity", True, g::numeric_filters)
@@ -182,7 +181,7 @@ type StorageDeviceSubclass = enum {
     @ev::rename("DsmStorageDevice")
     MobileSpecificationDsmAndDfsStorageDevice,
 
-    @ev::description("HPE storage device", "HP存储设备")
+    @ev::description("HPE storage device", "HPE存储设备")
     @ev::rename("HPEStorageDevice")
     HpeStorageDevice,
 

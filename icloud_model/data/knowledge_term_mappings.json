@@ -1,0 +1,163 @@
+{
+  "version": 1,
+  "description": "源目录原始中文名到知识库消歧与规范化词条的显式映射关系",
+  "measures": {
+    "PonDeviceOnuKPI.onuHwOpticsRxPower": {
+      "catalog_cn": "光模块接收光功率",
+      "published_cn": "ONU 接收光功率",
+      "category": "disambiguation",
+      "reason": "按评审结论补齐 ONU 角色前缀并移除跨表泛名光模块接收光功率"
+    },
+    "PonDeviceOnuKPI.onuHwOpticsTxPower": {
+      "catalog_cn": "光模块发送光功率",
+      "published_cn": "ONU 发送光功率",
+      "category": "disambiguation",
+      "reason": "按评审结论补齐 ONU 角色前缀并移除跨表泛名光模块发送光功率"
+    },
+    "PonDeviceOnuKPI.hwGponOntOpticsOltRxOntPower": {
+      "catalog_cn": "OLT接收ONU光功率",
+      "published_cn": "OLT 侧接收 ONU 的光功率",
+      "category": "disambiguation",
+      "reason": "把「的」插在 ONU 与光功率之间，避免去空白后包含 ONU光功率"
+    },
+    "PonDevicePonPortKPI.onuHwOpticsTxPower": {
+      "catalog_cn": "光模块发送光功率",
+      "published_cn": "PON 端口发送光功率",
+      "category": "disambiguation",
+      "reason": "按评审结论补齐 PON 端口角色前缀并移除跨表泛名光模块发送光功率"
+    },
+    "PonDeviceOnuKPI.ifHCInOctetsSpeed": {
+      "catalog_cn": "周期内接收速率",
+      "published_cn": "ONU 接收字节速率",
+      "category": "disambiguation",
+      "reason": "补充 ONU 角色与字节速率量纲，避免与接口及 PON 端口速率混名"
+    },
+    "PonDeviceOnuKPI.ifHCOutOctetsSpeed": {
+      "catalog_cn": "周期内发送速率",
+      "published_cn": "ONU 发送字节速率",
+      "category": "disambiguation",
+      "reason": "补充 ONU 角色与字节速率量纲，避免与接口及 PON 端口速率混名"
+    },
+    "PonDevicePonPortKPI.ifHCInOctetsSpeed": {
+      "catalog_cn": "周期内端口接收速率",
+      "published_cn": "PON 端口接收字节速率",
+      "category": "disambiguation",
+      "reason": "补充 PON 端口角色与字节速率量纲，避免与接口及 ONU 速率混名"
+    },
+    "PonDevicePonPortKPI.ifHCOutOctetsSpeed": {
+      "catalog_cn": "周期内端口发送速率",
+      "published_cn": "PON 端口发送字节速率",
+      "category": "disambiguation",
+      "reason": "补充 PON 端口角色与字节速率量纲，避免与接口及 ONU 速率混名"
+    },
+    "NetworkDeviceKPI.cpuUsage": {
+      "catalog_cn": "CPU使用率",
+      "published_cn": "网络设备整机 CPU 利用率",
+      "category": "terminology_normalization",
+      "reason": "补齐网络设备整机角色前缀并统一指标词为利用率"
+    },
+    "NetworkDeviceKPI.memUsage": {
+      "catalog_cn": "内存使用率",
+      "published_cn": "网络设备整机内存利用率",
+      "category": "terminology_normalization",
+      "reason": "补齐网络设备整机角色前缀并统一指标词为利用率"
+    },
+    "StorageDeviceKPI.memoryusage": {
+      "catalog_cn": "设备内存占用率",
+      "published_cn": "存储设备内存利用率",
+      "category": "terminology_normalization",
+      "reason": "去掉无角色泛名设备内存占用率，改用存储设备角色与统一指标词利用率"
+    },
+    "PonDeviceKPI.cpuUsage": {
+      "catalog_cn": "CPU使用率",
+      "published_cn": "PON 设备 CPU 利用率",
+      "category": "terminology_normalization",
+      "reason": "补齐 PON 设备角色前缀并统一指标词为利用率"
+    },
+    "PonDeviceKPI.memUsage": {
+      "catalog_cn": "内存使用率",
+      "published_cn": "PON 设备内存利用率",
+      "category": "terminology_normalization",
+      "reason": "补齐 PON 设备角色前缀并统一指标词为利用率"
+    },
+    "NetworkDeviceInterfaceKPI.ifHCInMulticastPktsSpeed": {
+      "catalog_cn": "接收组播包数速率",
+      "published_cn": "接口接收组播包速率",
+      "category": "terminology_normalization",
+      "reason": "补齐接口角色前缀并统一表述为包速率"
+    },
+    "NetworkDeviceInterfaceKPI.ifHCOutMulticastPktsSpeed": {
+      "catalog_cn": "发送组播包数速率",
+      "published_cn": "接口发送组播包速率",
+      "category": "terminology_normalization",
+      "reason": "补齐接口角色前缀并统一表述为包速率"
+    }
+  },
+  "enum_values": {
+    "SYS_StorageDisk.diskType": {
+      "NL_SAS": {
+        "catalog_cn": "NL_SAS盘",
+        "published_cn": "近线 SAS 磁盘",
+        "category": "disambiguation",
+        "reason": "改为近线 SAS 磁盘，避免去空白后仍以 SAS盘 为后缀导致子串误命中"
+      }
+    },
+    "V_SITE.SITE_TYPE": {
+      "1": {
+        "catalog_cn": "线上站点：OC_IMASTERCLOUD（跨域 IP+光站点）",
+        "published_cn": "线上站点",
+        "category": "canonical_grouping",
+        "reason": "多个细分线上站点编码在领域枚举 SiteType::Online 中归一为线上站点"
+      },
+      "2": {
+        "catalog_cn": "线上站点：OC_CLOUDCAMPUS",
+        "published_cn": "线上站点",
+        "category": "canonical_grouping",
+        "reason": "多个细分线上站点编码在领域枚举 SiteType::Online 中归一为线上站点"
+      },
+      "4": {
+        "catalog_cn": "线上站点：OC_QIANKUN",
+        "published_cn": "线上站点",
+        "category": "canonical_grouping",
+        "reason": "多个细分线上站点编码在领域枚举 SiteType::Online 中归一为线上站点"
+      },
+      "8": {
+        "catalog_cn": "线上站点：OC_CLOUDOPTIX",
+        "published_cn": "线上站点",
+        "category": "canonical_grouping",
+        "reason": "多个细分线上站点编码在领域枚举 SiteType::Online 中归一为线上站点"
+      },
+      "16": {
+        "catalog_cn": "线上站点：OC_DMEIQ",
+        "published_cn": "线上站点",
+        "category": "canonical_grouping",
+        "reason": "多个细分线上站点编码在领域枚举 SiteType::Online 中归一为线上站点"
+      },
+      "32": {
+        "catalog_cn": "线上站点：OC_IDEAMANAGER",
+        "published_cn": "线上站点",
+        "category": "canonical_grouping",
+        "reason": "多个细分线上站点编码在领域枚举 SiteType::Online 中归一为线上站点"
+      },
+      "2048": {
+        "catalog_cn": "线下站点：OP_NEOSIGHT",
+        "published_cn": "线下站点",
+        "category": "canonical_grouping",
+        "reason": "多个细分线下站点编码在领域枚举 SiteType::Offline 中归一为线下站点"
+      },
+      "4096": {
+        "catalog_cn": "线下站点：OP_NCE_CAMPUS",
+        "published_cn": "线下站点",
+        "category": "canonical_grouping",
+        "reason": "多个细分线下站点编码在领域枚举 SiteType::Offline 中归一为线下站点"
+      },
+      "8192": {
+        "catalog_cn": "线下站点：OP_IMASTERCLOUDCLIENT",
+        "published_cn": "线下站点",
+        "category": "canonical_grouping",
+        "reason": "多个细分线下站点编码在领域枚举 SiteType::Offline 中归一为线下站点"
+      }
+    }
+  },
+  "boolean_semantics": {}
+}

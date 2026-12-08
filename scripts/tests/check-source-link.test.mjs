@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -922,9 +922,12 @@ test('regression check on real icloud generation-contract, source_catalog, and s
   const exceptionsJson = JSON.parse(
     readFileSync(join(WORKTREE_ROOT, 'icloud_model/data/source_exceptions.json'), 'utf8'),
   );
+  const termMappingsJson = JSON.parse(
+    readFileSync(join(WORKTREE_ROOT, 'icloud_model/data/knowledge_term_mappings.json'), 'utf8'),
+  );
 
   const importSig = extractImportSignatureFromContract(contractJson);
-  const providerSig = extractProviderSignatureFromCatalog(catalogJson, exceptionsJson);
+  const providerSig = extractProviderSignatureFromCatalog(catalogJson, exceptionsJson, termMappingsJson);
   const result = checkSourceLink(importSig, providerSig);
 
   assert.equal(result.summary.tablesInCatalog, 44);
@@ -987,6 +990,25 @@ test('regression check on real icloud generation-contract, source_catalog, and s
     const dimension = contractJson.model.dimensions.find(d => d.dataset === dataset && d.id === id);
     const members = dimension.values.filter(value => value.wires.some(w => w.Text === wire));
     assert.deepEqual(members.map(value => value.id), [member], `${dataset}.${id}: ${wire}`);
+  }
+
+  const slotCardDim = contractJson.model.dimensions.find(
+    (d) => d.dataset === 'network_slot' && d.id === 'slot_is_daughter_card',
+  );
+  assert.ok(slotCardDim);
+  assert.equal(slotCardDim.values.find((v) => v.id === 'DaughterCard')?.wires.some((w) => w.Bool === true), true);
+  assert.equal(slotCardDim.values.find((v) => v.id === 'MainBoard')?.wires.some((w) => w.Bool === false), true);
+
+  const wasmPath = join(WORKTREE_ROOT, 'dist/ic-model.wasm');
+  if (existsSync(wasmPath)) {
+    const wasmBytes = readFileSync(wasmPath);
+    const knowledge = extractKnowledgeFromWasm(wasmBytes);
+    assert.ok(knowledge);
+    const cnRes = checkKnowledgeChinese(knowledge, providerSig);
+    assert.equal(cnRes.ok, true, JSON.stringify(cnRes.errors));
+    assert.equal(cnRes.summary.knowledgeCnOverridesActive, 0);
+    assert.equal(cnRes.summary.termMappingsActive, 25);
+    assert.equal(cnRes.summary.staleEntries, 0);
   }
 
   const enterpriseFrameErrors = result.errors.filter(
@@ -2244,7 +2266,7 @@ test('CLI check-source-link.mjs runs Rule A and Rule B on Wasm with embedded ont
       exceptionsPath,
     );
     assert.equal(failRun.status, 1);
-    assert.match(failRun.stdout, /Knowledge CN: measures 0\/1 \| enum values 0\/0 \| dimensions 0\/0 \| bool semantics 0\/0 \| missing 1 \| overrides 0 \| debt 0/);
+    assert.match(failRun.stdout, /Knowledge CN: measures 0\/1 \| enum values 0\/0 \| dimensions 0\/0 \| bool semantics 0\/0 \| missing 1 \| mappings 0 \| overrides 0 \| debt 0/);
     assert.match(failRun.stdout, /MISSING_CN_IN_KNOWLEDGE: 1/);
 
     const passRun = runCli(
@@ -2261,7 +2283,484 @@ test('CLI check-source-link.mjs runs Rule A and Rule B on Wasm with embedded ont
     assert.equal(passReport.ok, true);
     assert.equal(passReport.summary.measureCnMatched, 1);
     assert.equal(passReport.summary.missingCnInKnowledge, 0);
+
+    // Term mappings resolve rewritten aliases via --term-mappings and catch UNMATCHED_TERM_MAPPING
+    const mappedCatalogPath = join(workDir, 'mapped-catalog.json');
+    const mappingsPath = join(workDir, 'mappings.json');
+    writeFileSync(
+      mappedCatalogPath,
+      JSON.stringify({
+        datasets: [
+          {
+            table: 'T_CLI',
+            fields: [
+              {
+                name: 'id',
+                columnType: 'dimension',
+                businessName_cn: 'ID',
+                type: { type: 'string' },
+                nullable: 'N',
+                isPK: 'Y',
+                properties: {},
+              },
+              {
+                name: 'power',
+                columnType: 'measure',
+                businessName_cn: 'CPU使用率',
+                type: { type: 'double' },
+                nullable: 'Y',
+                isPK: 'N',
+                properties: {},
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    writeFileSync(
+      mappingsPath,
+      JSON.stringify({
+        measures: {
+          'T_CLI.power': {
+            catalog_cn: 'CPU使用率',
+            published_cn: '设备功率',
+            category: 'terminology_normalization',
+            reason: 'normalized to device power',
+          },
+        },
+      }),
+    );
+
+    const mappedPassRun = runCli(
+      '--wasm',
+      goodWasmPath,
+      '--catalog',
+      mappedCatalogPath,
+      '--exceptions',
+      exceptionsPath,
+      '--term-mappings',
+      mappingsPath,
+      '--json',
+    );
+    assert.equal(mappedPassRun.status, 0, mappedPassRun.stderr);
+    const mappedPassReport = JSON.parse(mappedPassRun.stdout);
+    assert.equal(mappedPassReport.ok, true);
+    assert.equal(mappedPassReport.summary.termMappingsActive, 1);
+    assert.equal(mappedPassReport.summary.measureCnMatched, 1);
+
+    const mappedFailRun = runCli(
+      '--wasm',
+      badWasmPath,
+      '--catalog',
+      mappedCatalogPath,
+      '--exceptions',
+      exceptionsPath,
+      '--term-mappings',
+      mappingsPath,
+      '--json',
+      '--report-only',
+    );
+    assert.equal(mappedFailRun.status, 0, mappedFailRun.stderr);
+    const mappedFailReport = JSON.parse(mappedFailRun.stdout);
+    assert.equal(mappedFailReport.ok, false);
+    assert.equal(mappedFailReport.summary.unmatchedTermMappings, 1);
+    assert.equal(mappedFailReport.summary.errorsByCode.UNMATCHED_TERM_MAPPING, 1);
   } finally {
     rmSync(workDir, { recursive: true, force: true });
   }
+});
+
+test('checkKnowledgeChinese enforces strict forward enum matching, Bool polarity values, and term rewrite mappings', () => {
+  const knowledgeProgram = readFileSync(join(WORKTREE_ROOT, 'ontology/src/knowledge.js'), 'utf8');
+  const runKnowledge = (data) => new Function('data', knowledgeProgram)(data);
+
+  const buildData = ({
+    tianguanNames = ['Tianguan', '天关'],
+    nLsasNames = ['NlSas', '近线 SAS 盘'],
+    cardValueNames = { DaughterCard: ['DaughterCard', '子卡'], MainBoard: ['MainBoard', '槽位单板'] },
+    cardDimAliases = ['是否子卡'],
+    measureAliases = ['ONU 发送光功率'],
+  } = {}) => ({
+    revision: 'test-mappings-v1',
+    instructions: [
+      [
+        'types',
+        [
+          {
+            id: 'test::DevClass',
+            name: 'test::DevClass',
+            kind: 'Enum',
+            inline: false,
+            reverse_references: true,
+            representation: null,
+            arguments: [],
+            field_types: [],
+            variants: [
+              { name: 'Tianguan', names: tianguanNames, payload: null },
+              { name: 'NlSas', names: nLsasNames, payload: null },
+            ],
+            dependencies: [],
+          },
+          {
+            id: 'test::SlotCardKind',
+            name: 'test::SlotCardKind',
+            kind: 'Enum',
+            inline: false,
+            reverse_references: true,
+            representation: null,
+            arguments: [],
+            field_types: [],
+            variants: [
+              { name: 'DaughterCard', names: cardValueNames.DaughterCard, payload: null },
+              { name: 'MainBoard', names: cardValueNames.MainBoard, payload: null },
+            ],
+            dependencies: [],
+          },
+        ],
+      ],
+      [
+        'field_types',
+        [
+          { id: 'String', text: 'String', references: [] },
+          { id: 'Bool', text: 'Bool', references: [] },
+          { id: 'Float', text: 'Float', references: [] },
+          {
+            id: 'test::DevClass',
+            text: 'types/test%3A%3ADevClass',
+            references: ['types/test%3A%3ADevClass'],
+          },
+          {
+            id: 'test::SlotCardKind',
+            text: 'types/test%3A%3ASlotCardKind',
+            references: ['types/test%3A%3ASlotCardKind'],
+          },
+        ],
+      ],
+      [
+        'dataset',
+        {
+          id: 'ds_map',
+          source: 'T_MAP',
+          grain: ['id'],
+          clock: null,
+          kind: 'Metric',
+          scope: [],
+          references: [],
+          subjects: [],
+          roles: [],
+          description: null,
+          fields: [
+            {
+              name: 'id',
+              column: 'id',
+              type: 'String',
+              storage_type: 'String',
+              nullable: false,
+              key: true,
+              reference_ids: [],
+              roles: [],
+              time: null,
+              unit: null,
+              valid_count: null,
+            },
+            {
+              name: 'dev_class',
+              column: 'dev_class',
+              type: 'test::DevClass',
+              storage_type: 'String',
+              nullable: true,
+              key: false,
+              reference_ids: [],
+              roles: [],
+              time: null,
+              unit: null,
+              valid_count: null,
+            },
+            {
+              name: 'is_daughter_card',
+              column: 'is_daughter_card',
+              type: 'Bool',
+              storage_type: 'Bool',
+              nullable: true,
+              key: false,
+              reference_ids: [],
+              roles: [],
+              time: null,
+              unit: null,
+              valid_count: null,
+            },
+            {
+              name: 'tx_power',
+              column: 'tx_power',
+              type: 'Float',
+              storage_type: 'Float',
+              nullable: true,
+              key: false,
+              reference_ids: [],
+              roles: [],
+              time: null,
+              unit: null,
+              valid_count: null,
+            },
+          ],
+          bindings: [],
+          domains: [
+            {
+              id: 'dev_class',
+              input: { op: 'column', input: { name: 'dev_class', nullable: true, type: 'test::DevClass' } },
+              nullable: true,
+              projectable: true,
+              filters: ['Eq'],
+              definition: { type: 'test::DevClass', wire: 'String', order: [] },
+            },
+            {
+              id: 'is_daughter_card',
+              input: { op: 'column', input: { name: 'is_daughter_card', nullable: true, type: 'Bool' } },
+              nullable: true,
+              projectable: true,
+              filters: ['Eq', 'Ne'],
+              definition: { type: 'test::SlotCardKind', wire: 'Bool', order: [] },
+            },
+          ],
+          samples: [
+            {
+              definition: {
+                name: 'tx_power_stats',
+                type: 'Float',
+                mean_type: 'Float',
+                primary: 'Mean',
+                summaries: [],
+              },
+              field: 'tx_power',
+              nullable: true,
+              names: [{ publish: 'tx_power_avg', statistic: 'Mean' }],
+            },
+          ],
+          member_texts: [],
+          member_aliases: [
+            ...cardDimAliases.map((label) => ({ kind: 'Dimension', id: 'is_daughter_card', label })),
+            ...measureAliases.map((label) => ({ kind: 'Measure', id: 'tx_power_avg', label })),
+          ],
+        },
+      ],
+      [
+        'capabilities',
+        {
+          dimensions: [
+            {
+              dataset: 'ds_map',
+              id: 'dev_class',
+              field: 'dev_class',
+              half_open: false,
+              canonical_values: [
+                { id: 'Tianguan', label: 'Tianguan', wires: [{ Text: 'tg' }] },
+                { id: 'NlSas', label: 'NlSas', wires: [{ Text: 'nl_sas' }] },
+              ],
+            },
+            {
+              dataset: 'ds_map',
+              id: 'is_daughter_card',
+              field: 'is_daughter_card',
+              half_open: false,
+              canonical_values: [
+                { id: 'DaughterCard', label: 'DaughterCard', wires: [{ Bool: true }] },
+                { id: 'MainBoard', label: 'MainBoard', wires: [{ Bool: false }] },
+              ],
+            },
+          ],
+          measures: [
+            {
+              dataset: 'ds_map',
+              id: 'tx_power_avg',
+              anchor_field: 'tx_power',
+              aggregate: 'Avg',
+              computed: null,
+              observation_count: null,
+              predicate: null,
+              sampling: null,
+              statistics: null,
+            },
+          ],
+          relations: [],
+          links: [],
+        },
+      ],
+      ['relations', { relations: [], alternatives: [] }],
+    ],
+  });
+
+  const makeCatalog = () => ({
+    datasets: [
+      {
+        table: 'T_MAP',
+        fields: [
+          {
+            name: 'id',
+            columnType: 'dimension',
+            businessName_cn: 'ID',
+            type: { type: 'string' },
+            nullable: 'N',
+            isPK: 'Y',
+            properties: {},
+          },
+          {
+            name: 'dev_class',
+            columnType: 'dimension',
+            businessName_cn: '分类',
+            type: { type: 'string' },
+            nullable: 'Y',
+            isPK: 'N',
+            properties: {
+              'dte.enum.values': JSON.stringify([
+                { value: 'tg', valueDesc: 'TianGuan', valueDesc_cn: '天关设备' },
+                { value: 'nl_sas', valueDesc: 'NL SAS', valueDesc_cn: 'NL_SAS盘' },
+              ]),
+            },
+          },
+          {
+            name: 'is_daughter_card',
+            columnType: 'dimension',
+            businessName_cn: '是否子卡',
+            description_cn: "区分槽位单板与子卡：{true:'子卡',false:'单板'}",
+            type: { type: 'boolean' },
+            nullable: 'Y',
+            isPK: 'N',
+            properties: {},
+          },
+          {
+            name: 'tx_power',
+            columnType: 'measure',
+            businessName_cn: '光模块发送光功率',
+            type: { type: 'double' },
+            nullable: 'Y',
+            isPK: 'N',
+            properties: {},
+          },
+        ],
+      },
+    ],
+  });
+
+  // 1. Short enum name "天关" must no longer satisfy "天关设备" (strict forward match only)
+  const shortEnumFail = checkKnowledgeChinese(
+    runKnowledge(buildData()),
+    extractProviderSignatureFromCatalog(makeCatalog(), {}),
+  );
+  assert.equal(shortEnumFail.ok, false);
+  const enumGap = shortEnumFail.errors.find(
+    (e) => e.code === 'MISSING_CN_IN_KNOWLEDGE' && e.kind === 'enum_value',
+  );
+  assert.deepEqual(enumGap.missingValues, [
+    { wire: 'tg', expectedCn: '天关设备' },
+    { wire: 'nl_sas', expectedCn: 'NL_SAS盘' },
+  ]);
+
+  // 2. Swapped Bool canonical_values polarity labels must fail boolean_semantics
+  const swappedBoolRes = checkKnowledgeChinese(
+    runKnowledge(
+      buildData({
+        tianguanNames: ['Tianguan', '天关设备'],
+        nLsasNames: ['NlSas', '近线 SAS 盘'],
+        cardValueNames: {
+          DaughterCard: ['DaughterCard', '槽位单板'],
+          MainBoard: ['MainBoard', '子卡'],
+        },
+      }),
+    ),
+    extractProviderSignatureFromCatalog(makeCatalog(), {}, {
+      enum_values: {
+        'T_MAP.dev_class': {
+          nl_sas: { catalog_cn: 'NL_SAS盘', published_cn: '近线 SAS 盘', reason: 'disambiguation' },
+        },
+      },
+      measures: {
+        'T_MAP.tx_power': {
+          catalog_cn: '光模块发送光功率',
+          published_cn: 'ONU 发送光功率',
+          reason: 'disambiguation',
+        },
+      },
+    }),
+  );
+  assert.equal(swappedBoolRes.ok, false);
+  const swappedGap = swappedBoolRes.errors.find(
+    (e) => e.code === 'MISSING_CN_IN_KNOWLEDGE' && e.kind === 'boolean_semantics',
+  );
+  assert.ok(swappedGap);
+  assert.deepEqual(swappedGap.missingTerms, ['子卡', '单板']);
+
+  // 3. Valid rewrite mappings pass across measure + enum_value + boolean_semantics
+  const validMappedRes = checkKnowledgeChinese(
+    runKnowledge(
+      buildData({
+        tianguanNames: ['Tianguan', '天关设备'],
+        nLsasNames: ['NlSas', '近线 SAS 盘'],
+        cardValueNames: {
+          DaughterCard: ['DaughterCard', '子卡'],
+          MainBoard: ['MainBoard', '槽位非子卡'],
+        },
+      }),
+    ),
+    extractProviderSignatureFromCatalog(makeCatalog(), {}, {
+      measures: {
+        'T_MAP.tx_power': {
+          catalog_cn: '光模块发送光功率',
+          published_cn: 'ONU 发送光功率',
+          reason: 'disambiguation',
+        },
+      },
+      enum_values: {
+        'T_MAP.dev_class': {
+          nl_sas: { catalog_cn: 'NL_SAS盘', published_cn: '近线 SAS 盘', reason: 'disambiguation' },
+        },
+      },
+      boolean_semantics: {
+        'T_MAP.is_daughter_card': {
+          false: { catalog_cn: '单板', published_cn: '槽位非子卡', reason: 'disambiguation' },
+        },
+      },
+    }),
+  );
+  assert.equal(validMappedRes.ok, true);
+  assert.equal(validMappedRes.summary.termMappingsActive, 3);
+  assert.equal(validMappedRes.summary.staleEntries, 0);
+
+  // 4. Rejects missing published_cn (UNMATCHED), drifted catalog_cn, redundant mapping, and unused mapping
+  const badMappingsRes = checkKnowledgeChinese(
+    runKnowledge(
+      buildData({
+        tianguanNames: ['Tianguan', '天关设备'],
+        nLsasNames: ['NlSas', '近线 SAS 盘'],
+      }),
+    ),
+    extractProviderSignatureFromCatalog(makeCatalog(), {}, {
+      measures: {
+        'T_MAP.tx_power': {
+          catalog_cn: '旧目录光功率', // drifted catalog_cn -> STALE
+          published_cn: 'ONU 发送光功率',
+        },
+        'T_MAP.missing_col': {
+          catalog_cn: '不存在',
+          published_cn: '不存在',
+        },
+      },
+      enum_values: {
+        'T_MAP.dev_class': {
+          tg: {
+            catalog_cn: '天关设备',
+            published_cn: '天关设备', // already covered raw -> STALE (redundant)
+          },
+          nl_sas: {
+            catalog_cn: 'NL_SAS盘',
+            published_cn: '未发布磁盘名', // missing from knowledge -> UNMATCHED
+          },
+        },
+      },
+    }),
+  );
+  assert.equal(badMappingsRes.ok, false);
+  assert.equal(badMappingsRes.summary.unmatchedTermMappings, 1);
+  assert.equal(badMappingsRes.summary.staleTermMappings, 3);
+  assert.ok(badMappingsRes.errors.some((e) => e.code === 'UNMATCHED_TERM_MAPPING'));
+  assert.ok(badMappingsRes.errors.some((e) => e.code === 'STALE_TERM_MAPPING'));
 });

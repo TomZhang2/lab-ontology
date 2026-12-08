@@ -88,9 +88,11 @@ type PonDeviceEthernetPortKPI = struct {
     raw_port_name: String,
     @m::column("hwOpticsRxPower")
     @g::view("hw_optics_rx_power", True, g::numeric_filters)
+    @edsl::dimension_alias("hw_optics_rx_power", "PON 以太网口接收光功率")
     hw_optics_rx_power: Option(RxOpticalPower),
     @m::column("hwOpticsTxPower")
     @g::view("hw_optics_tx_power", True, g::numeric_filters)
+    @edsl::dimension_alias("hw_optics_tx_power", "PON 以太网口发送光功率")
     hw_optics_tx_power: Option(TxOpticalPower),
     @m::column("ifHCInOctets")
     @g::view("if_hc_in_octets", True, g::numeric_filters)

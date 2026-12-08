@@ -186,21 +186,31 @@ assertEnumDimensionAliases('source_SYS_Chassis', 'model', [
 const systemPowerAliases = vocabByKey.get('datasets/server_kpi#measures/server_system_power')?.aliases ?? [];
 const averagePowerAliases = vocabByKey.get('datasets/server_kpi#measures/server_average_power')?.aliases ?? [];
 const peakPowerAliases = vocabByKey.get('datasets/server_kpi#measures/server_peak_power')?.aliases ?? [];
-assert.ok(systemPowerAliases.includes('设备功率'));
-assert.ok(averagePowerAliases.includes('平均功率'));
-assert.ok(!averagePowerAliases.includes('设备功率'));
-assert.ok(peakPowerAliases.includes('峰值功率'));
-assert.ok(!peakPowerAliases.includes('设备功率'));
+assert.ok(systemPowerAliases.includes('服务器设备功率'));
+assert.ok(averagePowerAliases.includes('服务器平均功率'));
+assert.ok(!averagePowerAliases.includes('设备功率') && !averagePowerAliases.includes('服务器设备功率'));
+assert.ok(peakPowerAliases.includes('服务器峰值功率'));
+assert.ok(!peakPowerAliases.includes('设备功率') && !peakPowerAliases.includes('服务器设备功率'));
 
 const daughterCardVocab = vocabByKey.get('datasets/network_slot#dimensions/slot_is_daughter_card');
 assert.ok(daughterCardVocab?.aliases.includes('是否子卡'));
-assert.ok(daughterCardVocab?.aliases.includes('子卡'));
-assert.ok(daughterCardVocab?.aliases.includes('单板'));
-assert.ok(daughterCardVocab?.doc.includes('true 表示子卡') && daughterCardVocab?.doc.includes('false 表示单板'));
+assert.ok(!daughterCardVocab?.aliases.includes('子卡'));
+assert.ok(!daughterCardVocab?.aliases.includes('单板'));
+assert.ok(daughterCardVocab?.doc.includes('槽位单板与子卡'));
 assert.equal(facts.get('datasets/network_slot').fields.is_daughter_card.nullable, true);
+const slotCardDim = facts.get('datasets/network_slot').dimensions.slot_is_daughter_card;
+assert.equal(slotCardDim.canonical_values.find(v => v.id === 'DaughterCard')?.wires.some(w => w.Bool === true), true);
+assert.equal(slotCardDim.canonical_values.find(v => v.id === 'MainBoard')?.wires.some(w => w.Bool === false), true);
+assert.ok(vocabByKey.get(`${slotCardDim.type}#values/DaughterCard`)?.aliases.includes('子卡'));
+assert.ok(vocabByKey.get(`${slotCardDim.type}#values/MainBoard`)?.aliases.includes('槽位单板'));
+
+const functionTypeVocab = vocabByKey.get('datasets/network_slot#dimensions/function_type');
+assert.ok(functionTypeVocab?.aliases.includes('插槽功能类型'));
+assert.ok(!functionTypeVocab?.aliases.includes('功能类型'));
 
 const ratedPowerVocab = vocabByKey.get('datasets/server_psu#dimensions/rated_power');
 assert.ok(ratedPowerVocab?.aliases.includes('额定功率'));
+assert.ok(!ratedPowerVocab?.aliases.includes('电源功率'));
 assert.deepEqual(facts.get('datasets/server_psu').fields.rated_power.unit, {symbol: 'W', quantity: 'power', scale: 1});
 
 assertEnumDimensionAliases('network_device', 'unified_status', [
@@ -215,6 +225,8 @@ assertEnumDimensionAliases('server_psu', 'work_mode', [
   ['Active', 'Active', '激活电源'],
   ['Standby', 'Backup', '备电'],
 ]);
+const workModeDim = facts.get('datasets/server_psu').dimensions.work_mode;
+assert.ok(!vocabByKey.get(`${workModeDim.type}#values/Unknown`)?.aliases.includes('未知'));
 
 const terminalStatusDim = facts.get('datasets/source_EntTerminalElement').dimensions.status;
 assert.equal(terminalStatusDim.groupable, true);

@@ -203,7 +203,8 @@ def mapping: Fn(edsl::DimensionEntry) -> Value = fn(entry) {
                         match wire {
                             edsl::FilterInput::Text(value) => codec::encode(value),
                             edsl::FilterInput::Int(value) => codec::encode(value),
-                            _ => fail!("field mapping requires String or Int source", entry.id)
+                            edsl::FilterInput::Bool(value) => codec::encode(value),
+                            _ => fail!("field mapping requires String, Int, or Bool source", entry.id)
                         }
                     }
                 )

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   checkImportAgainstContract,
@@ -18,7 +18,11 @@ function parseArgs(argv) {
     wasm: null,
     contract: null,
     catalog: 'icloud_model/data/source_catalog.json',
+    catalogExplicit: false,
     exceptions: 'icloud_model/data/source_exceptions.json',
+    exceptionsExplicit: false,
+    termMappings: 'icloud_model/data/knowledge_term_mappings.json',
+    termMappingsExplicit: false,
     sqlite: null,
     json: false,
     reportOnly: false,
@@ -43,9 +47,15 @@ function parseArgs(argv) {
         break;
       case '--catalog':
         opts.catalog = nextValue();
+        opts.catalogExplicit = true;
         break;
       case '--exceptions':
         opts.exceptions = nextValue();
+        opts.exceptionsExplicit = true;
+        break;
+      case '--term-mappings':
+        opts.termMappings = nextValue();
+        opts.termMappingsExplicit = true;
         break;
       case '--sqlite':
         opts.sqlite = nextValue();
@@ -74,9 +84,10 @@ function usage() {
     'Options:',
     '  --wasm <path>        Path to compiled Telora model .wasm',
     '  --contract <path>    Path to generation-contract.json',
-    '  --catalog <path>     Path to source_catalog.json (default: icloud_model/data/source_catalog.json)',
-    '  --exceptions <path>  Path to source_exceptions.json (default: icloud_model/data/source_exceptions.json)',
-    '  --sqlite <path>      Optional SQLite database to verify non-null assumptions',
+    '  --catalog <path>       Path to source_catalog.json (default: icloud_model/data/source_catalog.json)',
+    '  --exceptions <path>    Path to source_exceptions.json (default: icloud_model/data/source_exceptions.json)',
+    '  --term-mappings <path> Path to knowledge_term_mappings.json (default: icloud_model/data/knowledge_term_mappings.json)',
+    '  --sqlite <path>        Optional SQLite database to verify non-null assumptions',
     '  --json               Emit structured JSON report',
     '  --report-only        Always exit 0 even when errors are found',
   ].join('\n');
@@ -108,7 +119,7 @@ function formatHumanSummary(result) {
   );
   if (summary.knowledgeChecked) {
     lines.push(
-      `Knowledge CN: measures ${summary.measureCnMatched}/${summary.measureCnChecked} | enum values ${summary.enumValueCnMatched}/${summary.enumValueCnChecked} | dimensions ${summary.dimensionCnMatched ?? 0}/${summary.dimensionCnChecked ?? 0} | bool semantics ${summary.booleanSemanticsCnMatched ?? 0}/${summary.booleanSemanticsCnChecked ?? 0} | missing ${summary.missingCnInKnowledge ?? 0} | overrides ${summary.knowledgeCnOverridesActive ?? 0} | debt ${summary.knowledgeCnDebtActive ?? 0}`,
+      `Knowledge CN: measures ${summary.measureCnMatched}/${summary.measureCnChecked} | enum values ${summary.enumValueCnMatched}/${summary.enumValueCnChecked} | dimensions ${summary.dimensionCnMatched ?? 0}/${summary.dimensionCnChecked ?? 0} | bool semantics ${summary.booleanSemanticsCnMatched ?? 0}/${summary.booleanSemanticsCnChecked ?? 0} | missing ${summary.missingCnInKnowledge ?? 0} | mappings ${summary.termMappingsActive ?? 0} | overrides ${summary.knowledgeCnOverridesActive ?? 0} | debt ${summary.knowledgeCnDebtActive ?? 0}`,
     );
   }
   if (sqlite) {
@@ -181,7 +192,20 @@ function main() {
   const importSig = wasmSig ?? contractSig;
   const catalogJson = JSON.parse(readFileSync(resolve(opts.catalog), 'utf8'));
   const exceptionsJson = JSON.parse(readFileSync(resolve(opts.exceptions), 'utf8'));
-  const providerSig = extractProviderSignatureFromCatalog(catalogJson, exceptionsJson);
+  const useDefaultTermMappings = !opts.catalogExplicit && !opts.exceptionsExplicit;
+  const termMappingsPath =
+    opts.termMappings && (opts.termMappingsExplicit || useDefaultTermMappings)
+      ? resolve(opts.termMappings)
+      : null;
+  const termMappingsJson =
+    termMappingsPath && (opts.termMappingsExplicit || existsSync(termMappingsPath))
+      ? JSON.parse(readFileSync(termMappingsPath, 'utf8'))
+      : null;
+  const providerSig = extractProviderSignatureFromCatalog(
+    catalogJson,
+    exceptionsJson,
+    termMappingsJson,
+  );
 
   const linkResult = checkSourceLink(importSig, providerSig);
   const errors = [...linkResult.errors];

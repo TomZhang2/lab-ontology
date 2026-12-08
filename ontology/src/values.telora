@@ -92,8 +92,8 @@ def prepare_definition: Fn(DefinitionInput) -> Definition = fn(definition) {
     let storage = g::representation(definition.wire);
     if definition.id == "" {
         fail!("business domain requires a name and text-valued business type", definition.id)
-    } else if storage != Int.type && storage != String.type {
-        fail!("business domain wire must use integer or text storage", definition.id)
+    } else if storage != Int.type && storage != String.type && storage != Bool.type {
+        fail!("business domain wire must use integer, text, or boolean storage", definition.id)
     } else if array::length(definition.values) == 0 {
         fail!("business domain must declare known members", definition.id)
     } else {
@@ -132,6 +132,15 @@ def prepare_definition: Fn(DefinitionInput) -> Definition = fn(definition) {
                                 },
                                 edsl::FilterInput::Int(number) => if storage == Int.type {
                                     qb::Val::Int(number)
+                                } else {
+                                    fail!(
+                                        "business domain wire does not match its declared type",
+                                        definition.id,
+                                        value.id
+                                    )
+                                },
+                                edsl::FilterInput::Bool(flag) => if storage == Bool.type {
+                                    qb::Val::Bool(flag)
                                 } else {
                                     fail!(
                                         "business domain wire does not match its declared type",
@@ -248,7 +257,9 @@ def domain: for(Business: codec::Encode, Wire: codec::Encode) Fn(
                     match codec::encode(value) {
                         Value::String(text) => edsl::FilterInput::Text(text),
                         Value::Int(number) => edsl::FilterInput::Int(number),
-                        _ => fail!("business wire must encode to integer or text", id),
+                        Value::True => edsl::FilterInput::Bool(True),
+                        Value::False => edsl::FilterInput::Bool(False),
+                        _ => fail!("business wire must encode to integer, text, or boolean", id),
                     }
                 }
             );

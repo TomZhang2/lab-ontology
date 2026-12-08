@@ -58,7 +58,6 @@ type PhysicalServer = struct {
     @m::column("unifiedStatus")
     @g::exact_field
     @edsl::dimension_alias("unified_status", "设备状态")
-    @edsl::dimension_alias("unified_status", "统一状态")
     unified_status: Option(i::DeviceStatus),
     @g::search("server_manufacturer")
     @edsl::field_role(edsl::FieldRole::Classification)
@@ -151,7 +150,7 @@ type ServerClass = enum {
     @ev::rename("ne.category.server.other")
     NeCategoryServerOther,
 
-    @ev::description("Blade", "刀片")
+    @ev::description("Blade server", "刀片服务器")
     @ev::rename("ne.category.server.blade")
     NeCategoryServerBlade,
 
