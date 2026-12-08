@@ -9,12 +9,13 @@ type RenderCtx = struct {
     occurrences: Array(qb::Val),
     reserved_aliases: Array(String),
     next_alias: Int,
+    epoch_columns: Array(String),
 };
 
 type Emitted = struct { sql: String, ctx: RenderCtx };
 
 def context: Fn(Array(String), Array(qb::Val)) -> RenderCtx = fn(reserved, bindings) {
-    {builder_bindings: bindings, occurrences: [], reserved_aliases: reserved, next_alias: 0}
+    {builder_bindings: bindings, occurrences: [], reserved_aliases: reserved, next_alias: 0, epoch_columns: []}
 };
 
 pub def internal_alias: Fn(RenderCtx) -> (String, RenderCtx) = fn(ctx) {
@@ -37,7 +38,10 @@ pub def internal_alias: Fn(RenderCtx) -> (String, RenderCtx) = fn(ctx) {
 # emits its own positional `?`.
 def utc_bucket_sql: Fn(qb::UtcBucketSpec, qb::Expr, RenderCtx) -> Emitted = fn(spec, value, ctx) {
     match spec.encoding {
-        qb::UtcBucketEncoding::DateTimeUtc => do {
+        qb::UtcBucketEncoding::DateTimeUtc => if spec.unit == qb::UtcBucketUnit::Day && ctx.epoch_columns != [] {
+            let rendered = emit_expr(value, ctx);
+            {sql: `CAST(FLOOR(UNIX_TIMESTAMP(\{rendered.sql}) / 86400) * 86400000 AS BIGINT)`, ctx: rendered.ctx}
+        } else {
             let rendered = emit_expr(value, ctx);
             let sql = match spec.unit {
                 qb::UtcBucketUnit::Year => fail!("UQL buckets support hour, day and month units only", spec),
@@ -397,11 +401,21 @@ def measure: Fn(qb::Plan, String, RenderCtx) -> Emitted = fn(plan, name, ctx) {
     }
 };
 
+def projected_expr: Fn(qb::NamedExprItem, RenderCtx) -> Emitted = fn(named, ctx) {
+    let value = emit_expr(named.expr, ctx);
+    match named.expr {
+        qb::Expr::Column(_) => if array::any(ctx.epoch_columns, fn(name) { name == named.alias }) {
+            value <~ {sql: `CAST(UNIX_TIMESTAMP(\{value.sql}) AS BIGINT) * 1000`}
+        } else { value },
+        _ => value,
+    }
+};
+
 def select_item: Fn(qb::SelectItem, qb::Plan, RenderCtx) -> Emitted = fn(item, plan, ctx) {
     match item {
         qb::SelectItem::Expr(expr) => emit_expr(expr, ctx),
         qb::SelectItem::NamedExpr(named) => {
-            let value = emit_expr(named.expr, ctx);
+            let value = projected_expr(named, ctx);
             {sql: `\{value.sql} AS \{quoted(named.alias)}`, ctx: value.ctx}
         },
         qb::SelectItem::Aggregate(call) => {
@@ -1542,7 +1556,7 @@ def render_selection: Fn(Emitted, qb::ResultSelection, Option(Array(String)), Ar
     }
 };
 
-def render_plan: Fn(qb::QueryAst) -> Emitted = fn(ast) {
+def render_plan: Fn(qb::QueryAst, Array(String)) -> Emitted = fn(ast, epoch_columns) {
     let raw = ast.plan;
     let builder = ast.ctx;
     let plan = qb::validate_query_plan(qb::validate_contextual_pagination(raw, builder));
@@ -1559,7 +1573,7 @@ def render_plan: Fn(qb::QueryAst) -> Emitted = fn(ast) {
             [plan_aliases(joined.left), plan_aliases(joined.right)]
         ),
     };
-    let ctx = context(reserved, builder.bindings);
+    let ctx = context(reserved, builder.bindings) <~ {epoch_columns};
     match plan {
         qb::QueryPlan::Rows(rows) => emit_rows_from(rows, False, ctx, None),
         qb::QueryPlan::DistinctRows(rows) => emit_rows_from(rows, True, ctx, None),
@@ -1580,7 +1594,7 @@ def finish_query: Fn(Emitted, qb::QueryAst, Array((String, String))) -> qb::Quer
 };
 
 pub def build_query: Fn(qb::QueryAst) -> qb::Query = fn(ast) {
-    finish_query(render_plan(ast), ast, [])
+    finish_query(render_plan(ast, []), ast, [])
 };
 
 # Consumers discard NULL only after the leaf is evaluated. Restrict the
@@ -1612,16 +1626,43 @@ pub def rewrite_count_distinct_input: Fn(qb::QueryAst, String) -> qb::QueryAst =
 };
 
 # Wrapper uses SELECT * so outer selection ordering keys remain reachable.
-pub def build_query_projected: Fn(qb::QueryAst, Array(String), Array((String, String))) -> qb::Query = fn(ast, columns, typed_projection) {
+pub def epoch_result_columns: Fn(qb::QueryAst, Array(String)) -> Array(String) = fn(ast, candidates) {
+    match ast.plan {
+        qb::QueryPlan::Rows(plan) => if plan.partition == None && qb::latest_calls(plan) == [] {
+            array::filter(candidates, fn(name) {
+                array::any(plan.projection, fn(item) {
+                    match item {
+                        qb::SelectItem::NamedExpr(named) => named.alias == name && (
+                            match named.expr {
+                                qb::Expr::Column(_) => True,
+                                qb::Expr::Scalar(call) => match call.function {
+                                    qb::ScalarFunction::UtcTimeBucket(spec) =>
+                                        spec.unit == qb::UtcBucketUnit::Day &&
+                                        spec.encoding == qb::UtcBucketEncoding::DateTimeUtc,
+                                    _ => False,
+                                },
+                                _ => False,
+                            }
+                        ),
+                        _ => False,
+                    }
+                })
+            })
+        } else { [] },
+        _ => [],
+    }
+};
+
+pub def build_query_epoch_projected: Fn(qb::QueryAst, Array(String), Array((String, String)), Array(String)) -> qb::Query = fn(ast, columns, typed_projection, epoch_columns) {
     if columns == [] {
-        finish_query(render_plan(ast), ast, typed_projection)
+        finish_query(render_plan(ast, epoch_columns), ast, typed_projection)
     } else {
         if !array::all(columns, qb::is_sql_identifier) {
             fail!("invalid non-null projection column")
         } else {
             ()
         };
-        let rendered = render_plan(rewrite_for_nonnull_projection(ast, columns, False));
+        let rendered = render_plan(rewrite_for_nonnull_projection(ast, columns, False), epoch_columns);
         let condition = string::join(
             array::map(
                 columns,
@@ -1637,6 +1678,10 @@ pub def build_query_projected: Fn(qb::QueryAst, Array(String), Array((String, St
         };
         finish_query(wrapped, ast, typed_projection)
     }
+};
+
+pub def build_query_projected: Fn(qb::QueryAst, Array(String), Array((String, String))) -> qb::Query = fn(ast, columns, typed_projection) {
+    build_query_epoch_projected(ast, columns, typed_projection, [])
 };
 
 pub def build_query_not_none: Fn(qb::QueryAst, Array(String)) -> qb::Query = fn(ast, columns) {

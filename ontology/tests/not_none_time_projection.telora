@@ -122,7 +122,8 @@ type Column = struct {
     name: String,
     type: intent::ResultType,
     logical: String,
-    nullable: Bool
+    nullable: Bool,
+    wire_encoding: Option(String)
 };
 
 def field: Fn(Value, String) -> Value = fn(value, name) {
@@ -172,7 +173,7 @@ def verify_both_dialects: Fn(String, String, Bool, intent::ResultType, String, O
         name: col_name,
         type: expected_type,
         logical: expected_logical,
-        nullable: expected_nullable
+        nullable: expected_nullable, wire_encoding: None
     }.ty!(Column);
     array::map(
         ["Sqlite", "Postgres"],
@@ -349,4 +350,21 @@ pub def remote_top_per_accepts_ungrouped_time_projection: test::Test = test::sho
         assert_true(string::contains(sql, "partition_total_count"), sql);
         assert_true(string::contains(sql, "partition_fetched_count"), sql)
     })
+});
+
+pub def uql_datetime_results_carry_epoch_encoding: test::Test = test::should_ok(fn() {
+    let raw = r#"{"kind":"member","node":"d","member":"ts_opt"}"#;
+    let rows = [(raw, "CAST(UNIX_TIMESTAMP"), (expr_utc_ts_opt, "FLOOR(UNIX_TIMESTAMP")];
+    array::map(rows, fn(row) {
+        let input = single_node_intent("time", row.0);
+        let checked = transform_with("Uql", input);
+        let result_col = column_of(checked, "time");
+        let sqlite_col = column_of(transform_with("Sqlite", input), "time");
+        assert_true(result_col == (sqlite_col <~ {wire_encoding: Some("epoch_millis")}),
+            "invalid UQL time column");
+        assert_true(string::contains(sql_of(checked), row.1), "missing numeric time projection");
+        assert_true(sqlite_col.wire_encoding == None,
+            "SQLite must keep the native time encoding")
+    });
+    ()
 });

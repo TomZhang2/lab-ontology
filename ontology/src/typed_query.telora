@@ -164,6 +164,7 @@ type Column = struct {
     type: intent::ResultType,
     nullable: Bool,
     logical: String,
+    wire_encoding: Option(String),
 };
 type Template = struct {
     sql: String,
@@ -804,11 +805,12 @@ pub def build_query_projected: Fn(Dialect, qb::QueryAst, Array(String), Array((S
     }
 };
 
-def check_type: Fn(edsl::PreparedPayload, Array(Dataset), Request, Dialect, Option(String)) -> Value = fn(
+pub def check_type_with_result_encoding: Fn(edsl::PreparedPayload, Array(Dataset), Request, Dialect, Bool, Option(String)) -> Value = fn(
     payload,
     catalog,
     request,
     dialect,
+    encode_result,
     distinct_column
 ) {
     let existence = match request.existence { Some(value) => value, None => [] };
@@ -1145,9 +1147,22 @@ def check_type: Fn(edsl::PreparedPayload, Array(Dataset), Request, Dialect, Opti
         },
         _ => ast,
     };
-    let query = build_query_projected(dialect, query_ast, nonnull_columns, renames);
+    let epoch_columns = if encode_result && dialect == Dialect::Uql {
+        uql::epoch_result_columns(ast, array::map(
+            array::filter(request.projections, fn(p) { find(p.node, p.kind, p.id).storage == intent::ResultType::DateTimeUtc }),
+            fn(p) { `\{p.node}_\{p.id}` }
+        ))
+    } else { [] };
+    let render = fn(query_ast: qb::QueryAst, names: Array((String, String))) {
+        if epoch_columns == [] {
+            build_query_projected(dialect, query_ast, nonnull_columns, names)
+        } else {
+            uql::build_query_epoch_projected(query_ast, nonnull_columns, names, epoch_columns)
+        }
+    };
+    let query = render(query_ast, renames);
     let total_query = if ast.selection != None {
-        let population = build_query(dialect, ast <~ {selection: None}, nonnull_columns);
+        let population = render(ast <~ {selection: None}, []);
         Some(population <~ {sql: `SELECT COUNT(*) AS total FROM (\{population.sql}) AS \{quote(dialect, "__dari_population")}`})
     } else {
         None
@@ -1173,7 +1188,10 @@ def check_type: Fn(edsl::PreparedPayload, Array(Dataset), Request, Dialect, Opti
                 } else {
                     column.nullable
                 },
-                logical: find(p.node, p.kind, p.id).logical
+                logical: find(p.node, p.kind, p.id).logical,
+                wire_encoding: if array::any(epoch_columns, fn(name) { name == column.name }) {
+                    Some("epoch_millis")
+                } else { None }
             }.ty!(Column)
         }
     );
@@ -1242,7 +1260,7 @@ def check_type: Fn(edsl::PreparedPayload, Array(Dataset), Request, Dialect, Opti
             total_sql: match total_query { Some(query) => Some(query.sql), None => None },
             total_bindings: match total_query { Some(query) => Some(query.bindings), None => None },
             bindings: query.bindings,
-            columns: array::concat([public_columns, if counted_partition { [{name: "partition_total_count", type: intent::ResultType::Int, nullable: False, logical: "Int"}.ty!(Column), {name: "partition_fetched_count", type: intent::ResultType::Int, nullable: False, logical: "Int"}.ty!(Column)] } else { [] }]),
+            columns: array::concat([public_columns, if counted_partition { [{name: "partition_total_count", type: intent::ResultType::Int, nullable: False, logical: "Int", wire_encoding: None}.ty!(Column), {name: "partition_fetched_count", type: intent::ResultType::Int, nullable: False, logical: "Int", wire_encoding: None}.ty!(Column)] } else { [] }]),
             max_rows: if request.take != None {
                 let limit = qb::result_bound(ast);
                 match finite_group_bound {
@@ -1262,6 +1280,10 @@ def check_type: Fn(edsl::PreparedPayload, Array(Dataset), Request, Dialect, Opti
         }.ty!(Template)
     )
 };
+def check_type: Fn(edsl::PreparedPayload, Array(Dataset), Request, Dialect) -> Value = fn(payload, catalog, request, dialect) {
+    check_type_with_result_encoding(payload, catalog, request, dialect, True, None)
+};
+
 pub use self::{
     Request,
     row_predicate,
