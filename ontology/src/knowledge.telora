@@ -150,7 +150,6 @@ def type_ref: Fn(Type) -> String = fn(ty) {
         ref("types", type_id(ty))
     }
 };
-# 容器没有节点；其中引用的模型类型仍然有明确的引用边。
 def resolved: Fn(Type) -> Type = fn(ty) {
     if td::kind(ty) == td::TypeDescKind::Ref {
         match td::resolve(ty) {

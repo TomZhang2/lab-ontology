@@ -35,6 +35,10 @@ check-link:
 test-uql-ast: _check_telora
     "{{telora}}" --with-memory-limit 1024 --request-fuel 100000 -C ontology test uql
 
+# 分区窗口必须重述表达式。复用 found.sql 会丢掉位置参数绑定。
+test-uql-partition-restatement:
+    node --test scripts/tests/check-uql-partition-restatement.test.mjs
+
 # L1-L3：校验独立语义、不变量、能力包字节锁定、反例包与适配器回放测试。
 test-uql-capabilities: _check_telora
     #!/usr/bin/env bash

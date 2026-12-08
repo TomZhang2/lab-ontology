@@ -1057,8 +1057,6 @@ def partition_order_key: Fn(qb::OrderBy, Int, PartitionKeys) -> PartitionKeys = 
     }
 };
 
-# Window PARTITION BY/ORDER BY and GROUP BY restate expressions so each
-# occurrence emits its own positional `?`.
 def on_has_exists: Fn(qb::JoinCondition) -> Bool = fn(condition) {
     match condition {
         qb::JoinCondition::Exists(_) => True,
