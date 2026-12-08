@@ -59,9 +59,10 @@ type ServerDeviceKPI = struct {
     @m::column("averagePower")
     @g::view("server_average_power_sample", True, g::numeric_filters)
     @samples::field(
-        power_statistics,
+        average_power_statistics,
         [
             {statistic: samples::Statistic::Mean, publish: "server_average_power"},
+            {statistic: samples::Statistic::Latest, publish: "server_average_power_latest"},
             {statistic: samples::Statistic::Max, publish: "server_average_power_max"},
             {statistic: samples::Statistic::Min, publish: "server_average_power_min"}
         ]
@@ -125,3 +126,11 @@ def relations: Array(r::Relation) = [
 pub use self::{relations};
 
 pub use self::{ServerDeviceKPI};
+
+def average_power_statistics: samples::Group(Watts) = samples::group(
+    "server_average_power",
+    Watts.type,
+    samples::Statistic::Mean,
+    [samples::Statistic::Latest, samples::Statistic::Max, samples::Statistic::Min],
+    None
+);

@@ -119,7 +119,7 @@ type Connect = struct {
     from: String,
     to: String
 };
-type ExistsStep = struct { relation: String, from: String, to: String, predicate: Value };
+type ExistsStep = struct { relation: String, from: String, to: String, predicate: Value, min_count: Option(Int) };
 type State = struct {
     existence: Array(typed::Existence),
     identity: Array(String),
@@ -1122,7 +1122,7 @@ def check_leaf: Fn(
                     anchor,
                     peer: peer_node,
                     edge: {relation: relation.id, from: spec.from, to: spec.to}.ty!(edsl::GraphEdge),
-                    predicate: row_expression(spec.predicate, member, False)
+                    predicate: row_expression(spec.predicate, member, False), min_count: spec.min_count
                 }.ty!(typed::Existence))}
             } else if step.kind == "group_by_identity" {
                 let group = codec::decode@[Group](step.body).unwrap!();
@@ -1664,6 +1664,61 @@ def project_cast: Fn(UnionLeaf, Intent, typed::Dialect) -> UnionLeaf = fn(result
     }
 };
 
+def union_group_values: Fn(edsl::PreparedPayload, Array(typed::Dataset), Intent, Option(DeviceCast), UnionColumn) -> Option(Array(String)) =
+fn(payload, catalog, plan, cast, column) {
+    match cast {
+        Some(mapping) => {
+            let source = match cast_projection(plan) {
+                None => column.name,
+                Some(step) => {
+                    let fields = codec::decode@[Record](step.body).unwrap!().fields;
+                    match array::find(fields, fn(field) { field.name == column.name }) {
+                        Some(field) => codec::decode@[Output](field.value).unwrap!().name,
+                        None => ""
+                    }
+                }
+            };
+            if source == "_kind" { Some([mapping.variant]) } else { None }
+        },
+        None => if column.logical == "Bool" {
+            Some(["True", "False"])
+        } else {
+            let step = plan.steps[array::length(plan.steps) - 1];
+            let fields = codec::decode@[Record](step.body).unwrap!().fields;
+            match array::find(fields, fn(field) { field.name == column.name }) {
+                Some(field) => {
+                    let value = if wire_kind(field.value) == "call" {
+                        let call = codec::decode@[Call](field.value).unwrap!();
+                        if call.name == "not_none" && array::length(call.args) == 1 { call.args[0] } else { field.value }
+                    } else { field.value };
+                    if wire_kind(value) != "member" { None } else {
+                        let member = codec::decode@[Member](value).unwrap!();
+                        let node = match array::find(plan.nodes, fn(node) { node.id == member.node }) { Some(value) => value, None => fail!("missing checked union grouping node") };
+                        let dataset = match array::find(catalog, fn(dataset) { dataset.symbol == node.dataset }) { Some(value) => value, None => fail!("missing checked union grouping dataset") };
+                        let declared = match array::find(dataset.members, fn(m) { m.symbol == member.member }) { Some(value) => value, None => fail!("missing checked union grouping declared") };
+                        let owner = match array::find(payload.entities, fn(entity) { entity.id == dataset.id }) { Some(value) => value, None => fail!("missing checked union grouping owner") };
+                        match array::find(payload.dimensions, fn(d) {
+                            declared.kind == "dimension" && d.entity == owner.index && d.id == declared.id
+                        }) {
+                            Some(dimension) => if dimension.half_open || dimension.canonical_values == [] || dimension.value_type == None {
+                                None
+                            } else {
+                                let fallback = match dimension.fallback {
+                                    Some(value) => value,
+                                    None => `!unmapped:\{dimension.id}`
+                                };
+                                Some(array::push(array::map(dimension.canonical_values, fn(value) { value.id }), fallback))
+                            },
+                            None => None
+                        }
+                    }
+                },
+                None => None
+            }
+        }
+    }
+};
+
 def union_enum_order_key: Fn(Type, intent::ResultType, String, Value) -> String = fn(ty, storage, name, context) {
     let ranks = ev::itag_order(ty);
     if ranks == [] {
@@ -1753,7 +1808,7 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
                     size != order_index + 2 || request.steps[order_index].kind != "order_by" ||
                         request.steps[order_index + 1].kind != "take"
                 }) {
-                fail!("remote union_all requires a bounded result. For an overall aggregate, use group_by({}) followed by a terminal project and omit top or take. For grouping on one nonnullable closed enum key, use group_by and project with optional order_by. Other supported forms include terminal count_distinct or global order_by followed by top or truncate", envelope.intent)
+                fail!("remote union_all requires a bounded result. For an overall aggregate, use group_by({}) followed by a terminal project and omit top or take. For grouping on finite keys, use group_by and project with optional order_by. Other supported forms include terminal count_distinct or global order_by followed by top or truncate", envelope.intent)
             } else { () };
             let inputs = array::map(branches, fn(branch) {
                 let original = codec::decode@[Intent](branch).unwrap!();
@@ -2008,25 +2063,29 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
                 (`SELECT \{projection} FROM (\{input_sql}) AS __dari_union_input\{grouping}`,
                     array::map(output, fn(item) { item.1 }))
             } else { (input_sql, columns) };
+            let group_bound = if bare_group {
+                let keys = codec::decode@[Record](request.steps[0].body).unwrap!().fields;
+                array::fold(keys, 1, fn(bound, field) {
+                    let key = codec::decode@[Output](field.value).unwrap!();
+                    let column = match array::find(columns, fn(c) { c.name == key.name }) { Some(value) => value, None => fail!("missing checked union grouping column") };
+                    let values = array::fold(inputs, [], fn(values, branch) {
+                        let domain = match union_group_values(payload, catalog, branch.2, branch.1.1, column) {
+                            Some(domain) => domain,
+                            None => fail!(`cannot prove a finite union grouping domain for \{column.name}`, field.value)
+                        };
+                        array::fold(domain, values, fn(seen, value) {
+                            if array::any(seen, fn(prior) { prior == value }) { seen } else { array::push(seen, value) }
+                        })
+                    });
+                    let size = array::length(values) + if column.nullable { 1 } else { 0 };
+                    if size == 0 || bound > 500 / size {
+                        fail!(`union grouping exceeds the 500-row budget at key \{column.name}`, field.value)
+                    } else { bound * size }
+                })
+            } else { 0 };
             let columns = population.1;
             let receipt = {contractId: contract_id, inputDigest: hash::sha256(json::stringify(envelope.intent)),
                 consumedStepIds: array::map(request.steps, fn(step) { step.id })}.ty!(Receipt);
-            let group_bound = if bare_group {
-                let keys = codec::decode@[Record](request.steps[0].body).unwrap!().fields;
-                if keys == [] { 1 } else {
-                    let key = if array::length(keys) == 1 { codec::decode@[Output](keys[0].value).unwrap!() }
-                        else { fail!("unlimited union grouping requires one closed variant key", request.steps[0].body) };
-                    let column = match array::find(checked[0].columns, fn(c) { c.name == key.name }) {
-                        Some(c) => c,
-                        None => fail!("unknown union grouping key", keys[0].value),
-                    };
-                    let cast = match array::find(casts, fn(c) { c.variant_type == column.logical && !column.nullable }) {
-                        Some(c) => c,
-                        None => fail!("unlimited union grouping requires a closed variant key", keys[0].value),
-                    };
-                    array::length(types::describe(cast.variant_enum).variants)
-                }
-            } else { 0 };
             if bare_group && !ordered_group {
                 codec::encode({container: "table", receipt, columns, max_rows: group_bound,
                     union_branches: checked, sql: population.0, total_sql: None}.ty!(UnionTemplate))

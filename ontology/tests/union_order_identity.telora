@@ -81,7 +81,7 @@ type PlainItem = struct {
         [v::member(PlainEnum::First, ["first"])],
         PlainEnum::Second
     )
-    kind: String
+    kind: Option(String)
 };
 
 def profile: q::PlanProfile = {
@@ -525,3 +525,32 @@ pub def quantity_without_compare_rejects_union_order: test::Test = test::should_
     },
     "union_all ordering requires Compare"
 );
+
+def grouped_union: Fn(String, String) -> Value = fn(first, second) {
+    parse(`{"intent":{"root":"a","nodes":[],"branches":[\{first},\{second}],"steps":[{"id":"g","kind":"group_by","body":{"kind":"record","fields":[{"name":"kind","value":{"kind":"output","name":"kind"}}]}},{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"kind","value":{"kind":"output","name":"kind"}}]}}]}}`)
+};
+
+def has_group_bound: Fn(Value, Int) -> Bool = fn(result, bound) {
+    match result {
+        Value::Object(fields) => dict::get(fields, "max_rows") == Some(codec::encode(bound)),
+        _ => False
+    }
+};
+
+pub def plain_union_groups_on_closed_enum_without_limit: test::Test = verify(fn() {
+    let member = plain_member("kind");
+    let branch = fn(value: String) {
+        `{"root":"a","nodes":[{"id":"a","dataset":"lab::plain_item"}],"steps":[{"id":"project","kind":"project","body":{"kind":"record","fields":[{"name":"kind","value":\{value}}]}}]}`
+    };
+    let value = `{"kind":"member","node":"a","member":"\{member}"}`;
+    let required = branch(`{"kind":"call","name":"not_none","args":[\{value}]}`);
+    let nullable = branch(value);
+    let closed = p::dispatch(plain_program, request("transform", grouped_union(required, required)));
+    let mixed = p::dispatch(plain_program, request("transform", grouped_union(required, nullable)));
+    has_group_bound(closed, 2) && has_group_bound(mixed, 3) && first_column_nullable(mixed)
+});
+
+pub def cast_union_counts_repeated_variant_once: test::Test = verify(fn() {
+    let branch = r#"{"root":"a","nodes":[{"id":"a","dataset":"lab::device_alpha"}],"steps":[{"id":"cast","kind":"cast_as","body":{"target":"lab::OrderedDeviceBase"}},{"id":"project","kind":"project","body":{"kind":"record","fields":[{"name":"kind","value":{"kind":"output","name":"_kind"}}]}}]}"#;
+    has_group_bound(p::dispatch(ordered_program, request("transform", grouped_union(branch, branch))), 1)
+});
