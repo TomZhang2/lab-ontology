@@ -55,6 +55,11 @@ type PonDeviceOnuKPI = struct {
     raw_project_id: String,
     @m::column("onuHwOpticsRxPower")
     @g::view("onu_hw_optics_rx_power", True, g::numeric_filters)
+    @edsl::dimension_alias("onu_hw_optics_rx_power", "ONU 接收光功率")
+    @edsl::measure_alias("onu_rx_power", "ONU 接收光功率")
+    @edsl::measure_alias("onu_rx_power", "光模块接收光功率")
+    @edsl::measure_alias("onu_rx_power_max", "ONU 接收光功率最大值")
+    @edsl::measure_alias("onu_rx_power_min", "ONU 接收光功率最小值")
     @samples::field(
         q::Dbm_statistics,
         [
@@ -67,6 +72,11 @@ type PonDeviceOnuKPI = struct {
     onu_hw_optics_rx_power: Option(q::Dbm),
     @m::column("onuHwOpticsTxPower")
     @g::view("onu_hw_optics_tx_power", True, g::numeric_filters)
+    @edsl::dimension_alias("onu_hw_optics_tx_power", "ONU 发送光功率")
+    @edsl::measure_alias("onu_tx_power", "ONU 发送光功率")
+    @edsl::measure_alias("onu_tx_power", "光模块发送光功率")
+    @edsl::measure_alias("onu_tx_power_max", "ONU 发送光功率最大值")
+    @edsl::measure_alias("onu_tx_power_min", "ONU 发送光功率最小值")
     @samples::field(
         q::Dbm_statistics,
         [
@@ -79,6 +89,10 @@ type PonDeviceOnuKPI = struct {
     onu_hw_optics_tx_power: Option(q::Dbm),
     @m::column("hwGponOntOpticsOltRxOntPower")
     @g::view("hw_gpon_ont_optics_olt_rx_ont_power", True, g::numeric_filters)
+    @edsl::dimension_alias("hw_gpon_ont_optics_olt_rx_ont_power", "OLT 接收 ONU 光功率")
+    @edsl::measure_alias("onu_olt_rx", "OLT 接收 ONU 光功率")
+    @edsl::measure_alias("onu_olt_rx_max", "OLT 接收 ONU 光功率最大值")
+    @edsl::measure_alias("onu_olt_rx_min", "OLT 接收 ONU 光功率最小值")
     @samples::field(
         q::Dbm_statistics,
         [
@@ -116,6 +130,9 @@ type PonDeviceOnuKPI = struct {
     temperature: Option(q::DegreesCelsius),
     @m::column("memUsage")
     @g::view("mem_usage", True, g::numeric_filters)
+    @edsl::measure_alias("onu_mem", "ONU 内存利用率")
+    @edsl::measure_alias("onu_mem_max", "ONU 内存利用率最大值")
+    @edsl::measure_alias("onu_mem_min", "ONU 内存利用率最小值")
     @samples::field(
         metric::memory_summary,
         [
@@ -128,6 +145,9 @@ type PonDeviceOnuKPI = struct {
     raw_mem_usage: Option(metric::MemoryUtilization),
     @m::column("cpuUsage")
     @g::view("cpu_usage", True, g::numeric_filters)
+    @edsl::measure_alias("onu_cpu", "ONU CPU 利用率")
+    @edsl::measure_alias("onu_cpu_max", "ONU CPU 利用率最大值")
+    @edsl::measure_alias("onu_cpu_min", "ONU CPU 利用率最小值")
     @samples::field(
         metric::cpu_summary,
         [

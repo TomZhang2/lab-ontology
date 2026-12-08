@@ -794,5 +794,197 @@
         "recorded": "2026-12-07"
       }
     }
+  },
+  "enum_overrides": {},
+  "legacy_enum_debt": {},
+  "knowledge_cn_overrides": {
+    "EntNetworkElementView.classification": {
+      "kind": "enum_value",
+      "wire": "ne.category.unknown",
+      "catalog_cn": "其他网络设备",
+      "model_cn": "其他设备：显式来源类别，不是未匹配值的兜底",
+      "reason": "Model intentionally uses more precise Chinese wording distinguishing explicit unknown category from unmatched fallback."
+    },
+    "EnterpriseNetworkLTP.derivedOccupied": {
+      "kind": "enum_value",
+      "wire": "1",
+      "catalog_cn": "非占用",
+      "model_cn": "空闲",
+      "reason": "Model intentionally uses domain-standard Chinese label \"空闲\" instead of catalog literal \"非占用\"."
+    },
+    "HuaweiStorageDevice.subClassName": {
+      "kind": "enum_value",
+      "wire": "HPEStorageDevice",
+      "catalog_cn": "HPE存储设备",
+      "model_cn": "HP存储设备",
+      "reason": "Model intentionally retains \"HP存储设备\" Chinese label for HPEStorageDevice."
+    }
+  },
+  "legacy_knowledge_cn_debt": {
+    "DeviceOnlineKPI.onlineRate": {
+      "kind": "measure",
+      "expected_cn": "在线率",
+      "reason": "Pending @edsl::measure_alias Chinese label alignment with source catalog."
+    },
+    "NetworkAPKPI.hwCurrAssStationCount": {
+      "kind": "measure",
+      "expected_cn": "关联当前移动终端数",
+      "reason": "Pending @edsl::measure_alias Chinese label alignment with source catalog."
+    },
+    "NetworkAPKPI.hwApEthportUpRate": {
+      "kind": "measure",
+      "expected_cn": "上行发送速率",
+      "reason": "Pending @edsl::measure_alias Chinese label alignment with source catalog."
+    },
+    "NetworkAPKPI.hwApEthportDownRate": {
+      "kind": "measure",
+      "expected_cn": "下行接收速率",
+      "reason": "Pending @edsl::measure_alias Chinese label alignment with source catalog."
+    },
+    "NetworkAPKPI.hwAPUpPortPER": {
+      "kind": "measure",
+      "expected_cn": "上行误包率",
+      "reason": "Pending @edsl::measure_alias Chinese label alignment with source catalog."
+    },
+    "NetworkApRadioKPI.hwRadioChUtilizationRate": {
+      "kind": "measure",
+      "expected_cn": "信道利用率",
+      "reason": "Pending @edsl::measure_alias Chinese label alignment with source catalog."
+    },
+    "NetworkApRadioKPI.hwRadioNoise": {
+      "kind": "measure",
+      "expected_cn": "干扰强度",
+      "reason": "Pending @edsl::measure_alias Chinese label alignment with source catalog."
+    },
+    "NetworkApRadioKPI.hwWlanRadioRetryFramesRate": {
+      "kind": "measure",
+      "expected_cn": "射频重传率",
+      "reason": "Pending @edsl::measure_alias Chinese label alignment with source catalog."
+    },
+    "NetworkApRadioSsidKPI.hwSsidAirportRecvBytes": {
+      "kind": "measure",
+      "expected_cn": "SSID接收字节数",
+      "reason": "Pending @edsl::measure_alias Chinese label alignment with source catalog."
+    },
+    "NetworkApRadioSsidKPI.hwSsidAirportTransmitBytes": {
+      "kind": "measure",
+      "expected_cn": "SSID发送字节数",
+      "reason": "Pending @edsl::measure_alias Chinese label alignment with source catalog."
+    },
+    "NetworkApRadioSsidKPI.connectedTerminals": {
+      "kind": "measure",
+      "expected_cn": "连接终端数",
+      "reason": "Pending @edsl::measure_alias Chinese label alignment with source catalog."
+    },
+    "NetworkDeviceBoardKPI.hwEntityTemperature": {
+      "kind": "measure",
+      "expected_cn": "温度",
+      "reason": "Pending @edsl::measure_alias Chinese label alignment with source catalog."
+    },
+    "PhysicalServerMemory.capacity": {
+      "kind": "measure",
+      "expected_cn": "容量",
+      "reason": "Pending @edsl::measure_alias Chinese label alignment with source catalog."
+    },
+    "PonDeviceEthernetPortKPI.ifHCOutOctets": {
+      "kind": "measure",
+      "expected_cn": "周期内端口发送流量",
+      "reason": "Pending @edsl::measure_alias Chinese label alignment with source catalog."
+    },
+    "PonDeviceEthernetPortKPI.ifHCInOctetsSpeed": {
+      "kind": "measure",
+      "expected_cn": "周期内端口接收速率",
+      "reason": "Pending @edsl::measure_alias Chinese label alignment with source catalog."
+    },
+    "PonDeviceEthernetPortKPI.ifHCOutOctetsSpeed": {
+      "kind": "measure",
+      "expected_cn": "周期内端口发送速率",
+      "reason": "Pending @edsl::measure_alias Chinese label alignment with source catalog."
+    },
+    "PonDeviceKPI.neContrlableRate": {
+      "kind": "measure",
+      "expected_cn": "当日不可达比率",
+      "reason": "Pending @edsl::measure_alias Chinese label alignment with source catalog."
+    },
+    "PonDeviceKPI.nePingRespTime": {
+      "kind": "measure",
+      "expected_cn": "响应时间",
+      "reason": "Pending @edsl::measure_alias Chinese label alignment with source catalog."
+    },
+    "PonDeviceOnuKPI.onuhwOpticsTemperature": {
+      "kind": "measure",
+      "expected_cn": "光模块温度",
+      "reason": "Pending @edsl::measure_alias Chinese label alignment with source catalog."
+    },
+    "PonDeviceOnuKPI.temperature": {
+      "kind": "measure",
+      "expected_cn": "CPU温度",
+      "reason": "Pending @edsl::measure_alias Chinese label alignment with source catalog."
+    },
+    "PonDeviceOnuKPI.ifHCInOctetsSpeed": {
+      "kind": "measure",
+      "expected_cn": "周期内接收速率",
+      "reason": "Pending @edsl::measure_alias Chinese label alignment with source catalog."
+    },
+    "PonDeviceOnuKPI.ifHCOutOctetsSpeed": {
+      "kind": "measure",
+      "expected_cn": "周期内发送速率",
+      "reason": "Pending @edsl::measure_alias Chinese label alignment with source catalog."
+    },
+    "PonDeviceOnuKPI.ifInBandRate": {
+      "kind": "measure",
+      "expected_cn": "周期内接收带宽利用率",
+      "reason": "Pending @edsl::measure_alias Chinese label alignment with source catalog."
+    },
+    "PonDeviceOnuKPI.ifOutBandRate": {
+      "kind": "measure",
+      "expected_cn": "周期内发送带宽利用率",
+      "reason": "Pending @edsl::measure_alias Chinese label alignment with source catalog."
+    },
+    "PonDeviceOnuKPI.downBipError": {
+      "kind": "measure",
+      "expected_cn": "周期内LOFI告警数",
+      "reason": "Pending @edsl::measure_alias Chinese label alignment with source catalog."
+    },
+    "PonDevicePonPortKPI.ifInBandRate": {
+      "kind": "measure",
+      "expected_cn": "周期内端口接收带宽利用率",
+      "reason": "Pending @edsl::measure_alias Chinese label alignment with source catalog."
+    },
+    "PonDevicePonPortKPI.ifOutBandRate": {
+      "kind": "measure",
+      "expected_cn": "周期内端口发送带宽利用率",
+      "reason": "Pending @edsl::measure_alias Chinese label alignment with source catalog."
+    },
+    "PonDevicePonPortKPI.hwOpticsTemperature": {
+      "kind": "measure",
+      "expected_cn": "PON光模块温度",
+      "reason": "Pending @edsl::measure_alias Chinese label alignment with source catalog."
+    },
+    "PonDevicePonPortKPI.ifHCInOctetsSpeed": {
+      "kind": "measure",
+      "expected_cn": "周期内端口接收速率",
+      "reason": "Pending @edsl::measure_alias Chinese label alignment with source catalog."
+    },
+    "PonDevicePonPortKPI.ifHCOutOctetsSpeed": {
+      "kind": "measure",
+      "expected_cn": "周期内端口发送速率",
+      "reason": "Pending @edsl::measure_alias Chinese label alignment with source catalog."
+    },
+    "StorageHardDriveKPI.utility": {
+      "kind": "measure",
+      "expected_cn": "硬盘利用率",
+      "reason": "Pending @edsl::measure_alias Chinese label alignment with source catalog."
+    },
+    "StorageHardDriveKPI.avgreadiosize": {
+      "kind": "measure",
+      "expected_cn": "硬盘平均读I/O大小",
+      "reason": "Pending @edsl::measure_alias Chinese label alignment with source catalog."
+    },
+    "StorageHardDriveKPI.avgwriteiosize": {
+      "kind": "measure",
+      "expected_cn": "硬盘平均写I/O大小",
+      "reason": "Pending @edsl::measure_alias Chinese label alignment with source catalog."
+    }
   }
 }

@@ -191,6 +191,7 @@ type StorageStorageDiskLogicalType = enum {
 
 @knowledge_policy::reverse_references(True)
 type StorageStorageDiskType = enum {
+    @ev::description("SAS", "SAS盘")
     @ev::rename("sas_disk")
     @ev::alias("SAS")
     Sas,
@@ -202,9 +203,11 @@ type StorageStorageDiskType = enum {
     @ev::description("SSD card or NVMe SS", "SSD卡&NVMe SSD")
     @ev::rename("ssd_card")
     SsdCardOrNvMeSs,
+    @ev::description("SSD", "SSD盘")
     @ev::rename("ssd_disk")
     @ev::alias("SSD")
     Ssd,
+    @ev::description("NL SAS", "NL_SAS盘")
     @ev::rename("NL_SAS")
     NlSas,
 

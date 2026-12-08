@@ -15670,7 +15670,7 @@
         "computed": false,
         "dataset": "network_slot",
         "filterable": true,
-        "groupable": false,
+        "groupable": true,
         "half_open": false,
         "id": "function_type",
         "input_kinds": [
@@ -15680,7 +15680,35 @@
           "Eq"
         ],
         "projectable": true,
-        "values": []
+        "values": [
+          {
+            "id": "Fan",
+            "label": "FAN",
+            "wires": [
+              {
+                "Text": "FAN"
+              }
+            ]
+          },
+          {
+            "id": "Other",
+            "label": "OTHER",
+            "wires": [
+              {
+                "Text": "OTHER"
+              }
+            ]
+          },
+          {
+            "id": "Pwr",
+            "label": "PWR",
+            "wires": [
+              {
+                "Text": "PWR"
+              }
+            ]
+          }
+        ]
       },
       {
         "authorized": true,
@@ -21383,7 +21411,7 @@
           },
           {
             "id": "Cdp",
-            "label": "Cdp",
+            "label": "CDP",
             "wires": [
               {
                 "Int": 4
@@ -21392,7 +21420,7 @@
           },
           {
             "id": "Csp",
-            "label": "Csp",
+            "label": "CSP",
             "wires": [
               {
                 "Int": 7
@@ -21419,7 +21447,7 @@
           },
           {
             "id": "Fc",
-            "label": "Fc",
+            "label": "FC",
             "wires": [
               {
                 "Int": 10
@@ -21437,7 +21465,7 @@
           },
           {
             "id": "Ip",
-            "label": "Ip",
+            "label": "IP",
             "wires": [
               {
                 "Int": 5
@@ -21446,7 +21474,7 @@
           },
           {
             "id": "Lldp",
-            "label": "Lldp",
+            "label": "LLDP",
             "wires": [
               {
                 "Int": 1
@@ -21455,7 +21483,7 @@
           },
           {
             "id": "Mac",
-            "label": "Mac",
+            "label": "MAC",
             "wires": [
               {
                 "Int": 3
@@ -21473,7 +21501,7 @@
           },
           {
             "id": "Omci",
-            "label": "Omci",
+            "label": "OMCI",
             "wires": [
               {
                 "Int": 13
@@ -21491,7 +21519,7 @@
           },
           {
             "id": "Sbs",
-            "label": "Sbs",
+            "label": "SBS",
             "wires": [
               {
                 "Int": 2
@@ -22553,7 +22581,7 @@
             "label": "Offline",
             "wires": [
               {
-                "Int": 1
+                "Int": -1
               }
             ]
           },
@@ -22562,7 +22590,7 @@
             "label": "Online",
             "wires": [
               {
-                "Int": 0
+                "Int": 1
               }
             ]
           },
@@ -22571,10 +22599,16 @@
             "label": "Unknown",
             "wires": [
               {
-                "Int": -1
-              },
-              {
                 "Int": 99
+              }
+            ]
+          },
+          {
+            "id": "Unregistered",
+            "label": "Unregistered",
+            "wires": [
+              {
+                "Int": 0
               }
             ]
           }
@@ -27988,22 +28022,54 @@
         "computed": false,
         "dataset": "source_SYS_Chassis",
         "filterable": true,
-        "groupable": false,
+        "groupable": true,
         "half_open": false,
         "id": "model",
         "input_kinds": [
           "Text"
         ],
         "ops": [
-          "Eq",
-          "Ne",
-          "Contains",
-          "NotContains",
-          "StartsWith",
-          "EndsWith"
+          "Eq"
         ],
         "projectable": true,
-        "values": []
+        "values": [
+          {
+            "id": "DiskEnclosure2uSas25",
+            "label": "2U SAS 2.5-inch disk enclosure with 25 disks",
+            "wires": [
+              {
+                "Text": "67"
+              }
+            ]
+          },
+          {
+            "id": "DiskEnclosure4uSas24",
+            "label": "4U SAS 3.5-inch disk enclosure with 24 disks",
+            "wires": [
+              {
+                "Text": "69"
+              }
+            ]
+          },
+          {
+            "id": "DiskEnclosure4uSas75",
+            "label": "4U 12 Gbit/s SAS 3.5-inch disk enclosure with 75 disks",
+            "wires": [
+              {
+                "Text": "39"
+              }
+            ]
+          },
+          {
+            "id": "FourControllerEnclosure4u",
+            "label": "4U four-controller enclosure",
+            "wires": [
+              {
+                "Text": "112"
+              }
+            ]
+          }
+        ]
       },
       {
         "authorized": true,
@@ -30731,7 +30797,7 @@
           },
           {
             "id": "NlSas",
-            "label": "NlSas",
+            "label": "NL SAS",
             "wires": [
               {
                 "Text": "NL_SAS"
@@ -30740,7 +30806,7 @@
           },
           {
             "id": "Sas",
-            "label": "Sas",
+            "label": "SAS",
             "wires": [
               {
                 "Text": "sas_disk"
@@ -30761,7 +30827,7 @@
           },
           {
             "id": "Ssd",
-            "label": "Ssd",
+            "label": "SSD",
             "wires": [
               {
                 "Text": "ssd_disk"

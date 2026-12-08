@@ -24,13 +24,17 @@ type TenantById = struct(TenantId);
 type NetworkDeviceById = struct(DeviceId);
 @knowledge_policy::reverse_references(True)
 type DeviceStatus = enum {
+    @ev::description("Normal", "正常")
     @ev::rename("0")
     Normal,
+    @ev::description("Offline", "离线")
     @ev::rename("1")
     @ev::alias("3")
     Offline,
+    @ev::description("Alarm", "告警")
     @ev::rename("2")
     Alarm,
+    @ev::description("Unregistered", "未上线")
     @ev::rename("4")
     Unregistered,
 };
@@ -51,6 +55,8 @@ type IEntNetworkElement = struct {
     classification: Option(String),
     @m::column("unifiedStatus")
     @g::exact_field
+    @edsl::dimension_alias("unified_status", "设备状态")
+    @edsl::dimension_alias("unified_status", "统一状态")
     unified_status: Option(DeviceStatus),
     @g::exact("device_id")
     id: NetworkDeviceById,

@@ -69,6 +69,9 @@ type PonDeviceKPI = struct {
     raw_project_id: String,
     @m::column("cpuUsage")
     @g::view("cpu_usage", True, g::numeric_filters)
+    @edsl::measure_alias("pon_cpu_usage", "PON 设备 CPU 使用率")
+    @edsl::measure_alias("pon_cpu_sample_max", "PON 设备 CPU 使用率最大值")
+    @edsl::measure_alias("pon_cpu_sample_min", "PON 设备 CPU 使用率最小值")
     @samples::field(
         metric::cpu_summary,
         [
@@ -81,6 +84,7 @@ type PonDeviceKPI = struct {
     raw_cpu_usage: Option(metric::CpuUtilization),
     @m::column("memUsage")
     @g::view("mem_usage", True, g::numeric_filters)
+    @edsl::measure_alias("pon_memory_usage", "PON 设备内存使用率")
     @samples::field(
         memory_statistics,
         [{statistic: samples::Statistic::Mean, publish: "pon_memory_usage"}]

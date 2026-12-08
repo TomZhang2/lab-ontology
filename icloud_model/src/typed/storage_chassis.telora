@@ -16,7 +16,7 @@ type ComponentId = struct(String);
 @domain::entity_by("StorageChassis")
 type StorageChassisById = struct(ComponentId);
 @domain::subject("StorageChassis", "raw_id")
-@g::groupable(["unified_running_status", "health_status", "logic_type", "cur_supply_mode_raw", "system_supply_mode_raw", "board_type_raw"])
+@g::groupable(["unified_running_status", "health_status", "logic_type", "cur_supply_mode_raw", "system_supply_mode_raw", "board_type_raw", "model"])
 @domain::record_counts(["storage_chassis_count"])
 @domain::dataset("source_SYS_Chassis", "SYS_Chassis", ["raw_id"])
 @domain::relations(relations)
@@ -87,8 +87,8 @@ type SysChassis = struct {
     @g::exact_field
     height: Option(String),
     @m::column("model")
-    @g::search("model")
-    raw_model: Option(String),
+    @g::exact("model")
+    raw_model: Option(StorageChassisModel),
     @m::column("wwn")
     @g::search_field
     wwn: Option(String),
@@ -184,6 +184,22 @@ type SourceSYSChassisRunningStatus = enum {
     Offline,
 };
 
+@knowledge_policy::reverse_references(True)
+type StorageChassisModel = enum {
+    @ev::description("4U 12 Gbit/s SAS 3.5-inch disk enclosure with 75 disks", "4U 12Gbit/s SAS 75盘位 3.5英寸硬盘框")
+    @ev::rename("39")
+    DiskEnclosure4uSas75,
+    @ev::description("2U SAS 2.5-inch disk enclosure with 25 disks", "2U SAS 25盘位 2.5英寸硬盘框")
+    @ev::rename("67")
+    DiskEnclosure2uSas25,
+    @ev::description("4U SAS 3.5-inch disk enclosure with 24 disks", "4U SAS 24盘位 3.5英寸硬盘框")
+    @ev::rename("69")
+    DiskEnclosure4uSas24,
+    @ev::description("4U four-controller enclosure", "4U 四控控制框")
+    @ev::rename("112")
+    FourControllerEnclosure4u,
+};
+
 def cardinality: edsl::RelationCardinality = {
     from: edsl::Cardinality::Optional,
     to: edsl::Cardinality::Many0
@@ -209,5 +225,6 @@ pub use self::{SysChassis, StorageChassisById};
 pub use self::{
     StorageChassisLogicType,
     StorageChassisHealthStatus,
-    SourceSYSChassisRunningStatus
+    SourceSYSChassisRunningStatus,
+    StorageChassisModel
 };

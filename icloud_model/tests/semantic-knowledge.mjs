@@ -5,7 +5,8 @@ const module = new WebAssembly.Module(readFileSync(process.argv[2]));
 const sections = WebAssembly.Module.customSections(module, 'telora.build.information');
 assert.equal(sections.length, 1);
 const publication = JSON.parse(new TextDecoder().decode(sections[0])).entries['ontology.knowledge'];
-const {graph} = new Function('data', publication.program)(publication.data);
+const {graph, vocabulary} = new Function('data', publication.program)(publication.data);
+const vocabByKey = new Map(vocabulary.map(entry => [entry.key, entry]));
 const facts = new Map([...graph.facts, ...graph.relations].map(f => [f.key, f.value]));
 const datasets = [...facts].filter(([key]) => key.startsWith('datasets/'));
 const generation = JSON.parse(readFileSync(new URL('../data/generation-contract.json', import.meta.url))).model;
@@ -155,4 +156,77 @@ for (const field of ['if_in_band_rate', 'if_out_band_rate']) {
 assert.deepEqual(unitOf('source_PhysicalServerProcessor', 'frequency'), {symbol: 'Hz', quantity: 'frequency', scale: 1});
 for (const field of ['avgreadiosize', 'avgwriteiosize']) {
   assert.deepEqual(unitOf('source_StorageHardDriveKPI', field), {symbol: 'KB', quantity: 'data_size', scale: 1000});
+}
+
+const assertEnumDimensionAliases = (dataset, dimId, expectedEntries) => {
+  const dimension = facts.get('datasets/' + dataset).dimensions[dimId];
+  assert.equal(dimension.groupable, true, `${dataset}.${dimId}: must be groupable`);
+  for (const [id, wire, cnAlias] of expectedEntries) {
+    const member = dimension.canonical_values.find(v => v.id === id);
+    assert.ok(member, `${dataset}.${dimId}: missing canonical value ${id}`);
+    assert.ok(member.wires.some(w => w.Text === wire), `${dataset}.${dimId}.${id}: missing wire ${wire}`);
+    const vocabEntry = vocabByKey.get(`${dimension.type}#values/${id}`);
+    assert.ok(vocabEntry?.aliases.includes(cnAlias), `${dataset}.${dimId}.${id}: missing Chinese alias ${cnAlias}`);
+  }
+};
+
+assertEnumDimensionAliases('network_slot', 'function_type', [
+  ['Fan', 'FAN', '风扇'],
+  ['Pwr', 'PWR', '电源'],
+  ['Other', 'OTHER', '其他'],
+]);
+
+assertEnumDimensionAliases('source_SYS_Chassis', 'model', [
+  ['DiskEnclosure4uSas75', '39', '4U 12Gbit/s SAS 75盘位 3.5英寸硬盘框'],
+  ['DiskEnclosure2uSas25', '67', '2U SAS 25盘位 2.5英寸硬盘框'],
+  ['DiskEnclosure4uSas24', '69', '4U SAS 24盘位 3.5英寸硬盘框'],
+  ['FourControllerEnclosure4u', '112', '4U 四控控制框'],
+]);
+
+const systemPowerAliases = vocabByKey.get('datasets/server_kpi#measures/server_system_power')?.aliases ?? [];
+const averagePowerAliases = vocabByKey.get('datasets/server_kpi#measures/server_average_power')?.aliases ?? [];
+const peakPowerAliases = vocabByKey.get('datasets/server_kpi#measures/server_peak_power')?.aliases ?? [];
+assert.ok(systemPowerAliases.includes('设备功率'));
+assert.ok(averagePowerAliases.includes('平均功率'));
+assert.ok(!averagePowerAliases.includes('设备功率'));
+assert.ok(peakPowerAliases.includes('峰值功率'));
+assert.ok(!peakPowerAliases.includes('设备功率'));
+
+const daughterCardVocab = vocabByKey.get('datasets/network_slot#dimensions/slot_is_daughter_card');
+assert.ok(daughterCardVocab?.aliases.includes('是否子卡'));
+assert.ok(daughterCardVocab?.aliases.includes('子卡'));
+assert.ok(daughterCardVocab?.aliases.includes('单板'));
+assert.ok(daughterCardVocab?.doc.includes('true 表示子卡') && daughterCardVocab?.doc.includes('false 表示单板'));
+assert.equal(facts.get('datasets/network_slot').fields.is_daughter_card.nullable, true);
+
+const ratedPowerVocab = vocabByKey.get('datasets/server_psu#dimensions/rated_power');
+assert.ok(ratedPowerVocab?.aliases.includes('额定功率'));
+assert.deepEqual(facts.get('datasets/server_psu').fields.rated_power.unit, {symbol: 'W', quantity: 'power', scale: 1});
+
+assertEnumDimensionAliases('network_device', 'unified_status', [
+  ['Normal', '0', '正常'],
+  ['Offline', '1', '离线'],
+  ['Offline', '3', '离线'],
+  ['Alarm', '2', '告警'],
+  ['Unregistered', '4', '未上线'],
+]);
+
+assertEnumDimensionAliases('server_psu', 'work_mode', [
+  ['Active', 'Active', '激活电源'],
+  ['Standby', 'Backup', '备电'],
+]);
+
+const terminalStatusDim = facts.get('datasets/source_EntTerminalElement').dimensions.status;
+assert.equal(terminalStatusDim.groupable, true);
+for (const [id, wire, cnAlias] of [
+  ['Unknown', 99, '未知'],
+  ['Unregistered', 0, '未上线'],
+  ['Online', 1, '在线'],
+  ['Offline', -1, '离线'],
+]) {
+  const member = terminalStatusDim.canonical_values.find(v => v.id === id);
+  assert.ok(member, `terminal.status: missing ${id}`);
+  assert.ok(member.wires.some(w => w.Int === wire), `terminal.status.${id}: missing wire ${wire}`);
+  const vocabEntry = vocabByKey.get(`${terminalStatusDim.type}#values/${id}`);
+  assert.ok(vocabEntry?.aliases.includes(cnAlias), `terminal.status.${id}: missing Chinese alias ${cnAlias}`);
 }

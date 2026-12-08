@@ -151,18 +151,25 @@ type PhysicalLinkType = enum {
     @ev::description("ManuallyCreate", "手动创建")
     @ev::itag(99)
     Manual,
+    @ev::description("LLDP", "LLDP发现")
     @ev::itag(1)
     Lldp,
+    @ev::description("SBS", "SBS发现")
     @ev::itag(2)
     Sbs,
+    @ev::description("MAC", "MAC发现")
     @ev::itag(3)
     Mac,
+    @ev::description("CDP", "CDP发现")
     @ev::itag(4)
     Cdp,
+    @ev::description("IP", "IP发现")
     @ev::itag(5)
     Ip,
+    @ev::description("EthTrunk", "由物理链路生成Eth-Trunk链路")
     @ev::itag(6)
     EthTrunk,
+    @ev::description("CSP", "CSP发现")
     @ev::itag(7)
     Csp,
     @ev::description("ServerInternal", "服务器内部发现")
@@ -171,6 +178,7 @@ type PhysicalLinkType = enum {
     @ev::description("Search", "纤缆搜索")
     @ev::itag(9)
     FiberSearch,
+    @ev::description("FC", "FC发现")
     @ev::itag(10)
     Fc,
     @ev::description("PlanImport", "规划导入")
@@ -179,6 +187,7 @@ type PhysicalLinkType = enum {
     @ev::description("AID", "空口发现")
     @ev::itag(12)
     Aid,
+    @ev::description("OMCI", "OMCI发现")
     @ev::itag(13)
     Omci,
     @ev::description("DcnNorth", "北向导入")

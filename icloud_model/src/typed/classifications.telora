@@ -1,5 +1,6 @@
 # 分类枚举不隐含排序；原始编码位于来源字段
 use ontology::knowledge_policy as knowledge;
+use ontology::enum_values as ev;
 
 @knowledge::reverse_references(True)
 type DuplexMode = enum {
@@ -40,8 +41,11 @@ pub use self::{RedundancyMode};
 
 @knowledge::reverse_references(True)
 type PowerWorkMode = enum {
+    @ev::description("Active", "激活电源")
     Active,
+    @ev::description("Standby", "备电")
     Standby,
+    @ev::description("Unknown", "未知")
     Unknown,
 };
 pub use self::{PowerWorkMode};
@@ -137,7 +141,6 @@ type AlarmResourceType = enum {
 pub use self::{AlarmResourceType};
 
 use ontology::values as v;
-use ontology::enum_values as ev;
 @knowledge::reverse_references(True)
 type DeviceClass = enum {
     @ev::description("无线控制器", "无线控制器")

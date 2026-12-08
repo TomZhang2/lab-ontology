@@ -186,18 +186,29 @@ function walkContractRelationKey(key, fromColumns, toColumns) {
   throw new Error(`Unsupported contract relation key shape: ${JSON.stringify(Object.keys(key))}`);
 }
 
-/**
- * Extracts the model import signature directly from a compiled Wasm module's
- * `telora.build.information` custom section without instantiating Wasm.
- */
-export function extractImportSignatureFromWasm(wasmBytes) {
+function encodeKnowledgeSegment(value) {
+  return encodeURIComponent(value).replace(
+    /[!'()*]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+}
+
+function readBuildInfoFromWasm(wasmBytes) {
   const mod = new WebAssembly.Module(wasmBytes);
   const sections = WebAssembly.Module.customSections(mod, 'telora.build.information');
   if (sections.length === 0) {
     throw new Error('Wasm module is missing custom section "telora.build.information"');
   }
   const text = new TextDecoder('utf-8', { fatal: true }).decode(sections[0]);
-  const buildInfo = JSON.parse(text);
+  return JSON.parse(text);
+}
+
+/**
+ * Extracts the model import signature directly from a compiled Wasm module's
+ * `telora.build.information` custom section without instantiating Wasm.
+ */
+export function extractImportSignatureFromWasm(wasmBytes) {
+  const buildInfo = readBuildInfoFromWasm(wasmBytes);
   const instructions = buildInfo?.entries?.['ontology.knowledge']?.data?.instructions;
   if (!Array.isArray(instructions)) {
     throw new Error('Wasm build info is missing entries["ontology.knowledge"].data.instructions');
@@ -327,6 +338,10 @@ export function extractProviderSignatureFromCatalog(catalogJson, exceptionsJson 
   const unitOverrides = exceptionsJson?.unit_overrides ?? {};
   const legacyUnitDebt = exceptionsJson?.legacy_unit_debt ?? {};
   const unitUnconfirmed = exceptionsJson?.unit_unconfirmed ?? {};
+  const enumOverrides = exceptionsJson?.enum_overrides ?? {};
+  const legacyEnumDebt = exceptionsJson?.legacy_enum_debt ?? {};
+  const knowledgeCnOverrides = exceptionsJson?.knowledge_cn_overrides ?? {};
+  const legacyKnowledgeCnDebt = exceptionsJson?.legacy_knowledge_cn_debt ?? {};
 
   const tables = new Map();
 
@@ -334,9 +349,15 @@ export function extractProviderSignatureFromCatalog(catalogJson, exceptionsJson 
     const columnMap = new Map();
     for (const f of ds.fields ?? []) {
       const key = `${ds.table}.${f.name}`;
-      let enumWires = null;
+      let enumSource = null;
+      let enumEntries = null;
       if (Array.isArray(enumRecoveries[key]?.values)) {
-        enumWires = enumRecoveries[key].values.map((v) => String(v.value));
+        enumSource = 'enum_recoveries';
+        enumEntries = enumRecoveries[key].values.map((v) => ({
+          value: String(v.value),
+          valueDesc: v.valueDesc ?? null,
+          valueDescCn: v.valueDesc_cn ?? null,
+        }));
       } else if (f.properties?.['dte.enum.values'] != null && f.properties['dte.enum.values'] !== '') {
         const rawEnum = f.properties['dte.enum.values'];
         let parsed;
@@ -348,10 +369,21 @@ export function extractProviderSignatureFromCatalog(catalogJson, exceptionsJson 
         if (!Array.isArray(parsed)) {
           throw new Error(`Expected array for dte.enum.values on ${key}`);
         }
-        enumWires = parsed.map((v) => String(v.value));
+        enumSource = 'dte.enum.values';
+        enumEntries = parsed.map((v) => ({
+          value: String(v.value),
+          valueDesc: v.valueDesc ?? null,
+          valueDescCn: v.valueDesc_cn ?? null,
+        }));
       } else if (Array.isArray(f.type?.symbols)) {
-        enumWires = f.type.symbols.map((s) => String(s));
+        enumSource = 'type.symbols';
+        enumEntries = f.type.symbols.map((s) => ({
+          value: String(s),
+          valueDesc: String(s),
+          valueDescCn: null,
+        }));
       }
+      const enumWires = enumEntries ? enumEntries.map((e) => e.value) : null;
 
       columnMap.set(f.name, {
         column: f.name,
@@ -359,6 +391,11 @@ export function extractProviderSignatureFromCatalog(catalogJson, exceptionsJson 
         scalar: mapSourceScalar(f.type?.type),
         nullable: f.nullable === 'Y',
         isPK: f.isPK === 'Y',
+        columnType: f.columnType ?? null,
+        businessNameCn: typeof f.businessName_cn === 'string' ? f.businessName_cn.trim() : null,
+        descriptionCn: typeof f.description_cn === 'string' ? f.description_cn.trim() : null,
+        enumSource,
+        enumEntries,
         enumWires,
         unit: mapSourceUnit(f.unitName, f.unitType),
         rawUnitName: f.unitName ?? null,
@@ -376,7 +413,50 @@ export function extractProviderSignatureFromCatalog(catalogJson, exceptionsJson 
     unitOverrides,
     legacyUnitDebt,
     unitUnconfirmed,
+    enumOverrides,
+    legacyEnumDebt,
+    knowledgeCnOverrides,
+    legacyKnowledgeCnDebt,
   };
+}
+
+export const MAX_CLOSED_ENUM_VALUES = 64;
+
+const SENTINEL_ENUM_VALUES = new Set(['-1', '--', '']);
+const SENTINEL_ENUM_LABELS = new Set(['--', '-', 'N/A', 'n/a', 'null', 'none', '']);
+
+function isValidNonSentinelLabel(label) {
+  if (typeof label !== 'string') return false;
+  const trimmed = label.trim();
+  return trimmed.length > 0 && !SENTINEL_ENUM_LABELS.has(trimmed);
+}
+
+function isPureSentinelEnumEntry(entry) {
+  if (!entry || !SENTINEL_ENUM_VALUES.has(String(entry.value ?? ''))) return false;
+  const desc = String(entry.valueDesc ?? '').trim();
+  const descCn = String(entry.valueDescCn ?? '').trim();
+  return SENTINEL_ENUM_LABELS.has(desc) && SENTINEL_ENUM_LABELS.has(descCn);
+}
+
+/**
+ * Determines whether a source catalog column represents a closed enum whose
+ * values should be published as canonical enum wires in the model.
+ */
+export function isClosedCatalogEnum(sourceCol, maxValues = MAX_CLOSED_ENUM_VALUES) {
+  if (!Array.isArray(sourceCol?.enumEntries) || sourceCol.enumEntries.length === 0) {
+    return false;
+  }
+  if (sourceCol.enumEntries.length > maxValues) {
+    return false;
+  }
+  const nonSentinelEntries = sourceCol.enumEntries.filter((e) => !isPureSentinelEnumEntry(e));
+  if (nonSentinelEntries.length === 0) {
+    return false;
+  }
+  if (sourceCol.enumSource === 'dte.enum.values') {
+    return nonSentinelEntries.some((e) => isValidNonSentinelLabel(e.valueDescCn));
+  }
+  return sourceCol.enumSource === 'enum_recoveries' || sourceCol.enumSource === 'type.symbols';
 }
 
 export function checkImportAgainstContract(wasmSig, contractSig) {
@@ -521,6 +601,8 @@ export function checkSourceLink(importSig, providerSig) {
   const unitOverrides = providerSig.unitOverrides ?? {};
   const legacyUnitDebt = providerSig.legacyUnitDebt ?? {};
   const unitUnconfirmed = providerSig.unitUnconfirmed ?? {};
+  const enumOverrides = providerSig.enumOverrides ?? {};
+  const legacyEnumDebt = providerSig.legacyEnumDebt ?? {};
 
   let staleEntries = 0;
 
@@ -972,6 +1054,7 @@ export function checkSourceLink(importSig, providerSig) {
   let enumColumnsTotal = 0;
   let enumColumnsWithValues = 0;
   let enumColumnsMatched = 0;
+  const requiredUnpublishedEnum = new Map();
 
   for (const [table, colMap] of providerSig.tables) {
     for (const [colName, sourceCol] of colMap) {
@@ -979,7 +1062,26 @@ export function checkSourceLink(importSig, providerSig) {
       enumColumnsTotal++;
       const key = `${table}.${colName}`;
       const matchingDims = dimsWithWiresByKey.get(key);
-      if (!matchingDims || matchingDims.length === 0) continue;
+      if (!matchingDims || matchingDims.length === 0) {
+        const modelCol = modelColsByKey.get(key);
+        if (modelCol && isClosedCatalogEnum(sourceCol)) {
+          const catalogWires = [
+            ...new Set(
+              sourceCol.enumEntries
+                .filter((e) => !isPureSentinelEnumEntry(e))
+                .map((e) => e.value),
+            ),
+          ];
+          requiredUnpublishedEnum.set(key, {
+            table,
+            column: colName,
+            modelCol,
+            sourceCol,
+            catalogWires,
+          });
+        }
+        continue;
+      }
 
       enumColumnsWithValues++;
       const unionWires = new Set();
@@ -1011,6 +1113,72 @@ export function checkSourceLink(importSig, providerSig) {
           message: `Missing enum wires on "${key}": [${missing.join(', ')}]`,
         });
       }
+    }
+  }
+
+  const enumOverrideKeys = new Set(Object.keys(enumOverrides));
+  const enumDebtKeys = new Set(Object.keys(legacyEnumDebt));
+
+  for (const [key, required] of requiredUnpublishedEnum) {
+    if (!enumOverrideKeys.has(key) && !enumDebtKeys.has(key)) {
+      errors.push({
+        code: 'UNPUBLISHED_CATALOG_ENUM',
+        table: required.table,
+        column: required.column,
+        datasets: required.modelCol.datasets,
+        catalogWires: required.catalogWires,
+        valueCount: required.catalogWires.length,
+        message: `Unpublished catalog enum on "${key}": model maps column without canonical enum wires (${required.catalogWires.length} catalog values)`,
+      });
+    }
+  }
+
+  const diagnoseEnumNotInRequired = (key) => {
+    const { table, column } = splitTableColumnKey(key);
+    const sourceCol = column ? providerSig.tables.get(table)?.get(column) : undefined;
+    if (!sourceCol) return 'column missing from source catalog';
+    if (!modelColsByKey.has(key)) return 'column no longer exists in model';
+    if (!isClosedCatalogEnum(sourceCol)) return 'catalog column is not a closed enum';
+    return 'model already publishes enum wires';
+  };
+
+  let enumOverridesActive = 0;
+  for (const key of enumOverrideKeys) {
+    if (requiredUnpublishedEnum.has(key)) {
+      enumOverridesActive++;
+    } else {
+      const { table, column } = splitTableColumnKey(key);
+      const reason = diagnoseEnumNotInRequired(key);
+      staleEntries++;
+      errors.push({
+        code: 'STALE_ENUM_OVERRIDE',
+        table,
+        column,
+        key,
+        reason,
+        message: `Stale enum_override "${key}": ${reason}`,
+      });
+    }
+  }
+
+  let enumDebtActive = 0;
+  for (const key of enumDebtKeys) {
+    if (enumOverrideKeys.has(key) || !requiredUnpublishedEnum.has(key)) {
+      const { table, column } = splitTableColumnKey(key);
+      const reason = enumOverrideKeys.has(key)
+        ? 'already covered by enum_overrides'
+        : diagnoseEnumNotInRequired(key);
+      staleEntries++;
+      errors.push({
+        code: 'STALE_ENUM_DEBT',
+        table,
+        column,
+        key,
+        reason,
+        message: `Stale legacy_enum_debt "${key}": ${reason}`,
+      });
+    } else {
+      enumDebtActive++;
     }
   }
 
@@ -1084,6 +1252,9 @@ export function checkSourceLink(importSig, providerSig) {
       enumColumnsWithValues,
       enumColumnsMatched,
       missingEnumWires: errorsByCode.MISSING_ENUM_WIRE ?? 0,
+      unpublishedCatalogEnums: errorsByCode.UNPUBLISHED_CATALOG_ENUM ?? 0,
+      enumOverridesActive,
+      enumDebtActive,
       nullableFkOneCardinality: errorsByCode.NULLABLE_FK_WITH_ONE_CARDINALITY ?? 0,
       errorCount: errors.length,
       warningCount: warnings.length,
@@ -1093,6 +1264,441 @@ export function checkSourceLink(importSig, providerSig) {
     },
     errors,
     warnings,
+  };
+}
+
+/**
+ * Executes the embedded `ontology.knowledge` publication program in a Wasm
+ * module's `telora.build.information` custom section, returning `null` when
+ * the Wasm carries only data instructions without a publication `program`.
+ */
+export function extractKnowledgeFromWasm(wasmBytes) {
+  const buildInfo = readBuildInfoFromWasm(wasmBytes);
+  const publication = buildInfo?.entries?.['ontology.knowledge'];
+  if (typeof publication?.program !== 'string' || !publication?.data) {
+    return null;
+  }
+  const result = new Function('data', publication.program)(publication.data);
+  return {
+    graph: result?.graph ?? null,
+    vocabulary: result?.vocabulary ?? [],
+  };
+}
+
+export const GENERIC_CN_NOISE_NAMES = Object.freeze(
+  new Set(['ID', '名称', '名字', '编码', '编号', '备注', '描述', '说明']),
+);
+
+export function normalizeCnText(text) {
+  return String(text ?? '').replace(/\s+/g, '').toLowerCase();
+}
+
+export function isCheckableCnTerm(text) {
+  if (typeof text !== 'string') return false;
+  const trimmed = text.trim();
+  if (trimmed.length === 0) return false;
+  if (!/[\u4e00-\u9fff]/u.test(trimmed)) return false;
+  return !GENERIC_CN_NOISE_NAMES.has(trimmed);
+}
+
+/**
+ * Parses `{true: '...', false: '...'}` business labels from `description_cn`,
+ * returning `{ trueLabel, falseLabel }` when both non-empty labels exist, or `null`.
+ */
+export function parseBooleanValueSemantics(descriptionCn) {
+  if (typeof descriptionCn !== 'string') return null;
+  for (const match of descriptionCn.matchAll(/\{([^}]*)\}/g)) {
+    const body = match[1];
+    const trueMatch = /(?:^|[\s,;，；])true\s*:\s*(?:'([^']*)'|"([^"]*)")/i.exec(body);
+    const falseMatch = /(?:^|[\s,;，；])false\s*:\s*(?:'([^']*)'|"([^"]*)")/i.exec(body);
+    if (!trueMatch || !falseMatch) continue;
+    const trueLabel = (trueMatch[1] ?? trueMatch[2] ?? '').trim();
+    const falseLabel = (falseMatch[1] ?? falseMatch[2] ?? '').trim();
+    if (trueLabel.length > 0 && falseLabel.length > 0) {
+      return { trueLabel, falseLabel };
+    }
+  }
+  return null;
+}
+
+/**
+ * Verifies that published measures, closed enum values, and boolean semantics
+ * in the compiled knowledge graph carry Chinese labels/aliases matching `source_catalog.json`.
+ */
+export function checkKnowledgeChinese(knowledge, providerSig) {
+  const graph = knowledge?.graph;
+  const vocabulary = knowledge?.vocabulary ?? [];
+  const vocabByKey = new Map(vocabulary.map((v) => [v.key, v]));
+
+  const publishedMeasuresByCol = new Map();
+  const publishedDimsByCol = new Map();
+  const publishedEnumDimsByCol = new Map();
+
+  for (const df of graph?.facts ?? []) {
+    if (typeof df?.key !== 'string' || !df.key.startsWith('datasets/')) continue;
+    const ds = df.value ?? {};
+    const dsId = decodeURIComponent(df.key.slice('datasets/'.length));
+    const table = ds.source;
+    if (!table) continue;
+
+    const fieldToCol = new Map();
+    for (const [name, field] of Object.entries(ds.fields ?? {})) {
+      if (field?.column) {
+        fieldToCol.set(name, field.column);
+      }
+    }
+
+    for (const [mId, m] of Object.entries(ds.measures ?? {})) {
+      if (['Count', 'CountDistinct'].includes(m?.aggregate)) continue;
+      const fRef = m?.field || m?.anchor_field;
+      const fName = fRef ? decodeURIComponent(fRef.split('#fields/')[1] || '') : '';
+      const col = fieldToCol.get(fName);
+      if (!col) continue;
+
+      const vocab = vocabByKey.get(`${df.key}#measures/${encodeKnowledgeSegment(mId)}`);
+      const texts = [vocab?.name, ...(vocab?.aliases ?? []), vocab?.doc].filter(Boolean);
+      const colKey = `${table}.${col}`;
+      if (!publishedMeasuresByCol.has(colKey)) {
+        publishedMeasuresByCol.set(colKey, []);
+      }
+      publishedMeasuresByCol.get(colKey).push({
+        dataset: dsId,
+        id: mId,
+        member: `${dsId}.${mId}`,
+        texts,
+      });
+    }
+
+    for (const [dId, d] of Object.entries(ds.dimensions ?? {})) {
+      const fName = d?.field ? decodeURIComponent(d.field.split('#fields/')[1] || '') : '';
+      const col = fieldToCol.get(fName);
+      if (!col) continue;
+
+      const colKey = `${table}.${col}`;
+      const dVocab = vocabByKey.get(`${df.key}#dimensions/${encodeKnowledgeSegment(dId)}`);
+      const dimTexts = [dVocab?.name, ...(dVocab?.aliases ?? []), dVocab?.doc].filter(Boolean);
+      if (!publishedDimsByCol.has(colKey)) {
+        publishedDimsByCol.set(colKey, []);
+      }
+      publishedDimsByCol.get(colKey).push({ dsId, dId, texts: dimTexts });
+
+      if (!Array.isArray(d?.canonical_values) || d.canonical_values.length === 0) continue;
+
+      const tyMatch = typeof d.type === 'string' ? d.type.match(/types\/[^)\s,]+/) : null;
+      const tyKey = tyMatch ? tyMatch[0] : null;
+      const wireToTexts = new Map();
+
+      for (const cv of d.canonical_values) {
+        const vVocab = tyKey
+          ? vocabByKey.get(`${tyKey}#values/${encodeKnowledgeSegment(cv.id)}`)
+          : null;
+        const texts = [
+          cv.id,
+          cv.label,
+          vVocab?.name,
+          ...(vVocab?.aliases ?? []),
+          vVocab?.doc,
+        ].filter(Boolean);
+        for (const w of cv.wires ?? []) {
+          const wire = extractWireValue(w);
+          if (!wireToTexts.has(wire)) {
+            wireToTexts.set(wire, []);
+          }
+          wireToTexts.get(wire).push(...texts);
+        }
+      }
+
+      if (!publishedEnumDimsByCol.has(colKey)) {
+        publishedEnumDimsByCol.set(colKey, []);
+      }
+      publishedEnumDimsByCol.get(colKey).push({ dsId, dId, wireToTexts });
+    }
+  }
+
+  let measureCnChecked = 0;
+  let measureCnMatched = 0;
+  let enumValueCnChecked = 0;
+  let enumValueCnMatched = 0;
+  let dimensionCnChecked = 0;
+  let dimensionCnMatched = 0;
+  let booleanSemanticsCnChecked = 0;
+  let booleanSemanticsCnMatched = 0;
+  const requiredCnGaps = new Map();
+
+  for (const [table, colMap] of providerSig.tables) {
+    for (const [colName, sourceCol] of colMap) {
+      const key = `${table}.${colName}`;
+
+      if (sourceCol.columnType === 'measure' && isCheckableCnTerm(sourceCol.businessNameCn)) {
+        const publishedMeasures = publishedMeasuresByCol.get(key) ?? [];
+        if (publishedMeasures.length > 0) {
+          measureCnChecked++;
+          const target = normalizeCnText(sourceCol.businessNameCn);
+          const matched = publishedMeasures.some((m) =>
+            m.texts.some((t) => normalizeCnText(t).includes(target)),
+          );
+          if (matched) {
+            measureCnMatched++;
+          } else {
+            requiredCnGaps.set(key, {
+              kind: 'measure',
+              table,
+              column: colName,
+              expectedCn: sourceCol.businessNameCn,
+              members: publishedMeasures.map((m) => m.member),
+            });
+          }
+        }
+      }
+
+      if (sourceCol.columnType === 'dimension' && isCheckableCnTerm(sourceCol.businessNameCn)) {
+        const publishedDims = publishedDimsByCol.get(key) ?? [];
+        if (publishedDims.length > 0) {
+          dimensionCnChecked++;
+          const target = normalizeCnText(sourceCol.businessNameCn);
+          const matched = publishedDims.some((d) =>
+            d.texts.some((t) => normalizeCnText(t).includes(target)),
+          );
+          if (matched) {
+            dimensionCnMatched++;
+          }
+        }
+      }
+
+      if (sourceCol.scalar === 'Bool') {
+        const sem = parseBooleanValueSemantics(sourceCol.descriptionCn);
+        const publishedDims = publishedDimsByCol.get(key) ?? [];
+        if (sem !== null && publishedDims.length > 0) {
+          booleanSemanticsCnChecked++;
+          const rawTerms = [
+            ...(isCheckableCnTerm(sourceCol.businessNameCn) ? [sourceCol.businessNameCn] : []),
+            sem.trueLabel,
+            sem.falseLabel,
+          ];
+          const requiredTerms = [];
+          const seenTerms = new Set();
+          for (const term of rawTerms) {
+            const nt = normalizeCnText(term);
+            if (!nt || seenTerms.has(nt)) continue;
+            seenTerms.add(nt);
+            requiredTerms.push(term);
+          }
+          const combinedNormalizedTexts = publishedDims.flatMap((d) =>
+            d.texts.map((t) => normalizeCnText(t)),
+          );
+          const missingTerms = requiredTerms.filter(
+            (term) => !combinedNormalizedTexts.some((nt) => nt.includes(normalizeCnText(term))),
+          );
+          if (missingTerms.length === 0) {
+            booleanSemanticsCnMatched++;
+          } else if (!requiredCnGaps.has(key)) {
+            requiredCnGaps.set(key, {
+              kind: 'boolean_semantics',
+              table,
+              column: colName,
+              missingTerms,
+              expectedSemantics: sem,
+              dimensions: publishedDims.map((d) => `${d.dsId}.${d.dId}`),
+            });
+          }
+        }
+      }
+
+      if (isClosedCatalogEnum(sourceCol)) {
+        const publishedEnumDims = publishedEnumDimsByCol.get(key) ?? [];
+        if (publishedEnumDims.length > 0) {
+          const seenPairs = new Set();
+          const missingValues = [];
+          for (const entry of sourceCol.enumEntries ?? []) {
+            if (!isCheckableCnTerm(entry.valueDescCn)) continue;
+            const expectedCn = entry.valueDescCn.trim();
+            const pairKey = `${entry.value}\0${expectedCn}`;
+            if (seenPairs.has(pairKey)) continue;
+            seenPairs.add(pairKey);
+
+            enumValueCnChecked++;
+            const target = normalizeCnText(expectedCn);
+            const matched = publishedEnumDims.some((dim) =>
+              (dim.wireToTexts.get(entry.value) ?? []).some((t) => {
+                const nt = normalizeCnText(t);
+                return (
+                  /[\u4e00-\u9fff]/u.test(t) &&
+                  nt.length > 0 &&
+                  (nt.includes(target) || (nt.length >= 2 && target.includes(nt)))
+                );
+              }),
+            );
+            if (matched) {
+              enumValueCnMatched++;
+            } else {
+              missingValues.push({ wire: entry.value, expectedCn });
+            }
+          }
+          if (missingValues.length > 0 && !requiredCnGaps.has(key)) {
+            requiredCnGaps.set(key, {
+              kind: 'enum_value',
+              table,
+              column: colName,
+              missingValues,
+              dimensions: publishedEnumDims.map((d) => `${d.dsId}.${d.dId}`),
+            });
+          }
+        }
+      }
+    }
+  }
+
+  const knowledgeCnOverrides = providerSig.knowledgeCnOverrides ?? {};
+  const legacyKnowledgeCnDebt = providerSig.legacyKnowledgeCnDebt ?? {};
+  const knowledgeCnOverrideKeys = new Set(Object.keys(knowledgeCnOverrides));
+  const knowledgeCnDebtKeys = new Set(Object.keys(legacyKnowledgeCnDebt));
+
+  const isValidKnowledgeCnEntry = (entry, gap) => entry?.kind == null || entry.kind === gap.kind;
+
+  const isCoveredByKnowledgeCnLedger = (key, gap) => {
+    if (knowledgeCnOverrideKeys.has(key)) {
+      return isValidKnowledgeCnEntry(knowledgeCnOverrides[key], gap);
+    }
+    if (knowledgeCnDebtKeys.has(key)) {
+      return isValidKnowledgeCnEntry(legacyKnowledgeCnDebt[key], gap);
+    }
+    return false;
+  };
+
+  const errors = [];
+  for (const [key, gap] of requiredCnGaps) {
+    if (isCoveredByKnowledgeCnLedger(key, gap)) continue;
+    if (gap.kind === 'measure') {
+      errors.push({
+        code: 'MISSING_CN_IN_KNOWLEDGE',
+        kind: 'measure',
+        table: gap.table,
+        column: gap.column,
+        expectedCn: gap.expectedCn,
+        members: gap.members,
+        message: `Missing Chinese alias in knowledge for measure "${key}": expected "${gap.expectedCn}" on [${gap.members.join(', ')}]`,
+      });
+    } else if (gap.kind === 'enum_value') {
+      errors.push({
+        code: 'MISSING_CN_IN_KNOWLEDGE',
+        kind: 'enum_value',
+        table: gap.table,
+        column: gap.column,
+        missingValues: gap.missingValues,
+        dimensions: gap.dimensions,
+        message: `Missing Chinese enum value alias in knowledge for "${key}": ${gap.missingValues.map((v) => `${v.wire}=>${v.expectedCn}`).join(', ')}`,
+      });
+    } else {
+      errors.push({
+        code: 'MISSING_CN_IN_KNOWLEDGE',
+        kind: 'boolean_semantics',
+        table: gap.table,
+        column: gap.column,
+        missingTerms: gap.missingTerms,
+        expectedSemantics: gap.expectedSemantics,
+        dimensions: gap.dimensions,
+        message: `Missing Chinese boolean semantics in knowledge for "${key}": missing [${gap.missingTerms.join(', ')}] on [${gap.dimensions.join(', ')}]`,
+      });
+    }
+  }
+
+  const diagnoseKnowledgeCnNotInRequired = (key, entry) => {
+    if (requiredCnGaps.has(key)) {
+      const gap = requiredCnGaps.get(key);
+      if (entry?.kind != null && entry.kind !== gap.kind) {
+        return `entry kind "${entry.kind}" does not match actual "${gap.kind}"`;
+      }
+    }
+    const { table, column } = splitTableColumnKey(key);
+    const sourceCol = column ? providerSig.tables.get(table)?.get(column) : undefined;
+    if (!sourceCol) return 'column missing from source catalog';
+    const hasMeasure =
+      sourceCol.columnType === 'measure' &&
+      isCheckableCnTerm(sourceCol.businessNameCn) &&
+      (publishedMeasuresByCol.get(key)?.length ?? 0) > 0;
+    const hasEnum =
+      isClosedCatalogEnum(sourceCol) && (publishedEnumDimsByCol.get(key)?.length ?? 0) > 0;
+    const hasBooleanSemantics =
+      sourceCol.scalar === 'Bool' &&
+      parseBooleanValueSemantics(sourceCol.descriptionCn) !== null &&
+      (publishedDimsByCol.get(key)?.length ?? 0) > 0;
+    if (!hasMeasure && !hasEnum && !hasBooleanSemantics) {
+      return 'column has no checkable Chinese measure or enum dimension in knowledge';
+    }
+    return 'knowledge already covers source Chinese labels';
+  };
+
+  let staleEntries = 0;
+  let knowledgeCnOverridesActive = 0;
+  for (const key of knowledgeCnOverrideKeys) {
+    const entry = knowledgeCnOverrides[key];
+    if (requiredCnGaps.has(key) && isValidKnowledgeCnEntry(entry, requiredCnGaps.get(key))) {
+      knowledgeCnOverridesActive++;
+    } else {
+      const { table, column } = splitTableColumnKey(key);
+      const reason = diagnoseKnowledgeCnNotInRequired(key, entry);
+      staleEntries++;
+      errors.push({
+        code: 'STALE_KNOWLEDGE_CN_OVERRIDE',
+        table,
+        column,
+        key,
+        reason,
+        message: `Stale knowledge_cn_override "${key}": ${reason}`,
+      });
+    }
+  }
+
+  let knowledgeCnDebtActive = 0;
+  for (const key of knowledgeCnDebtKeys) {
+    const entry = legacyKnowledgeCnDebt[key];
+    if (knowledgeCnOverrideKeys.has(key)) {
+      const { table, column } = splitTableColumnKey(key);
+      staleEntries++;
+      errors.push({
+        code: 'STALE_KNOWLEDGE_CN_DEBT',
+        table,
+        column,
+        key,
+        reason: 'already covered by knowledge_cn_overrides',
+        message: `Stale legacy_knowledge_cn_debt "${key}": already covered by knowledge_cn_overrides`,
+      });
+    } else if (requiredCnGaps.has(key) && isValidKnowledgeCnEntry(entry, requiredCnGaps.get(key))) {
+      knowledgeCnDebtActive++;
+    } else {
+      const { table, column } = splitTableColumnKey(key);
+      const reason = diagnoseKnowledgeCnNotInRequired(key, entry);
+      staleEntries++;
+      errors.push({
+        code: 'STALE_KNOWLEDGE_CN_DEBT',
+        table,
+        column,
+        key,
+        reason,
+        message: `Stale legacy_knowledge_cn_debt "${key}": ${reason}`,
+      });
+    }
+  }
+
+  return {
+    ok: errors.length === 0,
+    summary: {
+      knowledgeChecked: true,
+      measureCnChecked,
+      measureCnMatched,
+      enumValueCnChecked,
+      enumValueCnMatched,
+      dimensionCnChecked,
+      dimensionCnMatched,
+      booleanSemanticsCnChecked,
+      booleanSemanticsCnMatched,
+      missingCnInKnowledge: errors.filter((e) => e.code === 'MISSING_CN_IN_KNOWLEDGE').length,
+      knowledgeCnOverridesActive,
+      knowledgeCnDebtActive,
+      staleEntries,
+    },
+    errors,
+    warnings: [],
   };
 }
 

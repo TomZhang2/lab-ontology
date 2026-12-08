@@ -55,6 +55,10 @@ type StorageDeviceKPI = struct {
     raw_res_id: domain::Reference(String),
     @m::column("cpuusage")
     @g::view("cpuusage", True, g::numeric_filters)
+    @edsl::measure_alias("storage_cpu_usage", "存储设备 CPU 利用率")
+    @edsl::measure_alias("storage_cpu_usage", "设备 CPU 利用率")
+    @edsl::measure_alias("storage_cpu_sample_max", "存储设备 CPU 利用率最大值")
+    @edsl::measure_alias("storage_cpu_sample_min", "存储设备 CPU 利用率最小值")
     @samples::field(
         metric::cpu_summary,
         [
@@ -67,6 +71,10 @@ type StorageDeviceKPI = struct {
     cpuusage: Option(metric::CpuUtilization),
     @m::column("memoryusage")
     @g::view("memoryusage", True, g::numeric_filters)
+    @edsl::measure_alias("storage_memory_usage", "存储设备内存占用率")
+    @edsl::measure_alias("storage_memory_usage", "设备内存占用率")
+    @edsl::measure_alias("storage_memory_usage_max", "存储设备内存占用率最大值")
+    @edsl::measure_alias("storage_memory_usage_min", "存储设备内存占用率最小值")
     @samples::field(
         metric::memory_summary,
         [

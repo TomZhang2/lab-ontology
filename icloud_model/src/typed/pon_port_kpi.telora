@@ -83,6 +83,11 @@ type PonDevicePonPortKPI = struct {
     if_out_band_rate: Option(PortUtilization),
     @m::column("onuHwOpticsTxPower")
     @g::view("onu_hw_optics_tx_power", True, g::numeric_filters)
+    @edsl::dimension_alias("onu_hw_optics_tx_power", "PON 端口发送光功率")
+    @edsl::measure_alias("pon_port_optics_tx_power", "PON 端口发送光功率")
+    @edsl::measure_alias("pon_port_optics_tx_power", "光模块发送光功率")
+    @edsl::measure_alias("pon_port_optics_tx_power_max", "PON 端口发送光功率最大值")
+    @edsl::measure_alias("pon_port_optics_tx_power_min", "PON 端口发送光功率最小值")
     @samples::field(
         q::Dbm_statistics,
         [

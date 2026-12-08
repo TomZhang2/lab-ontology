@@ -140,14 +140,16 @@ def pon: r::Endpoint = domain::endpoint(EntTerminalElement.type, "pon");
 @knowledge_policy::reverse_references(True)
 type TerminalDeviceStatus = enum {
     @ev::description("Unknown", "未知")
-    @ev::itag(-1)
-    @ev::alias(99)
+    @ev::itag(99)
     Unknown,
-    @ev::description("Online", "在线")
+    @ev::description("Unregistered", "未上线")
     @ev::itag(0)
+    Unregistered,
+    @ev::description("Online", "在线")
+    @ev::itag(1)
     Online,
     @ev::description("Offline", "离线")
-    @ev::itag(1)
+    @ev::itag(-1)
     Offline,
 };
 

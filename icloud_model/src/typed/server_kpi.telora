@@ -32,6 +32,10 @@ type ServerDeviceKPI = struct {
     ts: s::DateTimeUtc,
     @m::column("memUsage")
     @g::view("server_memory_sample", True, g::numeric_filters)
+    @edsl::measure_alias("server_memory_usage", "服务器内存平均利用率")
+    @edsl::measure_alias("server_memory_latest", "服务器最新内存利用率")
+    @edsl::measure_alias("server_memory_sample_max", "服务器内存利用率最大值")
+    @edsl::measure_alias("server_memory_sample_min", "服务器内存利用率最小值")
     @samples::field(
         metric::memory_statistics,
         [
@@ -45,6 +49,10 @@ type ServerDeviceKPI = struct {
     mem_usage: Option(metric::MemoryUtilization),
     @m::column("cpuUsage")
     @g::view("server_cpu_sample", True, g::numeric_filters)
+    @edsl::measure_alias("server_cpu_usage", "服务器 CPU 平均利用率")
+    @edsl::measure_alias("server_cpu_latest", "服务器最新 CPU 利用率")
+    @edsl::measure_alias("server_cpu_peak", "服务器 CPU 利用率峰值")
+    @edsl::measure_alias("server_cpu_sample_min", "服务器 CPU 利用率最小值")
     @samples::field(
         metric::cpu_statistics,
         [
@@ -58,6 +66,7 @@ type ServerDeviceKPI = struct {
     cpu_usage: Option(metric::CpuUtilization),
     @m::column("averagePower")
     @g::view("server_average_power_sample", True, g::numeric_filters)
+    @edsl::measure_alias("server_average_power", "平均功率")
     @samples::field(
         average_power_statistics,
         [
@@ -77,6 +86,7 @@ type ServerDeviceKPI = struct {
     raw_project_id: domain::Reference(site::SiteById),
     @m::column("systemPower")
     @g::view("system_power", True, g::numeric_filters)
+    @edsl::measure_alias("server_system_power", "设备功率")
     @samples::field(
         power_statistics,
         [
@@ -89,6 +99,7 @@ type ServerDeviceKPI = struct {
     system_power: Option(Watts),
     @m::column("peakPower")
     @g::view("peak_power", True, g::numeric_filters)
+    @edsl::measure_alias("server_peak_power", "峰值功率")
     @samples::field(
         power_statistics,
         [

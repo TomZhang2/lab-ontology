@@ -4,9 +4,11 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   checkImportAgainstContract,
+  checkKnowledgeChinese,
   checkSourceLink,
   extractImportSignatureFromContract,
   extractImportSignatureFromWasm,
+  extractKnowledgeFromWasm,
   extractProviderSignatureFromCatalog,
   verifySqliteAgainstSignature,
 } from './lib/source-link.mjs';
@@ -99,11 +101,16 @@ function formatHumanSummary(result) {
     `Tables: ${summary.tablesInModel} model / ${summary.tablesInCatalog} catalog | Physical columns checked: ${summary.physicalColumnsChecked}`,
   );
   lines.push(
-    `Overrides active: ${summary.nonNullOverridesActive} | Stale entries: ${summary.staleEntries} | Enums matched: ${summary.enumColumnsMatched}/${summary.enumColumnsWithValues} (${summary.enumColumnsTotal} total)`,
+    `Overrides active: ${summary.nonNullOverridesActive} | Stale entries: ${summary.staleEntries} | Enums matched: ${summary.enumColumnsMatched}/${summary.enumColumnsWithValues} (${summary.enumColumnsTotal} total) | Unpublished: ${summary.unpublishedCatalogEnums} | Enum overrides: ${summary.enumOverridesActive} | Enum debt: ${summary.enumDebtActive}`,
   );
   lines.push(
     `Units: ${summary.unitColumnsMatched}/${summary.unitColumnsInSource} matched | Unit overrides: ${summary.unitOverridesActive} | Unit debt: ${summary.unitDebtActive} | Unit unconfirmed: ${summary.unitUnconfirmedActive} | Model-only: ${summary.modelOnlyUnits}`,
   );
+  if (summary.knowledgeChecked) {
+    lines.push(
+      `Knowledge CN: measures ${summary.measureCnMatched}/${summary.measureCnChecked} | enum values ${summary.enumValueCnMatched}/${summary.enumValueCnChecked} | dimensions ${summary.dimensionCnMatched ?? 0}/${summary.dimensionCnChecked ?? 0} | bool semantics ${summary.booleanSemanticsCnMatched ?? 0}/${summary.booleanSemanticsCnChecked ?? 0} | missing ${summary.missingCnInKnowledge ?? 0} | overrides ${summary.knowledgeCnOverridesActive ?? 0} | debt ${summary.knowledgeCnDebtActive ?? 0}`,
+    );
+  }
   if (sqlite) {
     lines.push(
       `SQLite check: ${sqlite.ok ? 'OK' : 'FAILED'} (${sqlite.checkedColumns} columns checked, ${sqlite.errors.length} errors)`,
@@ -165,7 +172,8 @@ function main() {
     process.exit(1);
   }
 
-  const wasmSig = opts.wasm ? extractImportSignatureFromWasm(readFileSync(resolve(opts.wasm))) : null;
+  const wasmBytes = opts.wasm ? readFileSync(resolve(opts.wasm)) : null;
+  const wasmSig = wasmBytes ? extractImportSignatureFromWasm(wasmBytes) : null;
   const contractSig = opts.contract
     ? extractImportSignatureFromContract(JSON.parse(readFileSync(resolve(opts.contract), 'utf8')))
     : null;
@@ -178,6 +186,12 @@ function main() {
   const linkResult = checkSourceLink(importSig, providerSig);
   const errors = [...linkResult.errors];
   const warnings = [...linkResult.warnings];
+
+  const knowledge = wasmBytes ? extractKnowledgeFromWasm(wasmBytes) : null;
+  const knowledgeResult = knowledge ? checkKnowledgeChinese(knowledge, providerSig) : null;
+  if (knowledgeResult) {
+    errors.push(...knowledgeResult.errors);
+  }
 
   const drift = wasmSig && contractSig ? checkImportAgainstContract(wasmSig, contractSig) : [];
   if (drift.length > 0) {
@@ -205,6 +219,8 @@ function main() {
     ok: errors.length === 0,
     summary: {
       ...linkResult.summary,
+      ...(knowledgeResult ? knowledgeResult.summary : {}),
+      staleEntries: linkResult.summary.staleEntries + (knowledgeResult?.summary.staleEntries ?? 0),
       errorCount: errors.length,
       errorsByCode,
       tablesWithErrors: [...tablesWithErrors].sort(),

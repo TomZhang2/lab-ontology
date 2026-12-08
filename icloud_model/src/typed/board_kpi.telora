@@ -44,6 +44,9 @@ type NetworkDeviceBoardKPI = struct {
     raw_project_id: domain::Reference(site::SiteById),
     @m::column("cpuUsage")
     @g::view("cpu_usage", True, g::numeric_filters)
+    @edsl::measure_alias("board_cpu_usage", "单板 CPU 利用率")
+    @edsl::measure_alias("board_cpu_usage_max", "单板 CPU 利用率最大值")
+    @edsl::measure_alias("board_cpu_usage_min", "单板 CPU 利用率最小值")
     @samples::field(
         metric::cpu_summary,
         [
@@ -56,6 +59,9 @@ type NetworkDeviceBoardKPI = struct {
     raw_cpu_usage: Option(metric::CpuUtilization),
     @m::column("memUsage")
     @g::view("mem_usage", True, g::numeric_filters)
+    @edsl::measure_alias("board_memory_usage", "单板内存利用率")
+    @edsl::measure_alias("board_memory_usage_max", "单板内存利用率最大值")
+    @edsl::measure_alias("board_memory_usage_min", "单板内存利用率最小值")
     @samples::field(
         metric::memory_summary,
         [

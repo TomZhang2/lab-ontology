@@ -8,16 +8,24 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 
 import {
+  GENERIC_CN_NOISE_NAMES,
+  MAX_CLOSED_ENUM_VALUES,
   SOURCE_UNIT_MAP,
   checkImportAgainstContract,
+  checkKnowledgeChinese,
   checkSourceLink,
   extractImportSignatureFromContract,
   extractImportSignatureFromWasm,
+  extractKnowledgeFromWasm,
   extractProviderSignatureFromCatalog,
+  isCheckableCnTerm,
+  isClosedCatalogEnum,
   mapSourceScalar,
   mapSourceUnit,
+  normalizeCnText,
   normalizeScalar,
   normalizeUnit,
+  parseBooleanValueSemantics,
   verifySqliteAgainstSignature,
 } from '../lib/source-link.mjs';
 
@@ -947,6 +955,11 @@ test('regression check on real icloud generation-contract, source_catalog, and s
   assert.equal(result.summary.nullabilityWidening, 0);
   assert.equal(result.summary.nullableFkOneCardinality, 0);
   assert.equal(result.summary.missingEnumWires, 0);
+  assert.equal(result.summary.enumColumnsWithValues, 81);
+  assert.equal(result.summary.enumColumnsMatched, 81);
+  assert.equal(result.summary.unpublishedCatalogEnums, 0);
+  assert.equal(result.summary.enumOverridesActive, 0);
+  assert.equal(result.summary.enumDebtActive, 0);
   assert.equal(result.ok, true);
   assert.deepEqual(result.errors, []);
   assert.deepEqual(result.warnings, []);
@@ -962,6 +975,13 @@ test('regression check on real icloud generation-contract, source_catalog, and s
     ['server_psu', 'redundancy_mode', 'Failover', 'ActiveStandby'],
     ['server_psu', 'redundancy_mode', 'N+1', 'NPlusOne'],
     ['server_psu', 'redundancy_mode', 'N+N', 'NPlusN'],
+    ['network_slot', 'function_type', 'FAN', 'Fan'],
+    ['network_slot', 'function_type', 'PWR', 'Pwr'],
+    ['network_slot', 'function_type', 'OTHER', 'Other'],
+    ['source_SYS_Chassis', 'model', '39', 'DiskEnclosure4uSas75'],
+    ['source_SYS_Chassis', 'model', '67', 'DiskEnclosure2uSas25'],
+    ['source_SYS_Chassis', 'model', '69', 'DiskEnclosure4uSas24'],
+    ['source_SYS_Chassis', 'model', '112', 'FourControllerEnclosure4u'],
   ];
   for (const [dataset, id, wire, member] of expectedMembers) {
     const dimension = contractJson.model.dimensions.find(d => d.dataset === dataset && d.id === id);
@@ -1008,6 +1028,11 @@ test('CLI check-source-link.mjs supports --json, --report-only, and exits 1 on e
   assert.equal(parsed.summary.unverifiedModelOnlyUnits, 0);
   assert.equal(parsed.summary.nullableFkOneCardinality, 0);
   assert.equal(parsed.summary.missingEnumWires, 0);
+  assert.equal(parsed.summary.enumColumnsWithValues, 81);
+  assert.equal(parsed.summary.enumColumnsMatched, 81);
+  assert.equal(parsed.summary.unpublishedCatalogEnums, 0);
+  assert.equal(parsed.summary.enumOverridesActive, 0);
+  assert.equal(parsed.summary.enumDebtActive, 0);
 
   const humanPassRun = runCli('--contract', contractPath);
   assert.equal(humanPassRun.status, 0, humanPassRun.stderr);
@@ -1058,6 +1083,1184 @@ test('CLI check-source-link.mjs supports --json, --report-only, and exits 1 on e
           e.column === 'capacity',
       ),
     );
+  } finally {
+    rmSync(workDir, { recursive: true, force: true });
+  }
+});
+
+test('Rule A (UNPUBLISHED_CATALOG_ENUM): detects bare String catalog enums, respects heuristics, and reconciles enum_overrides and legacy_enum_debt', () => {
+  assert.equal(MAX_CLOSED_ENUM_VALUES, 64);
+
+  // Heuristic exclusions via isClosedCatalogEnum
+  assert.equal(isClosedCatalogEnum(null), false);
+  assert.equal(
+    isClosedCatalogEnum({ enumSource: 'dte.enum.values', enumEntries: [] }),
+    false,
+  );
+  assert.equal(
+    isClosedCatalogEnum({
+      enumSource: 'dte.enum.values',
+      enumEntries: [
+        { value: '-1', valueDesc: '--', valueDescCn: '--' },
+        { value: '', valueDesc: 'N/A', valueDescCn: 'n/a' },
+      ],
+    }),
+    false,
+  );
+  assert.equal(
+    isClosedCatalogEnum({
+      enumSource: 'dte.enum.values',
+      enumEntries: [
+        { value: '1', valueDesc: 'A', valueDescCn: '--' },
+        { value: '2', valueDesc: 'B', valueDescCn: '' },
+      ],
+    }),
+    false,
+  );
+  assert.equal(
+    isClosedCatalogEnum({
+      enumSource: 'dte.enum.values',
+      enumEntries: [{ value: '1', valueDesc: 'OLT', valueDescCn: 'OLT' }],
+    }),
+    true,
+  );
+  assert.equal(
+    isClosedCatalogEnum({
+      enumSource: 'dte.enum.values',
+      enumEntries: [
+        { value: '-1', valueDesc: '--', valueDescCn: '--' },
+        { value: '1', valueDesc: '2.4G', valueDescCn: '2.4G' },
+      ],
+    }),
+    true,
+  );
+  assert.equal(
+    isClosedCatalogEnum({
+      enumSource: 'dte.enum.values',
+      enumEntries: Array.from({ length: 65 }, (_, i) => ({
+        value: String(i),
+        valueDesc: `v${i}`,
+        valueDescCn: `值${i}`,
+      })),
+    }),
+    false,
+  );
+  assert.equal(
+    isClosedCatalogEnum({
+      enumSource: 'type.symbols',
+      enumEntries: [{ value: 'A', valueDesc: 'A', valueDescCn: null }],
+    }),
+    true,
+  );
+  assert.equal(
+    isClosedCatalogEnum({
+      enumSource: 'enum_recoveries',
+      enumEntries: [{ value: '1', valueDesc: 'up', valueDescCn: null }],
+    }),
+    true,
+  );
+
+  const makeImport = (withWires = false) => ({
+    datasets: [
+      {
+        id: 'ds_enum',
+        table: 'T_ENUM',
+        grain: ['id'],
+        fields: [
+          { name: 'id', column: 'id', scalar: 'String', nullable: false },
+          { name: 'func_type', column: 'func_type', scalar: 'String', nullable: true },
+          { name: 'empty_enum', column: 'empty_enum', scalar: 'String', nullable: true },
+          { name: 'sentinel_enum', column: 'sentinel_enum', scalar: 'String', nullable: true },
+          { name: 'no_cn_enum', column: 'no_cn_enum', scalar: 'String', nullable: true },
+          { name: 'big_enum', column: 'big_enum', scalar: 'String', nullable: true },
+          { name: 'override_col', column: 'override_col', scalar: 'String', nullable: true },
+          { name: 'debt_col', column: 'debt_col', scalar: 'String', nullable: true },
+          { name: 'already_pub', column: 'already_pub', scalar: 'String', nullable: true },
+        ],
+        roles: [],
+      },
+    ],
+    dimensions: [
+      ...(withWires
+        ? [
+            {
+              dataset: 'ds_enum',
+              id: 'func_type',
+              column: 'func_type',
+              halfOpen: false,
+              wires: ['FAN', 'PWR', 'OTHER'],
+            },
+          ]
+        : []),
+      {
+        dataset: 'ds_enum',
+        id: 'already_pub',
+        column: 'already_pub',
+        halfOpen: false,
+        wires: ['X', 'Y'],
+      },
+    ],
+    relations: [],
+  });
+
+  const makeCatalog = () => ({
+    datasets: [
+      {
+        table: 'T_ENUM',
+        fields: [
+          { name: 'id', type: { type: 'string' }, nullable: 'N', isPK: 'Y', properties: {} },
+          {
+            name: 'func_type',
+            type: { type: 'string' },
+            nullable: 'Y',
+            isPK: 'N',
+            properties: {
+              'dte.enum.values': JSON.stringify([
+                { value: 'FAN', valueDesc: 'FAN', valueDesc_cn: '风扇' },
+                { value: 'PWR', valueDesc: 'PWR', valueDesc_cn: '电源' },
+                { value: 'OTHER', valueDesc: 'OTHER', valueDesc_cn: '其他' },
+              ]),
+            },
+          },
+          {
+            name: 'empty_enum',
+            type: { type: 'string' },
+            nullable: 'Y',
+            isPK: 'N',
+            properties: { 'dte.enum.values': '[]' },
+          },
+          {
+            name: 'sentinel_enum',
+            type: { type: 'string' },
+            nullable: 'Y',
+            isPK: 'N',
+            properties: {
+              'dte.enum.values': JSON.stringify([{ value: '-1', valueDesc: '--', valueDesc_cn: '--' }]),
+            },
+          },
+          {
+            name: 'no_cn_enum',
+            type: { type: 'string' },
+            nullable: 'Y',
+            isPK: 'N',
+            properties: {
+              'dte.enum.values': JSON.stringify([
+                { value: '1', valueDesc: 'A', valueDesc_cn: 'N/A' },
+                { value: '2', valueDesc: 'B', valueDesc_cn: '' },
+              ]),
+            },
+          },
+          {
+            name: 'big_enum',
+            type: { type: 'string' },
+            nullable: 'Y',
+            isPK: 'N',
+            properties: {
+              'dte.enum.values': JSON.stringify(
+                Array.from({ length: 65 }, (_, i) => ({
+                  value: String(i),
+                  valueDesc: `v${i}`,
+                  valueDesc_cn: `项${i}`,
+                })),
+              ),
+            },
+          },
+          {
+            name: 'override_col',
+            type: { type: 'string' },
+            nullable: 'Y',
+            isPK: 'N',
+            properties: {
+              'dte.enum.values': JSON.stringify([{ value: '1', valueDesc: 'up', valueDesc_cn: '正常' }]),
+            },
+          },
+          {
+            name: 'debt_col',
+            type: { type: 'string' },
+            nullable: 'Y',
+            isPK: 'N',
+            properties: {
+              'dte.enum.values': JSON.stringify([{ value: '1', valueDesc: 'up', valueDesc_cn: '正常' }]),
+            },
+          },
+          {
+            name: 'already_pub',
+            type: { type: 'enum', symbols: ['X', 'Y'] },
+            nullable: 'Y',
+            isPK: 'N',
+            properties: {},
+          },
+          {
+            name: 'unmodeled_enum',
+            type: { type: 'enum', symbols: ['U1', 'U2'] },
+            nullable: 'Y',
+            isPK: 'N',
+            properties: {},
+          },
+        ],
+      },
+    ],
+  });
+
+  // 1. Bare String model with unpublished 3-value enum fails with UNPUBLISHED_CATALOG_ENUM (and 0 MISSING_ENUM_WIRE)
+  const bareProvider = extractProviderSignatureFromCatalog(makeCatalog(), {});
+  const bareFail = checkSourceLink(makeImport(false), bareProvider);
+  assert.equal(bareFail.ok, false);
+  assert.equal(bareFail.summary.missingEnumWires, 0);
+  assert.equal(bareFail.summary.unpublishedCatalogEnums, 3);
+  const funcErr = bareFail.errors.find(
+    (e) => e.code === 'UNPUBLISHED_CATALOG_ENUM' && e.column === 'func_type',
+  );
+  assert.ok(funcErr);
+  assert.deepEqual(funcErr.catalogWires, ['FAN', 'PWR', 'OTHER']);
+  assert.equal(funcErr.valueCount, 3);
+  assert.deepEqual(funcErr.datasets, ['ds_enum']);
+
+  // 2. Adding wires for func_type resolves func_type; overrides & debt cover override_col & debt_col
+  const ledgerProvider = extractProviderSignatureFromCatalog(makeCatalog(), {
+    enum_overrides: {
+      'T_ENUM.override_col': { reason: 'active enum override' },
+    },
+    legacy_enum_debt: {
+      'T_ENUM.debt_col': { reason: 'active enum debt' },
+    },
+  });
+  const passResult = checkSourceLink(makeImport(true), ledgerProvider);
+  assert.equal(passResult.ok, true);
+  assert.equal(passResult.summary.unpublishedCatalogEnums, 0);
+  assert.equal(passResult.summary.enumOverridesActive, 1);
+  assert.equal(passResult.summary.enumDebtActive, 1);
+  assert.equal(passResult.summary.staleEntries, 0);
+
+  // 3. Stale enum_overrides and legacy_enum_debt diagnostics
+  const staleProvider = extractProviderSignatureFromCatalog(makeCatalog(), {
+    enum_overrides: {
+      'T_ENUM.override_col': { reason: 'active' },
+      'T_ENUM.ghost_col': { reason: 'missing from catalog' },
+      'T_ENUM.unmodeled_enum': { reason: 'missing from model' },
+      'T_ENUM.sentinel_enum': { reason: 'not a closed enum' },
+      'T_ENUM.already_pub': { reason: 'already published' },
+    },
+    legacy_enum_debt: {
+      'T_ENUM.override_col': { reason: 'overlaps override' },
+      'T_ENUM.func_type': { reason: 'already published' },
+    },
+  });
+  const staleResult = checkSourceLink(makeImport(true), staleProvider);
+  assert.equal(staleResult.ok, false);
+  assert.equal(staleResult.summary.enumOverridesActive, 1);
+  assert.equal(staleResult.summary.enumDebtActive, 0);
+  assert.equal(staleResult.summary.staleEntries, 6);
+
+  const staleOverrides = new Map(
+    staleResult.errors.filter((e) => e.code === 'STALE_ENUM_OVERRIDE').map((e) => [e.key, e.reason]),
+  );
+  assert.equal(staleOverrides.get('T_ENUM.ghost_col'), 'column missing from source catalog');
+  assert.equal(staleOverrides.get('T_ENUM.unmodeled_enum'), 'column no longer exists in model');
+  assert.equal(staleOverrides.get('T_ENUM.sentinel_enum'), 'catalog column is not a closed enum');
+  assert.equal(staleOverrides.get('T_ENUM.already_pub'), 'model already publishes enum wires');
+
+  const staleDebt = new Map(
+    staleResult.errors.filter((e) => e.code === 'STALE_ENUM_DEBT').map((e) => [e.key, e.reason]),
+  );
+  assert.equal(staleDebt.get('T_ENUM.override_col'), 'already covered by enum_overrides');
+  assert.equal(staleDebt.get('T_ENUM.func_type'), 'model already publishes enum wires');
+});
+
+test('Rule B (MISSING_CN_IN_KNOWLEDGE): validates measure & enum Chinese aliases against real ontology/src/knowledge.js', () => {
+  assert.equal(GENERIC_CN_NOISE_NAMES.has('ID'), true);
+  assert.equal(GENERIC_CN_NOISE_NAMES.has('名称'), true);
+  assert.equal(normalizeCnText(' 设备 功率 '), '设备功率');
+  assert.equal(isCheckableCnTerm('ID'), false);
+  assert.equal(isCheckableCnTerm('名称'), false);
+  assert.equal(isCheckableCnTerm('OLT'), false);
+  assert.equal(isCheckableCnTerm('设备功率'), true);
+
+  const knowledgeProgram = readFileSync(join(WORKTREE_ROOT, 'ontology/src/knowledge.js'), 'utf8');
+  const buildPublicationData = ({
+    measureAlias = null,
+    variantNames = { Up: ['Up'], Down: ['Down'] },
+  } = {}) => ({
+    revision: 'test-v1',
+    instructions: [
+      [
+        'types',
+        [
+          {
+            id: 'test::PortStatus',
+            name: 'test::PortStatus',
+            kind: 'Enum',
+            inline: false,
+            representation: 'String',
+            arguments: [],
+            field_types: [],
+            dependencies: ['String'],
+            reverse_references: false,
+            unit: null,
+            calculations: null,
+            variants: [
+              { name: 'Up', names: variantNames.Up, payload: null },
+              { name: 'Down', names: variantNames.Down, payload: null },
+            ],
+          },
+        ],
+      ],
+      [
+        'field_types',
+        [
+          { id: 'String', text: 'String', references: [] },
+          { id: 'Float', text: 'Float', references: [] },
+          {
+            id: 'test::PortStatus',
+            text: 'types/test%3A%3APortStatus',
+            references: ['types/test%3A%3APortStatus'],
+          },
+        ],
+      ],
+      [
+        'dataset',
+        {
+          id: 'ds_kpi',
+          source: 'T_KPI',
+          grain: ['id'],
+          clock: null,
+          kind: 'Metric',
+          scope: [],
+          references: [],
+          subjects: [],
+          roles: [],
+          description: null,
+          fields: [
+            {
+              name: 'id',
+              column: 'id',
+              type: 'String',
+              storage_type: 'String',
+              nullable: false,
+              key: true,
+              reference_ids: [],
+              roles: [],
+              time: null,
+              unit: null,
+              valid_count: null,
+            },
+            {
+              name: 'label_name',
+              column: 'label_name',
+              type: 'String',
+              storage_type: 'String',
+              nullable: true,
+              key: false,
+              reference_ids: [],
+              roles: [],
+              time: null,
+              unit: null,
+              valid_count: null,
+            },
+            {
+              name: 'port_status',
+              column: 'port_status',
+              type: 'test::PortStatus',
+              storage_type: 'String',
+              nullable: true,
+              key: false,
+              reference_ids: [],
+              roles: [],
+              time: null,
+              unit: null,
+              valid_count: null,
+            },
+            {
+              name: 'system_power',
+              column: 'system_power',
+              type: 'Float',
+              storage_type: 'Float',
+              nullable: true,
+              key: false,
+              reference_ids: [],
+              roles: [],
+              time: null,
+              unit: null,
+              valid_count: null,
+            },
+          ],
+          bindings: [],
+          domains: [
+            {
+              id: 'port_status',
+              input: {
+                op: 'column',
+                input: { name: 'port_status', nullable: true, type: 'test::PortStatus' },
+              },
+              nullable: true,
+              projectable: true,
+              filters: ['Eq'],
+              definition: { type: 'test::PortStatus', wire: 'String', order: [] },
+            },
+          ],
+          samples: [
+            {
+              definition: {
+                name: 'power_stats',
+                type: 'Float',
+                mean_type: 'Float',
+                primary: 'Mean',
+                summaries: [],
+              },
+              field: 'system_power',
+              nullable: true,
+              names: [{ publish: 'system_power_avg', statistic: 'Mean' }],
+            },
+          ],
+          member_texts: [],
+          member_aliases: measureAlias
+            ? [{ kind: 'Measure', id: 'system_power_avg', label: measureAlias }]
+            : [],
+        },
+      ],
+      [
+        'capabilities',
+        {
+          dimensions: [
+            {
+              dataset: 'ds_kpi',
+              id: 'port_status',
+              field: 'port_status',
+              half_open: false,
+              canonical_values: [
+                { id: 'Up', label: 'Up', wires: [{ Text: '1' }] },
+                { id: 'Down', label: 'Down', wires: [{ Text: '2' }] },
+              ],
+            },
+          ],
+          measures: [
+            {
+              dataset: 'ds_kpi',
+              id: 'system_power_avg',
+              anchor_field: 'system_power',
+              aggregate: 'Avg',
+              computed: null,
+              observation_count: null,
+              predicate: null,
+              sampling: null,
+              statistics: null,
+            },
+          ],
+          relations: [],
+          links: [],
+        },
+      ],
+      ['relations', { relations: [], alternatives: [] }],
+    ],
+  });
+
+  const runKnowledge = (data) => new Function('data', knowledgeProgram)(data);
+
+  const makeCatalog = () => ({
+    datasets: [
+      {
+        table: 'T_KPI',
+        fields: [
+          {
+            name: 'id',
+            columnType: 'dimension',
+            businessName_cn: 'ID',
+            type: { type: 'string' },
+            nullable: 'N',
+            isPK: 'Y',
+            properties: {},
+          },
+          {
+            name: 'label_name',
+            columnType: 'measure',
+            businessName_cn: '名称',
+            type: { type: 'double' },
+            nullable: 'Y',
+            isPK: 'N',
+            properties: {},
+          },
+          {
+            name: 'port_status',
+            columnType: 'dimension',
+            businessName_cn: '端口状态',
+            type: { type: 'string' },
+            nullable: 'Y',
+            isPK: 'N',
+            properties: {
+              'dte.enum.values': JSON.stringify([
+                { value: '1', valueDesc: 'up', valueDesc_cn: '正常' },
+                { value: '2', valueDesc: 'down', valueDesc_cn: '故障' },
+              ]),
+            },
+          },
+          {
+            name: 'system_power',
+            columnType: 'measure',
+            businessName_cn: '设备功率',
+            type: { type: 'double' },
+            nullable: 'Y',
+            isPK: 'N',
+            properties: {},
+          },
+        ],
+      },
+    ],
+  });
+
+  // 1. Missing both measure CN alias and enum value CN aliases
+  const missingBoth = checkKnowledgeChinese(
+    runKnowledge(buildPublicationData()),
+    extractProviderSignatureFromCatalog(makeCatalog(), {}),
+  );
+  assert.equal(missingBoth.ok, false);
+  assert.equal(missingBoth.summary.measureCnChecked, 1);
+  assert.equal(missingBoth.summary.measureCnMatched, 0);
+  assert.equal(missingBoth.summary.enumValueCnChecked, 2);
+  assert.equal(missingBoth.summary.enumValueCnMatched, 0);
+  assert.equal(missingBoth.summary.missingCnInKnowledge, 2);
+
+  const measureErr = missingBoth.errors.find(
+    (e) => e.code === 'MISSING_CN_IN_KNOWLEDGE' && e.kind === 'measure',
+  );
+  assert.ok(measureErr);
+  assert.equal(measureErr.column, 'system_power');
+  assert.equal(measureErr.expectedCn, '设备功率');
+  assert.deepEqual(measureErr.members, ['ds_kpi.system_power_avg']);
+
+  const enumErr = missingBoth.errors.find(
+    (e) => e.code === 'MISSING_CN_IN_KNOWLEDGE' && e.kind === 'enum_value',
+  );
+  assert.ok(enumErr);
+  assert.equal(enumErr.column, 'port_status');
+  assert.deepEqual(enumErr.missingValues, [
+    { wire: '1', expectedCn: '正常' },
+    { wire: '2', expectedCn: '故障' },
+  ]);
+
+  // 2. Adding Chinese measure alias and Chinese variant names makes it pass
+  const aligned = checkKnowledgeChinese(
+    runKnowledge(
+      buildPublicationData({
+        measureAlias: '平均设备功率',
+        variantNames: { Up: ['Up', '正常'], Down: ['Down', '故障'] },
+      }),
+    ),
+    extractProviderSignatureFromCatalog(makeCatalog(), {}),
+  );
+  assert.equal(aligned.ok, true);
+  assert.equal(aligned.summary.measureCnChecked, 1);
+  assert.equal(aligned.summary.measureCnMatched, 1);
+  assert.equal(aligned.summary.enumValueCnChecked, 2);
+  assert.equal(aligned.summary.enumValueCnMatched, 2);
+  assert.equal(aligned.summary.missingCnInKnowledge, 0);
+
+  // 3. knowledge_cn_overrides & legacy_knowledge_cn_debt exemptions and stale/wrong-kind/overlap checks
+  const exempted = checkKnowledgeChinese(
+    runKnowledge(buildPublicationData()),
+    extractProviderSignatureFromCatalog(makeCatalog(), {
+      knowledge_cn_overrides: {
+        'T_KPI.system_power': { kind: 'measure', reason: 'exempted measure' },
+      },
+      legacy_knowledge_cn_debt: {
+        'T_KPI.port_status': { kind: 'enum_value', reason: 'legacy enum debt' },
+      },
+    }),
+  );
+  assert.equal(exempted.ok, true);
+  assert.equal(exempted.summary.knowledgeCnOverridesActive, 1);
+  assert.equal(exempted.summary.knowledgeCnDebtActive, 1);
+  assert.equal(exempted.summary.staleEntries, 0);
+
+  const staleLedger = checkKnowledgeChinese(
+    runKnowledge(
+      buildPublicationData({
+        measureAlias: '设备功率',
+      }),
+    ),
+    extractProviderSignatureFromCatalog(makeCatalog(), {
+      knowledge_cn_overrides: {
+        'T_KPI.system_power': { kind: 'measure', reason: 'stale: already covered' },
+        'T_KPI.port_status': { kind: 'measure', reason: 'stale: wrong kind' },
+        'T_KPI.ghost': { kind: 'measure', reason: 'stale: missing from catalog' },
+      },
+      legacy_knowledge_cn_debt: {
+        'T_KPI.port_status': { kind: 'enum_value', reason: 'stale: overlaps override' },
+        'T_KPI.label_name': { kind: 'measure', reason: 'stale: noise name' },
+      },
+    }),
+  );
+  assert.equal(staleLedger.ok, false);
+  assert.equal(staleLedger.summary.staleEntries, 5);
+  assert.equal(staleLedger.summary.missingCnInKnowledge, 1); // port_status uncovered due to wrong kind
+  const staleOverrideReasons = new Map(
+    staleLedger.errors
+      .filter((e) => e.code === 'STALE_KNOWLEDGE_CN_OVERRIDE')
+      .map((e) => [e.key, e.reason]),
+  );
+  assert.equal(
+    staleOverrideReasons.get('T_KPI.system_power'),
+    'knowledge already covers source Chinese labels',
+  );
+  assert.equal(
+    staleOverrideReasons.get('T_KPI.port_status'),
+    'entry kind "measure" does not match actual "enum_value"',
+  );
+  assert.equal(staleOverrideReasons.get('T_KPI.ghost'), 'column missing from source catalog');
+
+  const staleDebtReasons = new Map(
+    staleLedger.errors
+      .filter((e) => e.code === 'STALE_KNOWLEDGE_CN_DEBT')
+      .map((e) => [e.key, e.reason]),
+  );
+  assert.equal(
+    staleDebtReasons.get('T_KPI.port_status'),
+    'already covered by knowledge_cn_overrides',
+  );
+  assert.equal(
+    staleDebtReasons.get('T_KPI.label_name'),
+    'column has no checkable Chinese measure or enum dimension in knowledge',
+  );
+});
+
+test('parseBooleanValueSemantics parses {true, false} labels and rejects invalid inputs', () => {
+  assert.deepEqual(
+    parseBooleanValueSemantics('是否子卡，区分单板与子卡；枚举及其业务含义：{true :\'子卡\',false:\'单板\'}'),
+    { trueLabel: '子卡', falseLabel: '单板' },
+  );
+  assert.deepEqual(
+    parseBooleanValueSemantics('{ false : "停用" , true : "启用" }'),
+    { trueLabel: '启用', falseLabel: '停用' },
+  );
+  assert.deepEqual(
+    parseBooleanValueSemantics("{true: ' 是 ', false: ' 否 '}"),
+    { trueLabel: '是', falseLabel: '否' },
+  );
+  assert.equal(parseBooleanValueSemantics(null), null);
+  assert.equal(parseBooleanValueSemantics(undefined), null);
+  assert.equal(parseBooleanValueSemantics(''), null);
+  assert.equal(parseBooleanValueSemantics('是否端口'), null);
+  assert.equal(parseBooleanValueSemantics("{true: '是'}"), null);
+  assert.equal(parseBooleanValueSemantics("{true: '', false: '否'}"), null);
+  assert.equal(parseBooleanValueSemantics("{not_true: 'a', false: 'b'}"), null);
+});
+
+test('checkKnowledgeChinese enforces strict CJK matching on enum values, boolean_semantics gate, and dimensionCn metrics', () => {
+  const knowledgeProgram = readFileSync(join(WORKTREE_ROOT, 'ontology/src/knowledge.js'), 'utf8');
+  const runKnowledge = (data) => new Function('data', knowledgeProgram)(data);
+
+  const buildData = ({
+    variantNames = { Lldp: ['Lldp'], Sas: ['Sas'] },
+    cardAliases = [],
+    cardText = null,
+    portNameAlias = null,
+  } = {}) => ({
+    revision: 'strict-bool-test-v1',
+    instructions: [
+      [
+        'types',
+        [
+          {
+            id: 'test::LinkOrDisk',
+            name: 'test::LinkOrDisk',
+            kind: 'Enum',
+            inline: false,
+            representation: 'String',
+            arguments: [],
+            field_types: [],
+            dependencies: ['String'],
+            reverse_references: false,
+            unit: null,
+            calculations: null,
+            variants: [
+              { name: 'Lldp', names: variantNames.Lldp, payload: null },
+              { name: 'Sas', names: variantNames.Sas, payload: null },
+            ],
+          },
+        ],
+      ],
+      [
+        'field_types',
+        [
+          { id: 'String', text: 'String', references: [] },
+          { id: 'Bool', text: 'Bool', references: [] },
+          {
+            id: 'test::LinkOrDisk',
+            text: 'types/test%3A%3ALinkOrDisk',
+            references: ['types/test%3A%3ALinkOrDisk'],
+          },
+        ],
+      ],
+      [
+        'dataset',
+        {
+          id: 'ds_slot',
+          source: 'T_SLOT',
+          grain: ['id'],
+          clock: null,
+          kind: 'Entity',
+          scope: [],
+          references: [],
+          subjects: [],
+          roles: [],
+          description: null,
+          fields: [
+            {
+              name: 'id',
+              column: 'id',
+              type: 'String',
+              storage_type: 'String',
+              nullable: false,
+              key: true,
+              reference_ids: [],
+              roles: [],
+              time: null,
+              unit: null,
+              valid_count: null,
+            },
+            {
+              name: 'link_type',
+              column: 'link_type',
+              type: 'test::LinkOrDisk',
+              storage_type: 'String',
+              nullable: true,
+              key: false,
+              reference_ids: [],
+              roles: [],
+              time: null,
+              unit: null,
+              valid_count: null,
+            },
+            {
+              name: 'is_daughter_card',
+              column: 'is_daughter_card',
+              type: 'Bool',
+              storage_type: 'Bool',
+              nullable: false,
+              key: false,
+              reference_ids: [],
+              roles: [],
+              time: null,
+              unit: null,
+              valid_count: null,
+            },
+            {
+              name: 'port_name',
+              column: 'port_name',
+              type: 'String',
+              storage_type: 'String',
+              nullable: true,
+              key: false,
+              reference_ids: [],
+              roles: [],
+              time: null,
+              unit: null,
+              valid_count: null,
+            },
+          ],
+          bindings: [],
+          domains: [
+            {
+              id: 'link_type',
+              input: {
+                op: 'column',
+                input: { name: 'link_type', nullable: true, type: 'test::LinkOrDisk' },
+              },
+              nullable: true,
+              projectable: true,
+              filters: ['Eq'],
+              definition: { type: 'test::LinkOrDisk', wire: 'String', order: [] },
+            },
+          ],
+          samples: [],
+          member_texts: cardText
+            ? [{ kind: 'Dimension', id: 'is_daughter_card', text: cardText }]
+            : [],
+          member_aliases: [
+            ...cardAliases.map((label) => ({ kind: 'Dimension', id: 'is_daughter_card', label })),
+            ...(portNameAlias ? [{ kind: 'Dimension', id: 'port_name', label: portNameAlias }] : []),
+          ],
+        },
+      ],
+      [
+        'capabilities',
+        {
+          dimensions: [
+            {
+              dataset: 'ds_slot',
+              id: 'link_type',
+              field: 'link_type',
+              half_open: false,
+              canonical_values: [
+                { id: 'Lldp', label: 'Lldp', wires: [{ Text: '1' }] },
+                { id: 'Sas', label: 'Sas', wires: [{ Text: 'sas_disk' }] },
+              ],
+            },
+            {
+              dataset: 'ds_slot',
+              id: 'is_daughter_card',
+              field: 'is_daughter_card',
+              half_open: false,
+              canonical_values: [],
+            },
+            {
+              dataset: 'ds_slot',
+              id: 'port_name',
+              field: 'port_name',
+              half_open: false,
+              canonical_values: [],
+            },
+          ],
+          measures: [],
+          relations: [],
+          links: [],
+        },
+      ],
+      ['relations', { relations: [], alternatives: [] }],
+    ],
+  });
+
+  const makeCatalog = () => ({
+    datasets: [
+      {
+        table: 'T_SLOT',
+        fields: [
+          {
+            name: 'id',
+            columnType: 'dimension',
+            businessName_cn: 'ID',
+            type: { type: 'string' },
+            nullable: 'N',
+            isPK: 'Y',
+            properties: {},
+          },
+          {
+            name: 'link_type',
+            columnType: 'dimension',
+            businessName_cn: '发现类型',
+            type: { type: 'string' },
+            nullable: 'Y',
+            isPK: 'N',
+            properties: {
+              'dte.enum.values': JSON.stringify([
+                { value: '1', valueDesc: 'LLDP', valueDesc_cn: 'LLDP发现' },
+                { value: 'sas_disk', valueDesc: 'SAS', valueDesc_cn: 'SAS盘' },
+              ]),
+            },
+          },
+          {
+            name: 'is_daughter_card',
+            columnType: 'dimension',
+            businessName_cn: '是否子卡',
+            description_cn: "是否子卡，区分单板与子卡；枚举及其业务含义：{true :'子卡',false:'单板'}",
+            type: { type: 'boolean' },
+            nullable: 'N',
+            isPK: 'N',
+            properties: {},
+          },
+          {
+            name: 'port_name',
+            columnType: 'dimension',
+            businessName_cn: '端口名称',
+            type: { type: 'string' },
+            nullable: 'Y',
+            isPK: 'N',
+            properties: {},
+          },
+        ],
+      },
+    ],
+  });
+
+  // 1. English-only Lldp/Sas must fail strict CJK matching; Bool without labels fails boolean_semantics
+  const failRes = checkKnowledgeChinese(
+    runKnowledge(buildData()),
+    extractProviderSignatureFromCatalog(makeCatalog(), {}),
+  );
+  assert.equal(failRes.ok, false);
+  assert.equal(failRes.summary.enumValueCnChecked, 2);
+  assert.equal(failRes.summary.enumValueCnMatched, 0);
+  assert.equal(failRes.summary.dimensionCnChecked, 3);
+  assert.equal(failRes.summary.dimensionCnMatched, 0);
+  assert.equal(failRes.summary.booleanSemanticsCnChecked, 1);
+  assert.equal(failRes.summary.booleanSemanticsCnMatched, 0);
+  assert.equal(failRes.summary.missingCnInKnowledge, 2);
+
+  const enumGap = failRes.errors.find(
+    (e) => e.code === 'MISSING_CN_IN_KNOWLEDGE' && e.kind === 'enum_value',
+  );
+  assert.deepEqual(enumGap.missingValues, [
+    { wire: '1', expectedCn: 'LLDP发现' },
+    { wire: 'sas_disk', expectedCn: 'SAS盘' },
+  ]);
+
+  const boolGap = failRes.errors.find(
+    (e) => e.code === 'MISSING_CN_IN_KNOWLEDGE' && e.kind === 'boolean_semantics',
+  );
+  assert.ok(boolGap);
+  assert.equal(boolGap.column, 'is_daughter_card');
+  assert.deepEqual(boolGap.missingTerms, ['是否子卡', '子卡', '单板']);
+  assert.deepEqual(boolGap.expectedSemantics, { trueLabel: '子卡', falseLabel: '单板' });
+  assert.deepEqual(boolGap.dimensions, ['ds_slot.is_daughter_card']);
+
+  // 2. Adding Chinese variant names + dimension_description/alias resolves enum_value and boolean_semantics
+  const passRes = checkKnowledgeChinese(
+    runKnowledge(
+      buildData({
+        variantNames: { Lldp: ['Lldp', 'LLDP发现'], Sas: ['Sas', 'SAS盘'] },
+        cardAliases: ['是否子卡'],
+        cardText: { label: '是否子卡', summary: '区分单板与子卡（true=子卡，false=单板）' },
+        portNameAlias: '端口名称',
+      }),
+    ),
+    extractProviderSignatureFromCatalog(makeCatalog(), {}),
+  );
+  assert.equal(passRes.ok, true);
+  assert.equal(passRes.summary.enumValueCnChecked, 2);
+  assert.equal(passRes.summary.enumValueCnMatched, 2);
+  assert.equal(passRes.summary.dimensionCnChecked, 3);
+  assert.equal(passRes.summary.dimensionCnMatched, 2); // is_daughter_card + port_name
+  assert.equal(passRes.summary.booleanSemanticsCnChecked, 1);
+  assert.equal(passRes.summary.booleanSemanticsCnMatched, 1);
+  assert.equal(passRes.summary.missingCnInKnowledge, 0);
+
+  // 3. legacy_knowledge_cn_debt supports boolean_semantics and detects stale entries when resolved
+  const debtRes = checkKnowledgeChinese(
+    runKnowledge(
+      buildData({
+        variantNames: { Lldp: ['Lldp', 'LLDP发现'], Sas: ['Sas', 'SAS盘'] },
+      }),
+    ),
+    extractProviderSignatureFromCatalog(makeCatalog(), {
+      legacy_knowledge_cn_debt: {
+        'T_SLOT.is_daughter_card': { kind: 'boolean_semantics', reason: 'pending bool doc' },
+      },
+    }),
+  );
+  assert.equal(debtRes.ok, true);
+  assert.equal(debtRes.summary.knowledgeCnDebtActive, 1);
+  assert.equal(debtRes.summary.staleEntries, 0);
+
+  const staleDebtRes = checkKnowledgeChinese(
+    runKnowledge(
+      buildData({
+        variantNames: { Lldp: ['Lldp', 'LLDP发现'], Sas: ['Sas', 'SAS盘'] },
+        cardAliases: ['是否子卡', '子卡', '单板'],
+      }),
+    ),
+    extractProviderSignatureFromCatalog(makeCatalog(), {
+      legacy_knowledge_cn_debt: {
+        'T_SLOT.is_daughter_card': { kind: 'boolean_semantics', reason: 'already fixed' },
+      },
+    }),
+  );
+  assert.equal(staleDebtRes.ok, false);
+  assert.equal(staleDebtRes.summary.staleEntries, 1);
+  assert.equal(staleDebtRes.errors[0].code, 'STALE_KNOWLEDGE_CN_DEBT');
+  assert.equal(staleDebtRes.errors[0].reason, 'knowledge already covers source Chinese labels');
+});
+
+test('CLI check-source-link.mjs runs Rule A and Rule B on Wasm with embedded ontology.knowledge program', () => {
+  const knowledgeProgram = readFileSync(join(WORKTREE_ROOT, 'ontology/src/knowledge.js'), 'utf8');
+  const cliPath = join(WORKTREE_ROOT, 'scripts/check-source-link.mjs');
+  const workDir = mkdtempSync(join(tmpdir(), 'source-link-knowledge-cli-'));
+
+  try {
+    const makeBuildInfo = ({ withMeasureAlias = false } = {}) => ({
+      entries: {
+        'ontology.knowledge': {
+          program: knowledgeProgram,
+          data: {
+            revision: 'cli-test-v1',
+            instructions: [
+              ['types', []],
+              [
+                'field_types',
+                [
+                  { id: 'String', text: 'String', references: [] },
+                  { id: 'Float', text: 'Float', references: [] },
+                ],
+              ],
+              [
+                'dataset',
+                {
+                  id: 'ds_cli',
+                  source: 'T_CLI',
+                  grain: ['id'],
+                  clock: null,
+                  kind: 'Metric',
+                  scope: [],
+                  references: [],
+                  subjects: [],
+                  roles: [],
+                  description: null,
+                  fields: [
+                    {
+                      name: 'id',
+                      column: 'id',
+                      type: 'String',
+                      storage_type: 'String',
+                      nullable: false,
+                      key: true,
+                      reference_ids: [],
+                      roles: [],
+                      time: null,
+                      unit: null,
+                      valid_count: null,
+                    },
+                    {
+                      name: 'power',
+                      column: 'power',
+                      type: 'Float',
+                      storage_type: 'Float',
+                      nullable: true,
+                      key: false,
+                      reference_ids: [],
+                      roles: [],
+                      time: null,
+                      unit: null,
+                      valid_count: null,
+                    },
+                  ],
+                  bindings: [],
+                  domains: [],
+                  samples: [
+                    {
+                      definition: {
+                        name: 'power_stats',
+                        type: 'Float',
+                        mean_type: 'Float',
+                        primary: 'Mean',
+                        summaries: [],
+                      },
+                      field: 'power',
+                      nullable: true,
+                      names: [{ publish: 'power_avg', statistic: 'Mean' }],
+                    },
+                  ],
+                  member_texts: [],
+                  member_aliases: withMeasureAlias
+                    ? [{ kind: 'Measure', id: 'power_avg', label: '设备功率' }]
+                    : [],
+                },
+              ],
+              [
+                'capabilities',
+                {
+                  dimensions: [],
+                  measures: [
+                    {
+                      dataset: 'ds_cli',
+                      id: 'power_avg',
+                      anchor_field: 'power',
+                      aggregate: 'Avg',
+                      computed: null,
+                      observation_count: null,
+                      predicate: null,
+                      sampling: null,
+                      statistics: null,
+                    },
+                  ],
+                  relations: [],
+                  links: [],
+                },
+              ],
+              ['relations', { relations: [], alternatives: [] }],
+            ],
+          },
+        },
+      },
+    });
+
+    const catalogPath = join(workDir, 'catalog.json');
+    const exceptionsPath = join(workDir, 'exceptions.json');
+    const badWasmPath = join(workDir, 'bad.wasm');
+    const goodWasmPath = join(workDir, 'good.wasm');
+
+    writeFileSync(
+      catalogPath,
+      JSON.stringify({
+        datasets: [
+          {
+            table: 'T_CLI',
+            fields: [
+              {
+                name: 'id',
+                columnType: 'dimension',
+                businessName_cn: 'ID',
+                type: { type: 'string' },
+                nullable: 'N',
+                isPK: 'Y',
+                properties: {},
+              },
+              {
+                name: 'power',
+                columnType: 'measure',
+                businessName_cn: '设备功率',
+                type: { type: 'double' },
+                nullable: 'Y',
+                isPK: 'N',
+                properties: {},
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    writeFileSync(exceptionsPath, JSON.stringify({}));
+    writeFileSync(badWasmPath, buildTestWasm(makeBuildInfo({ withMeasureAlias: false })));
+    writeFileSync(goodWasmPath, buildTestWasm(makeBuildInfo({ withMeasureAlias: true })));
+
+    assert.equal(extractKnowledgeFromWasm(buildTestWasm({ entries: { 'ontology.knowledge': { data: { instructions: [] } } } })), null);
+
+    const runCli = (...args) =>
+      spawnSync(process.execPath, [cliPath, ...args], {
+        cwd: WORKTREE_ROOT,
+        encoding: 'utf8',
+      });
+
+    const reportRun = runCli(
+      '--wasm',
+      badWasmPath,
+      '--catalog',
+      catalogPath,
+      '--exceptions',
+      exceptionsPath,
+      '--json',
+      '--report-only',
+    );
+    assert.equal(reportRun.status, 0, reportRun.stderr);
+    const report = JSON.parse(reportRun.stdout);
+    assert.equal(report.ok, false);
+    assert.equal(report.summary.knowledgeChecked, true);
+    assert.equal(report.summary.missingCnInKnowledge, 1);
+    assert.equal(report.summary.errorsByCode.MISSING_CN_IN_KNOWLEDGE, 1);
+
+    const failRun = runCli(
+      '--wasm',
+      badWasmPath,
+      '--catalog',
+      catalogPath,
+      '--exceptions',
+      exceptionsPath,
+    );
+    assert.equal(failRun.status, 1);
+    assert.match(failRun.stdout, /Knowledge CN: measures 0\/1 \| enum values 0\/0 \| dimensions 0\/0 \| bool semantics 0\/0 \| missing 1 \| overrides 0 \| debt 0/);
+    assert.match(failRun.stdout, /MISSING_CN_IN_KNOWLEDGE: 1/);
+
+    const passRun = runCli(
+      '--wasm',
+      goodWasmPath,
+      '--catalog',
+      catalogPath,
+      '--exceptions',
+      exceptionsPath,
+      '--json',
+    );
+    assert.equal(passRun.status, 0, passRun.stderr);
+    const passReport = JSON.parse(passRun.stdout);
+    assert.equal(passReport.ok, true);
+    assert.equal(passReport.summary.measureCnMatched, 1);
+    assert.equal(passReport.summary.missingCnInKnowledge, 0);
   } finally {
     rmSync(workDir, { recursive: true, force: true });
   }
