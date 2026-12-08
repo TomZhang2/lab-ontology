@@ -1737,7 +1737,11 @@ def union_enum_order_key: Fn(Type, intent::ResultType, String, Value) -> String 
         `(CASE \{name} \{cases} END)`
     }
 };
-pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(typed::Relation), String, Array(DeviceCast), Array(typed::TypeRef), Value) -> Value = fn(payload, catalog, relations, contract_id, casts, published_types, input) {
+pub type ProjectionAlignment = struct {
+    name: String,
+    members: Array((String, String))
+};
+pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(typed::Relation), String, Array(DeviceCast), Array(ProjectionAlignment), Array(typed::TypeRef), Value) -> Value = fn(payload, catalog, relations, contract_id, casts, alignments, published_types, input) {
     let envelope = codec::decode@[Envelope](input).unwrap!();
     let request = codec::decode@[Intent](envelope.intent).unwrap!();
     let dialect = match envelope.dialect { Some(d) => d, None => typed::Dialect::Sqlite };
@@ -1859,30 +1863,24 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
             let common_endpoint = endpoint_projection(first.2);
             let aligned_endpoint = common_endpoint != None &&
                 array::all(inputs, fn(branch) { endpoint_projection(branch.2) == common_endpoint });
-            let manufacturer_count = distinct && !grouped && array::all(inputs, fn(branch) {
-                let plan = branch.2;
-                match array::find(plan.steps, fn(step) { step.kind == "project" }) {
-                    None => False,
-                    Some(step) => {
-                        let fields = codec::decode@[Record](step.body).unwrap!().fields;
-                        if array::length(fields) != 1 || wire_kind(fields[0].value) != "member" { False } else {
-                            let member = codec::decode@[Member](fields[0].value).unwrap!();
-                            let expected = match branch.0 {
-                                "ic::NETWORK_DEVICE" => "device_manufacturer",
-                                "ic::SERVER_DEVICE" => "server_manufacturer",
-                                "ic::STORAGE_DEVICE" => "manufacturer",
-                                "ic::FC_SWITCH" => "manufacturer",
-                                "ic::PON_DEVICE" => "manufacturer",
-                                "ic::PON_OLT" => "manufacturer",
-                                "ic::PON_ONU" => "manufacturer",
-                                _ => "",
-                            };
-                            expected != "" && member.node == plan.root && member.member == expected
-                        }
-                    },
-                }
+            let aligned_projection = (distinct || grouped) && array::any(alignments, fn(alignment) {
+                array::all(inputs, fn(branch) {
+                    let plan = branch.2;
+                    match array::find(plan.steps, fn(step) { step.kind == "project" }) {
+                        None => False,
+                        Some(step) => {
+                            let fields = codec::decode@[Record](step.body).unwrap!().fields;
+                            if array::length(fields) != 1 || wire_kind(fields[0].value) != "member" { False } else {
+                                let member = codec::decode@[Member](fields[0].value).unwrap!();
+                                member.node == plan.root && array::any(alignment.members, fn(entry) {
+                                    entry == (branch.0, member.member)
+                                })
+                            }
+                        },
+                    }
+                })
             });
-            if (cross_source && device_source && !aligned_endpoint && !manufacturer_count) || array::any(inputs, fn(branch) { branch.1.1 != None }) {
+            if (cross_source && device_source && !aligned_endpoint && !aligned_projection) || array::any(inputs, fn(branch) { branch.1.1 != None }) {
                 array::map(array::enumerate(inputs), fn(entry) {
                     match entry.1.1.1 {
                         Some(mapping) => if alignment_target == Some(mapping.target) { () } else {
@@ -2231,5 +2229,5 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
 pub def check_type: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(typed::Relation), String, Value) -> Value =
     fn(payload, catalog, relations, contract_id, input) {
         let published_types = typed::collect(payload, "").types;
-        check_with_casts(payload, catalog, relations, contract_id, [], published_types, input)
+        check_with_casts(payload, catalog, relations, contract_id, [], [], published_types, input)
     };

@@ -5,6 +5,7 @@ use ontology::intent;
 use ontology::typed_query_protocol as protocol;
 use std::transform_service as service;
 use std::value::{Value};
+use std::codec as codec;
 type DeviceKind = enum { Network, Server, Storage, Pon, Collaboration };
 def device_kind_ref: typed_query::TypeRef = typed_query::type_ref(DeviceKind.type, intent::ResultType::String);
 type DeviceById = struct(String);
@@ -89,7 +90,22 @@ def input_declarations: Array((String, typed_query::TypeRef)) = [
     )
 ];
 
-def program: publication::Program = publication::stage_with_casts(
+type AbstractDatasetUnion = struct {
+    id: String,
+    names: Array(String),
+    datasets: Array(String)
+};
+def device_all: AbstractDatasetUnion = {
+    id: "ic::DEVICE_ALL",
+    names: ["device", "managed device"],
+    datasets: [
+        "network_device", "server_device", "storage_device",
+        "source_FCSwitchDevice", "pon_olt_role", "pon_onu_role",
+        "source_EntCollaborationElement"
+    ]
+};
+
+def program: publication::Program = publication::stage_with_knowledge(
     typed::revision,
     typed::roots,
     typed::plan_profile,
@@ -210,7 +226,20 @@ def program: publication::Program = publication::stage_with_casts(
             ("source_FCSwitchDevice_X_SITE_VIEW", "ic::fc_switch_belongs_to_site"),
         ]
     }.ty!(publication::PublicSymbols),
-    casts
+    casts,
+    [{
+        name: "ic::Vendor",
+        members: [
+            ("ic::NETWORK_DEVICE", "device_manufacturer"),
+            ("ic::SERVER_DEVICE", "server_manufacturer"),
+            ("ic::STORAGE_DEVICE", "manufacturer"),
+            ("ic::FC_SWITCH", "manufacturer"),
+            ("ic::PON_DEVICE", "manufacturer"),
+            ("ic::PON_OLT", "manufacturer"),
+            ("ic::PON_ONU", "manufacturer")
+        ]
+    }.ty!(protocol::ProjectionAlignment)],
+    [("ontology.abstract_dataset_unions", codec::encode([device_all]))]
 );
 type ModelService = struct {
     program: publication::Program

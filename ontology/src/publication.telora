@@ -52,12 +52,13 @@ pub type PublicSymbols = struct {
 
 def default_symbols: PublicSymbols = {datasets: [], members: [], relations: []};
 
-def prepare_with_casts: Fn(edsl::PreparedPayload, String, Array((String, typed_query::TypeRef)), PublicSymbols, Array(protocol::DeviceCast)) -> Program = fn(
+def prepare_with_alignments: Fn(edsl::PreparedPayload, String, Array((String, typed_query::TypeRef)), PublicSymbols, Array(protocol::DeviceCast), Array(protocol::ProjectionAlignment)) -> Program = fn(
     model,
     namespace,
     input_declarations,
     declarations,
-    cast_declarations
+    cast_declarations,
+    alignments
 ) {
     let collected: typed_query::Collected = typed_query::collect(model, namespace);
     let dataset_symbols = declarations.datasets;
@@ -215,7 +216,9 @@ def prepare_with_casts: Fn(edsl::PreparedPayload, String, Array((String, typed_q
                     relations,
                     types: public_types,
                     codec_module,
-                    casts_digest
+                    casts_digest: if alignments == [] { casts_digest } else {
+                        hash::sha256(string::join([casts_digest, json::stringify(codec::encode(alignments))], "|"))
+                    }
                 }.ty!(ContractBody)
             )
         )
@@ -235,15 +238,49 @@ def prepare_with_casts: Fn(edsl::PreparedPayload, String, Array((String, typed_q
             }.ty!(Contract)
         ),
         transform: fn(input) {
-            protocol::check_with_casts(model, catalog, relations, contract_id, casts, type_refs, input)
+            protocol::check_with_casts(model, catalog, relations, contract_id, casts, alignments, type_refs, input)
         }
     }.ty!(Program)
 };
+
+def prepare_with_casts: Fn(edsl::PreparedPayload, String, Array((String, typed_query::TypeRef)), PublicSymbols, Array(protocol::DeviceCast)) -> Program =
+    fn(model, namespace, aliases, symbols, casts) {
+        prepare_with_alignments(model, namespace, aliases, symbols, casts, [])
+    };
 
 def prepare: Fn(edsl::PreparedPayload, String, Array((String, typed_query::TypeRef))) -> Program =
     fn(model, namespace, aliases) { prepare_with_casts(model, namespace, aliases, default_symbols, []) };
 
 # 构建期计算目录和 codec，运行期只保留发布合同与查询闭包。
+pub def stage_with_knowledge: Fn(
+    String,
+    Array(Type),
+    query::PlanProfile,
+    String,
+    Array((String, typed_query::TypeRef)),
+    PublicSymbols,
+    Array(protocol::DeviceCast),
+    Array(protocol::ProjectionAlignment),
+    Array((String, Value))
+) -> Program = fn(revision, roots, profile, namespace, aliases, dataset_symbols, casts, alignments, knowledge) {
+    build::stage(
+        fn() {
+            let definition = semantic::define(revision, roots, profile);
+            let prepared = world::prepare(definition);
+            let program = prepare_with_alignments(prepared.payload, namespace, aliases, dataset_symbols, casts, alignments);
+            {
+                runtime: program,
+                information: dict::from_pairs(
+                    array::concat([[("ontology.knowledge", world::publication(definition, prepared))], knowledge])
+                )
+            }
+        },
+        fn(program) {
+            program
+        }
+    )
+};
+
 pub def stage_with_casts: Fn(
     String,
     Array(Type),
@@ -253,22 +290,7 @@ pub def stage_with_casts: Fn(
     PublicSymbols,
     Array(protocol::DeviceCast)
 ) -> Program = fn(revision, roots, profile, namespace, aliases, dataset_symbols, casts) {
-    build::stage(
-        fn() {
-            let definition = semantic::define(revision, roots, profile);
-            let prepared = world::prepare(definition);
-            let program = prepare_with_casts(prepared.payload, namespace, aliases, dataset_symbols, casts);
-            {
-                runtime: program,
-                information: dict::from_pairs(
-                    [("ontology.knowledge", world::publication(definition, prepared))]
-                )
-            }
-        },
-        fn(program) {
-            program
-        }
-    )
+    stage_with_knowledge(revision, roots, profile, namespace, aliases, dataset_symbols, casts, [], [])
 };
 
 def stage: Fn(String, Array(Type), query::PlanProfile, String, Array((String, typed_query::TypeRef))) -> Program =
