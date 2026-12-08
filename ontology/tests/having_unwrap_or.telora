@@ -229,7 +229,7 @@ pub def nonnull_count_direct_threshold_passes: test::Test = verify(
         }"#;
         let sqlite_sql = sql_of(check_filter(body, "cnt", Some(typed::Dialect::Sqlite)));
         let uql_sql = sql_of(check_filter(body, "cnt", Some(typed::Dialect::Uql)));
-        string::contains(sqlite_sql, "HAVING count(") && string::contains(uql_sql, "HAVING count(")
+        string::contains(sqlite_sql, "HAVING count(") && string::contains(uql_sql, "HAVING COALESCE(count(")
     }
 );
 

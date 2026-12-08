@@ -31,6 +31,7 @@ def lower: Fn(Value) -> Value =
 - 时间函数重述子表达式时每次重述独立渲染，同句柄产生多个 `?` 并多次展开
 - 处理全部七种 `QueryPlan`：Rows、DistinctRows、GroupCount、SetRows、SetCount、JoinedGroups、JoinedGroupCount；也处理限定作用域的源、连接、EXISTS、标量／排名比较、Latest、分区 Top-N 和最终结果选择
 - 筛选聚合在聚合内部使用 `CASE`，谓词先于聚合参数渲染，占位符按文本顺序展开
+- `Count` 聚合渲染为 `COALESCE(count(...), 0)`，在 SQL 侧消掉空窗 `NULL`，保持非空 `Int` 契约；`GroupCount`／`SetCount`／`JoinedGroupCount` 的外层 `count(1)` 包装不在此列
 - 排序使用 `ASC NULLS FIRST`／`DESC NULLS LAST` 表达升序 NULL 在前、降序 NULL 在后
 - 大小写折叠直接使用 `lower()`（引擎 `lower` 只折叠 A-Z）
 - `UtcDaysAgo` 将日期与时间两半各自 `timestamp_format` 后用 `concat` 连接，`concat` 从任一参数传播 NULL

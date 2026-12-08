@@ -31,7 +31,7 @@
       "name": "count_nonnull",
       "uql": {
         "bindings": [],
-        "sql": "SELECT count(`e`.`v`) AS `n` FROM `probe_events` AS `e`"
+        "sql": "SELECT COALESCE(count(`e`.`v`), 0) AS `n` FROM `probe_events` AS `e`"
       },
       "expected": {
         "columns": [
@@ -83,7 +83,7 @@
         "bindings": [
           1
         ],
-        "sql": "SELECT count(CASE WHEN `e`.`flag` = ? THEN `e`.`v` ELSE NULL END) AS `matched`, count(`e`.`id`) AS `total` FROM `probe_events` AS `e`"
+        "sql": "SELECT COALESCE(count(CASE WHEN `e`.`flag` = ? THEN `e`.`v` ELSE NULL END), 0) AS `matched`, COALESCE(count(`e`.`id`), 0) AS `total` FROM `probe_events` AS `e`"
       },
       "expected": {
         "columns": [

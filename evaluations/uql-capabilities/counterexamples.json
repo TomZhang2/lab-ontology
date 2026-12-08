@@ -234,7 +234,7 @@
       "comparison": "ordered",
       "uql": {
         "bindings": [],
-        "sql": "SELECT `count` FROM (SELECT count(1) FROM (SELECT `e`.`flag` AS `flag`, count(`e`.`id`) AS `left_total` FROM `probe_events` AS `e` GROUP BY `e`.`flag`) AS `__q_left` INNER JOIN (SELECT `e`.`flag` AS `flag`, count(`e`.`v`) AS `right_nonnull` FROM `probe_events` AS `e` GROUP BY `e`.`flag`) AS `__q_right` ON `__q_left`.`flag` <=> `__q_right`.`flag`) AS `__q_result` ORDER BY `__q_result`.`count` DESC NULLS LAST LIMIT 1"
+        "sql": "SELECT `count` FROM (SELECT count(1) FROM (SELECT `e`.`flag` AS `flag`, COALESCE(count(`e`.`id`), 0) AS `left_total` FROM `probe_events` AS `e` GROUP BY `e`.`flag`) AS `__q_left` INNER JOIN (SELECT `e`.`flag` AS `flag`, COALESCE(count(`e`.`v`), 0) AS `right_nonnull` FROM `probe_events` AS `e` GROUP BY `e`.`flag`) AS `__q_right` ON `__q_left`.`flag` <=> `__q_right`.`flag`) AS `__q_result` ORDER BY `__q_result`.`count` DESC NULLS LAST LIMIT 1"
       },
       "expected": {
         "columns": [

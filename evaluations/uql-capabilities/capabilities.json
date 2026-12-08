@@ -43,7 +43,7 @@
       "comparison": "ordered",
       "uql": {
         "bindings": [],
-        "sql": "SELECT count(`e`.`v`) AS `n` FROM `probe_events` AS `e`"
+        "sql": "SELECT COALESCE(count(`e`.`v`), 0) AS `n` FROM `probe_events` AS `e`"
       },
       "expected": {
         "columns": [
@@ -107,7 +107,7 @@
         "bindings": [
           1
         ],
-        "sql": "SELECT count(CASE WHEN `e`.`flag` = ? THEN `e`.`v` ELSE NULL END) AS `matched`, count(`e`.`id`) AS `total` FROM `probe_events` AS `e`"
+        "sql": "SELECT COALESCE(count(CASE WHEN `e`.`flag` = ? THEN `e`.`v` ELSE NULL END), 0) AS `matched`, COALESCE(count(`e`.`id`), 0) AS `total` FROM `probe_events` AS `e`"
       },
       "expected": {
         "columns": [
@@ -128,7 +128,7 @@
       "comparison": "ordered",
       "uql": {
         "bindings": [],
-        "sql": "SELECT count(DISTINCT `e`.`v`) AS `n_distinct` FROM `probe_events` AS `e`"
+        "sql": "SELECT COALESCE(count(DISTINCT `e`.`v`), 0) AS `n_distinct` FROM `probe_events` AS `e`"
       },
       "expected": {
         "columns": [
@@ -149,7 +149,7 @@
         "bindings": [
           1
         ],
-        "sql": "SELECT count(DISTINCT CASE WHEN `e`.`flag` = ? THEN `e`.`v` ELSE NULL END) AS `matched_distinct`, count(`e`.`id`) AS `total` FROM `probe_events` AS `e`"
+        "sql": "SELECT COALESCE(count(DISTINCT CASE WHEN `e`.`flag` = ? THEN `e`.`v` ELSE NULL END), 0) AS `matched_distinct`, COALESCE(count(`e`.`id`), 0) AS `total` FROM `probe_events` AS `e`"
       },
       "expected": {
         "columns": [
@@ -386,7 +386,7 @@
       "comparison": "bag",
       "uql": {
         "bindings": [],
-        "sql": "SELECT `__q_left`.`left_total` AS `left_total`, `__q_right`.`right_nonnull` AS `right_nonnull` FROM (SELECT `e`.`flag` AS `flag`, count(`e`.`id`) AS `left_total` FROM `probe_events` AS `e` GROUP BY `e`.`flag`) AS `__q_left` INNER JOIN (SELECT `e`.`flag` AS `flag`, count(`e`.`v`) AS `right_nonnull` FROM `probe_events` AS `e` GROUP BY `e`.`flag`) AS `__q_right` ON `__q_left`.`flag` <=> `__q_right`.`flag`"
+        "sql": "SELECT `__q_left`.`left_total` AS `left_total`, `__q_right`.`right_nonnull` AS `right_nonnull` FROM (SELECT `e`.`flag` AS `flag`, COALESCE(count(`e`.`id`), 0) AS `left_total` FROM `probe_events` AS `e` GROUP BY `e`.`flag`) AS `__q_left` INNER JOIN (SELECT `e`.`flag` AS `flag`, COALESCE(count(`e`.`v`), 0) AS `right_nonnull` FROM `probe_events` AS `e` GROUP BY `e`.`flag`) AS `__q_right` ON `__q_left`.`flag` <=> `__q_right`.`flag`"
       },
       "expected": {
         "columns": [
@@ -421,7 +421,7 @@
         "bindings": [
           2
         ],
-        "sql": "SELECT `__q_left`.`left_total` AS `left_total`, `__q_right`.`right_nonnull` AS `right_nonnull`, (CAST(`__q_left`.`left_total` AS DOUBLE) / NULLIF(CAST(`__q_right`.`right_nonnull` AS DOUBLE), 0)) AS `comparison_value` FROM (SELECT `e`.`flag` AS `flag`, count(`e`.`id`) AS `left_total` FROM `probe_events` AS `e` GROUP BY `e`.`flag`) AS `__q_left` INNER JOIN (SELECT `e`.`flag` AS `flag`, count(`e`.`v`) AS `right_nonnull` FROM `probe_events` AS `e` GROUP BY `e`.`flag`) AS `__q_right` ON `__q_left`.`flag` <=> `__q_right`.`flag` WHERE `__q_left`.`left_total` IS NOT NULL AND `__q_right`.`right_nonnull` IS NOT NULL AND `__q_right`.`right_nonnull` <> 0 ORDER BY `comparison_value` DESC NULLS LAST, `__q_left`.`flag` ASC NULLS FIRST LIMIT ?"
+        "sql": "SELECT `__q_left`.`left_total` AS `left_total`, `__q_right`.`right_nonnull` AS `right_nonnull`, (CAST(`__q_left`.`left_total` AS DOUBLE) / NULLIF(CAST(`__q_right`.`right_nonnull` AS DOUBLE), 0)) AS `comparison_value` FROM (SELECT `e`.`flag` AS `flag`, COALESCE(count(`e`.`id`), 0) AS `left_total` FROM `probe_events` AS `e` GROUP BY `e`.`flag`) AS `__q_left` INNER JOIN (SELECT `e`.`flag` AS `flag`, COALESCE(count(`e`.`v`), 0) AS `right_nonnull` FROM `probe_events` AS `e` GROUP BY `e`.`flag`) AS `__q_right` ON `__q_left`.`flag` <=> `__q_right`.`flag` WHERE `__q_left`.`left_total` IS NOT NULL AND `__q_right`.`right_nonnull` IS NOT NULL AND `__q_right`.`right_nonnull` <> 0 ORDER BY `comparison_value` DESC NULLS LAST, `__q_left`.`flag` ASC NULLS FIRST LIMIT ?"
       },
       "expected": {
         "columns": [
@@ -591,7 +591,7 @@
         "bindings": [
           1
         ],
-        "sql": "SELECT `__latest_stage`.`__latest_input_0` AS `flag`, max(CASE WHEN `__latest_stage`.`__latest_row` = 1 AND `__latest_stage`.`__latest_input_2` IS NOT NULL THEN `__latest_stage`.`__latest_input_1` END) AS `latest_id`, count(CASE WHEN `__latest_stage`.`__latest_input_3` THEN `__latest_stage`.`__latest_input_2` ELSE NULL END) AS `matched_v` FROM (SELECT `__latest_input`.*, row_number() OVER (PARTITION BY `__latest_input_0` ORDER BY `__latest_input_2` DESC NULLS LAST, `__latest_input_1` ASC NULLS FIRST) AS `__latest_row` FROM (SELECT `e`.`flag` AS `__latest_input_0`, `e`.`id` AS `__latest_input_1`, `e`.`v` AS `__latest_input_2`, `e`.`flag` = ? AS `__latest_input_3` FROM `probe_events` AS `e`) AS `__latest_input`) AS `__latest_stage` GROUP BY `__latest_stage`.`__latest_input_0` ORDER BY `__latest_stage`.`__latest_input_0` ASC NULLS FIRST"
+        "sql": "SELECT `__latest_stage`.`__latest_input_0` AS `flag`, max(CASE WHEN `__latest_stage`.`__latest_row` = 1 AND `__latest_stage`.`__latest_input_2` IS NOT NULL THEN `__latest_stage`.`__latest_input_1` END) AS `latest_id`, COALESCE(count(CASE WHEN `__latest_stage`.`__latest_input_3` THEN `__latest_stage`.`__latest_input_2` ELSE NULL END), 0) AS `matched_v` FROM (SELECT `__latest_input`.*, row_number() OVER (PARTITION BY `__latest_input_0` ORDER BY `__latest_input_2` DESC NULLS LAST, `__latest_input_1` ASC NULLS FIRST) AS `__latest_row` FROM (SELECT `e`.`flag` AS `__latest_input_0`, `e`.`id` AS `__latest_input_1`, `e`.`v` AS `__latest_input_2`, `e`.`flag` = ? AS `__latest_input_3` FROM `probe_events` AS `e`) AS `__latest_input`) AS `__latest_stage` GROUP BY `__latest_stage`.`__latest_input_0` ORDER BY `__latest_stage`.`__latest_input_0` ASC NULLS FIRST"
       },
       "expected": {
         "columns": [

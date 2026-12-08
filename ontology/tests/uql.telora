@@ -143,7 +143,7 @@ pub def filtered_distinct_aggregate_preserves_local_scope: test::Test = test::sh
         let query = render(qb::QueryPlan::Rows(grouped));
         if !string::contains(
             query.sql,
-            "count(DISTINCT CASE WHEN `select`.`kind` = ? THEN `select`.`amount` ELSE NULL END)"
+            "COALESCE(count(DISTINCT CASE WHEN `select`.`kind` = ? THEN `select`.`amount` ELSE NULL END), 0)"
         ) {
             fail!("the filtered aggregate lost its scoped CASE form", query.sql)
         } else { () };
@@ -153,10 +153,10 @@ pub def filtered_distinct_aggregate_preserves_local_scope: test::Test = test::sh
         if string::contains(query.sql, " WHERE ") {
             fail!("the local predicate leaked into the global WHERE", query.sql)
         } else { () };
-        if !string::contains(query.sql, "HAVING count(DISTINCT CASE") {
+        if !string::contains(query.sql, "HAVING COALESCE(count(DISTINCT CASE") {
             fail!("the HAVING threshold lost its aggregate form", query.sql)
         } else { () };
-        if !string::contains(query.sql, "END) >= ?") {
+        if !string::contains(query.sql, "END), 0) >= ?") {
             fail!("the HAVING threshold must use a positional placeholder", query.sql)
         } else { () }
     }
@@ -1030,7 +1030,7 @@ pub def offset_with_selection_requires_inner_limit: test::Test = test::should_fa
 pub def ungrouped_having_renders_natively: test::Test = test::should_ok(
     fn() {
         let query = render(qb::QueryPlan::Rows({...grouped, projection: [count], grouping: [], ordering: []}));
-        if !string::contains(query.sql, "HAVING count(DISTINCT CASE") {
+        if !string::contains(query.sql, "HAVING COALESCE(count(DISTINCT CASE") {
             fail!("ungrouped HAVING must render natively", query.sql)
         } else { () }
     }
@@ -1082,7 +1082,7 @@ def agg_order_plan: qb::Plan = {...plan,
 pub def filtered_aggregate_binds_in_text_order: test::Test = test::should_ok(
     fn() {
         let query = uql::build_query(qb::finish(agg_order_filter.0, qb::QueryPlan::Rows(agg_order_plan)));
-        if !string::contains(query.sql, "count(CASE WHEN `select`.`kind` = ? THEN ? ELSE NULL END)") {
+        if !string::contains(query.sql, "COALESCE(count(CASE WHEN `select`.`kind` = ? THEN ? ELSE NULL END), 0)") {
             fail!("filtered aggregate lost its scoped CASE form", query.sql)
         } else { () };
         if query.bindings != [qb::Val::String("active"), qb::Val::Int(1)] {

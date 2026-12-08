@@ -369,7 +369,14 @@ def aggregate: Fn(qb::AggregateCall, RenderCtx) -> Emitted = fn(call, ctx) {
             },
             None => emit_expr(call.arg, ctx),
         };
-        {sql: `\{qb::aggregate_name(call.function)}(\{distinct}\{filtered.sql})`, ctx: filtered.ctx}
+        # OneQuery can yield NULL for ungrouped count(...) on an empty window;
+        # COALESCE keeps the non-null Int contract on the SQL side.
+        let call_sql = `\{qb::aggregate_name(call.function)}(\{distinct}\{filtered.sql})`;
+        if call.function == qb::AggregateFunction::Count {
+            {sql: `COALESCE(\{call_sql}, 0)`, ctx: filtered.ctx}
+        } else {
+            {sql: call_sql, ctx: filtered.ctx}
+        }
     }
 };
 
