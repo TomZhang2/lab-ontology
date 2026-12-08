@@ -1805,9 +1805,10 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
             let ordered_group = size == 3 && request.steps[0].kind == "group_by" && request.steps[2].kind == "order_by";
             let bare_group = (size == 2 && request.steps[0].kind == "group_by") || ordered_group;
             let grouped = bare_group || size == (if distinct { 3 } else { 4 });
-            let order_index = if grouped { 2 } else { 0 };
+            let relative = request.regroup == Some(True) && size == 3 && request.steps[0].kind == "filter";
+            let order_index = if grouped { 2 } else if relative { 1 } else { 0 };
             let regroup = request.regroup == Some(True);
-            if regroup && (array::length(branches) != 1 || !grouped || request.nodes != [] || request.pair != None) {
+            if regroup && (array::length(branches) != 1 || (!grouped && !relative) || request.nodes != [] || request.pair != None) {
                 fail!("remote regroup requires one projected input and a grouped output", envelope.intent)
             } else { () };
             if (!regroup && array::length(branches) < 2) ||
@@ -1858,7 +1859,28 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
             let common_endpoint = endpoint_projection(first.2);
             let aligned_endpoint = common_endpoint != None &&
                 array::all(inputs, fn(branch) { endpoint_projection(branch.2) == common_endpoint });
-            if (cross_source && device_source && !aligned_endpoint) || array::any(inputs, fn(branch) { branch.1.1 != None }) {
+            let manufacturer_count = distinct && !grouped && array::all(inputs, fn(branch) {
+                let plan = branch.2;
+                match array::find(plan.steps, fn(step) { step.kind == "project" }) {
+                    None => False,
+                    Some(step) => {
+                        let fields = codec::decode@[Record](step.body).unwrap!().fields;
+                        if array::length(fields) != 1 || wire_kind(fields[0].value) != "member" { False } else {
+                            let member = codec::decode@[Member](fields[0].value).unwrap!();
+                            let expected = match branch.0 {
+                                "ic::NETWORK_DEVICE" => "device_manufacturer",
+                                "ic::SERVER_DEVICE" => "server_manufacturer",
+                                "ic::STORAGE_DEVICE" => "manufacturer",
+                                "ic::FC_SWITCH" => "manufacturer",
+                                "ic::PON_DEVICE" => "manufacturer",
+                                _ => "",
+                            };
+                            expected != "" && member.node == plan.root && member.member == expected
+                        }
+                    },
+                }
+            });
+            if (cross_source && device_source && !aligned_endpoint && !manufacturer_count) || array::any(inputs, fn(branch) { branch.1.1 != None }) {
                 array::map(array::enumerate(inputs), fn(entry) {
                     match entry.1.1.1 {
                         Some(mapping) => if alignment_target == Some(mapping.target) { () } else {
@@ -1974,7 +1996,46 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
             });
             let rows = quote("union_rows");
             let input_sql = `SELECT * FROM (__dari_union_branches__) AS \{rows}`;
-            let population = if grouped {
+            let population = if relative {
+                let body = request.steps[0].body;
+                let predicate = codec::decode@[Binary](body).unwrap!();
+                let left = codec::decode@[Output](predicate.left).unwrap!();
+                let avg = codec::decode@[Call](predicate.right).unwrap!();
+                if uql || predicate.kind != "binary" || left.kind != "output" || avg.kind != "call" ||
+                    avg.name != "avg" || array::length(avg.args) != 1 ||
+                    !array::any(payload.profile.allowed_aggregates, fn(op) { op == qb::AggregateFunction::Avg }) {
+                    fail!("remote relative filter requires a comparison with avg of a projected numeric column", body)
+                } else { () };
+                let right = codec::decode@[Output](avg.args[0]).unwrap!();
+                let column = fn(key: Output) {
+                    match array::find(columns, fn(c) { key.kind == "output" && c.name == key.name }) {
+                        Some(c) => c,
+                        None => fail!("relative filter requires a projected column", key.name),
+                    }
+                };
+                let a = column(left);
+                let b = column(right);
+                let allowed = if b.logical == "Float" || b.logical == "Int" { True } else {
+                    match array::find(published_types, fn(t) { t.logical == b.logical }) {
+                        None => False,
+                        Some(t) => match quantity::calculation_policy(t.ty) {
+                            None => False,
+                            Some(ops) => array::any(ops, fn(op) { op == quantity::Calculation::Mean }) &&
+                                array::any(ops, fn(op) { op == quantity::Calculation::Compare }),
+                        },
+                    }
+                };
+                if !allowed || a.logical != b.logical {
+                    fail!("relative filter requires comparable columns of the same numeric business type with Mean", body)
+                } else { () };
+                let op = match predicate.op {
+                    "<" => "<", ">" => ">", "<=" => "<=", ">=" => ">=", "==" => "=", "!=" => "<>",
+                    _ => fail!("unsupported relative filter comparison", body),
+                };
+                let field = quote(a.name);
+                let measure = quote(b.name);
+                (`WITH __dari_relative_input AS (\{input_sql}) SELECT * FROM __dari_relative_input WHERE \{field} \{op} (SELECT AVG(\{measure}) FROM __dari_relative_input)`, columns)
+            } else if grouped {
                 let source = fn(value: Value) {
                     let key = codec::decode@[Output](value).unwrap!();
                     match array::find(columns, fn(c) { key.kind == "output" && c.name == key.name }) {
