@@ -335,10 +335,10 @@ pub def epoch_millis_to_utc_renders_utc_text: test::Test = test::should_ok(
             qb::scalar(qb::ScalarFunction::EpochMillisToUtc, [epoch_millis.1]),
             epoch_millis.0
         );
-        if rendered.sql != "concat(from_unixtime(((? - mod(mod(?, 1000) + 1000, 1000)) / 1000) - (unix_timestamp() - unix_timestamp(date_format(CAST(utc_timestamp() AS DATETIME), '%Y-%m-%d %H:%M:%S'))), 'YYYY-MM-DD\"T\"HH24:MI:SS'), '.', right(concat('000', CAST(mod(mod(?, 1000) + 1000, 1000) AS varchar)), 3), 'Z')" {
+        if rendered.sql != "concat(timestamp_format(timestampadd('SECOND', CAST(((? - mod(mod(?, 1000) + 1000, 1000)) / 1000) AS BIGINT), TIMESTAMP '1970-01-01 00:00:00'), '%Y-%m-%d'), 'T', timestamp_format(timestampadd('SECOND', CAST(((? - mod(mod(?, 1000) + 1000, 1000)) / 1000) AS BIGINT), TIMESTAMP '1970-01-01 00:00:00'), '%H:%i:%s'), '.', right(concat('000', CAST(mod(mod(?, 1000) + 1000, 1000) AS varchar)), 3), 'Z')" {
             fail!("epoch millis conversion lost its concat combination", rendered.sql)
         } else { () };
-        if rendered.bindings != [qb::Val::Int(1234567890123), qb::Val::Int(1234567890123), qb::Val::Int(1234567890123)] {
+        if rendered.bindings != [qb::Val::Int(1234567890123), qb::Val::Int(1234567890123), qb::Val::Int(1234567890123), qb::Val::Int(1234567890123), qb::Val::Int(1234567890123)] {
             fail!("epoch millis conversion must expand the value per occurrence", rendered.bindings)
         } else { () };
         if placeholder_count(rendered.sql) != array::length(rendered.bindings) {

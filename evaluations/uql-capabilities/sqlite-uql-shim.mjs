@@ -31,8 +31,9 @@ export function registerUqlShims(db) {
         return formatUtcTimestamp(start).slice(0, value.length === 10 ? 10 : 19);
     });
     register('timestampadd', (unit, count, value) => {
-        assert.equal(unit, 'DAY');
-        return formatUtcTimestamp(new Date(parseUtcDate(value).getTime() + count * DAY_MS));
+        assert.ok(unit === 'DAY' || unit === 'SECOND');
+        const step = unit === 'DAY' ? count * DAY_MS : count * 1000;
+        return formatUtcTimestamp(new Date(parseUtcDate(value).getTime() + step));
     });
     register('timestampdiff', (unit, start, end) => {
         assert.equal(unit, 'SECOND');

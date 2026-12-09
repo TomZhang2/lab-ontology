@@ -110,21 +110,29 @@ def utc_days_ago_sql: Fn(Array(qb::Expr), RenderCtx) -> Emitted = fn(args, ctx) 
         ctx: time_second.ctx}
 };
 
-# from_unixtime renders in the session timezone; the unix_timestamp difference
-# measures that offset at evaluation time and cancels it, so the date/time half
-# is always the UTC wall clock.  The millisecond half uses the negative-safe
-# remainder split: rem = mod(mod(v, 1000) + 1000, 1000) keeps negative epochs
-# aligned and (v - rem) / 1000 divides exactly, so truncating division cannot
-# shift the seconds.  The value is restated three times — twice in the seconds
-# half and once in the millisecond suffix — and every restatement emits its own
-# positional `?`; concat propagates NULL from any argument.
+# The UTC wall clock is calendar arithmetic on the epoch anchor, not a
+# from_unixtime render: a session timezone with DST samples its offset at
+# evaluation time while from_unixtime applies it at the input instant, so
+# cross-period inputs would shift by the DST delta and still carry 'Z'.
+# timestampadd and timestamp_format take no timezone argument, matching the
+# epoch anchor the bucket path uses.  The millisecond half uses the
+# negative-safe remainder split: rem = mod(mod(v, 1000) + 1000, 1000) keeps
+# negative epochs aligned and (v - rem) / 1000 divides exactly, so
+# truncating division cannot shift the seconds.  The value is restated five
+# times — twice per wall-clock half and once in the millisecond suffix — and
+# every restatement emits its own positional `?`; concat propagates NULL
+# from any argument.
 def epoch_millis_to_utc_sql: Fn(Array(qb::Expr), RenderCtx) -> Emitted = fn(args, ctx) {
-    let seconds_head = emit_expr(args[0], ctx);
-    let seconds_rem = emit_expr(args[0], seconds_head.ctx);
-    let millis_rem = emit_expr(args[0], seconds_rem.ctx);
-    let seconds = `from_unixtime(((\{seconds_head.sql} - mod(mod(\{seconds_rem.sql}, 1000) + 1000, 1000)) / 1000) - (unix_timestamp() - unix_timestamp(date_format(CAST(utc_timestamp() AS DATETIME), '%Y-%m-%d %H:%M:%S'))), 'YYYY-MM-DD"T"HH24:MI:SS')`;
+    let origin = "TIMESTAMP '1970-01-01 00:00:00'";
+    let date_head = emit_expr(args[0], ctx);
+    let date_rem = emit_expr(args[0], date_head.ctx);
+    let time_head = emit_expr(args[0], date_rem.ctx);
+    let time_rem = emit_expr(args[0], time_head.ctx);
+    let millis_rem = emit_expr(args[0], time_rem.ctx);
+    let date = `timestamp_format(timestampadd('SECOND', CAST(((\{date_head.sql} - mod(mod(\{date_rem.sql}, 1000) + 1000, 1000)) / 1000) AS BIGINT), \{origin}), '%Y-%m-%d')`;
+    let time = `timestamp_format(timestampadd('SECOND', CAST(((\{time_head.sql} - mod(mod(\{time_rem.sql}, 1000) + 1000, 1000)) / 1000) AS BIGINT), \{origin}), '%H:%i:%s')`;
     let millis = `right(concat('000', CAST(mod(mod(\{millis_rem.sql}, 1000) + 1000, 1000) AS varchar)), 3)`;
-    {sql: `concat(\{seconds}, '.', \{millis}, 'Z')`, ctx: millis_rem.ctx}
+    {sql: `concat(\{date}, 'T', \{time}, '.', \{millis}, 'Z')`, ctx: millis_rem.ctx}
 };
 
 def ordered_sql: Fn(String, qb::Ordering) -> String = fn(value, direction) {
