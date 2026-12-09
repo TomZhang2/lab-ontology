@@ -4977,6 +4977,10 @@ def graph_measure_projection: Fn(
         (right.0, item, array::push(right.2, item))
     } else {
         let proof = graph_count_subject_grain(payload, request, selection.node);
+        let fanout_message = match proof.1 {
+            Some(edge) => `graph measure source may be multiplied by a joined relation: \{edge.relation}`,
+            None => "graph measure source may be multiplied by a joined relation"
+        };
         # Repeated copies of the same sample carry the same value and ordering key.
         if measure.aggregate != qb::AggregateFunction::Latest && !proof.0 && !graph_contextual_measure_grain(payload, request, selection.node) {
             let owner = array::find(
@@ -5000,14 +5004,14 @@ def graph_measure_projection: Fn(
                     )
                 } else {
                     fail!(
-                        `graph measure source may be multiplied by a joined relation; use correlated EXISTS for qualification`,
+                        fanout_message,
                         selection.node,
                         selection.measure,
                         proof.1
                     )
                 },
                 None => fail!(
-                    `graph measure source may be multiplied by a joined relation; use correlated EXISTS for qualification`,
+                    fanout_message,
                     selection.node,
                     selection.measure,
                     proof.1

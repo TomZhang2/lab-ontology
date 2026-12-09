@@ -425,7 +425,7 @@ pub def graph_group_measure_still_rejects_join_fanout: test::Test = test::should
             ).unwrap!()
         )
     },
-    "graph measure source may be multiplied by a joined relation; use correlated EXISTS for qualification"
+    "graph measure source may be multiplied by a joined relation"
 );
 def graph_case: Fn(String, edsl::PreparedPayload, Value) -> RuntimeCase = fn(id, payload, input) {
     export_case(id, intent::query_intent_ast_factory(payload)(input))
