@@ -122,6 +122,7 @@ type Connect = struct {
 };
 type ExistsStep = struct { relation: String, from: String, to: String, predicate: Value, min_count: Option(Int) };
 type State = struct {
+    include_empty: Bool,
     existence: Array(typed::Existence),
     identity: Array(String),
     edges: Array(edsl::GraphEdge),
@@ -1041,6 +1042,7 @@ def check_leaf: Fn(
         }
     };
     let initial = {
+        include_empty: False,
         identity: [],
         edges: [],
         existence: [],
@@ -1078,7 +1080,11 @@ def check_leaf: Fn(
             } else {
                 ()
             };
-            let next = if step.kind == "connect" {
+            let next = if step.kind == "include_empty" {
+                if state.projected || state.include_empty || request.pair != None {
+                    fail!("include_empty must appear once before project in a non-paired query", step.body)
+                } else { state <~ {include_empty: True} }
+            } else if step.kind == "connect" {
                 if state.projected {
                     fail!("connect must precede project")
                 } else {
@@ -1401,6 +1407,7 @@ def check_leaf: Fn(
     );
     let take = state.take;
     let lowered_request = {
+        include_empty: state.include_empty,
         node: node.id,
         projections: state.projections,
         nodes,
@@ -2002,7 +2009,7 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
                 let left = codec::decode@[Output](predicate.left).unwrap!();
                 let avg = codec::decode@[Call](predicate.right).unwrap!();
                 if uql || predicate.kind != "binary" || left.kind != "output" || avg.kind != "call" ||
-                    avg.name != "avg" || array::length(avg.args) != 1 ||
+                    avg.name != "avg" || array::length(avg.args) < 1 || array::length(avg.args) > 2 ||
                     !array::any(payload.profile.allowed_aggregates, fn(op) { op == qb::AggregateFunction::Avg }) {
                     fail!("remote relative filter requires a comparison with avg of a projected numeric column", body)
                 } else { () };
@@ -2034,7 +2041,12 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
                 };
                 let field = quote(a.name);
                 let measure = quote(b.name);
-                (`WITH __dari_relative_input AS (\{input_sql}) SELECT * FROM __dari_relative_input WHERE \{field} \{op} (SELECT AVG(\{measure}) FROM __dari_relative_input)`, columns)
+                let partition = if array::length(avg.args) == 2 {
+                    let key = column(codec::decode@[Output](avg.args[1]).unwrap!());
+                    let name = quote(key.name);
+                    ` WHERE inner_rows.\{name} = outer_rows.\{name} OR (inner_rows.\{name} IS NULL AND outer_rows.\{name} IS NULL)`
+                } else { "" };
+                (`WITH __dari_relative_input AS (\{input_sql}) SELECT * FROM __dari_relative_input AS outer_rows WHERE outer_rows.\{field} \{op} (SELECT AVG(inner_rows.\{measure}) FROM __dari_relative_input AS inner_rows\{partition})`, columns)
             } else if grouped {
                 let source = fn(value: Value) {
                     let key = codec::decode@[Output](value).unwrap!();

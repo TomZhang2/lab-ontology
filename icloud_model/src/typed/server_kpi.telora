@@ -89,10 +89,12 @@ type ServerDeviceKPI = struct {
     @m::column("systemPower")
     @g::view("system_power", True, g::numeric_filters)
     @edsl::measure_alias("server_system_power", "服务器设备功率")
+    @edsl::measure_alias("server_system_power_latest", "服务器最新系统功率")
     @samples::field(
-        power_statistics,
+        system_power_statistics,
         [
             {statistic: samples::Statistic::Mean, publish: "server_system_power"},
+            {statistic: samples::Statistic::Latest, publish: "server_system_power_latest"},
             {statistic: samples::Statistic::Max, publish: "server_system_power_max"},
             {statistic: samples::Statistic::Min, publish: "server_system_power_min"}
         ]
@@ -142,6 +144,14 @@ pub use self::{ServerDeviceKPI};
 
 def average_power_statistics: samples::Group(Watts) = samples::group(
     "server_average_power",
+    Watts.type,
+    samples::Statistic::Mean,
+    [samples::Statistic::Latest, samples::Statistic::Max, samples::Statistic::Min],
+    None
+);
+
+def system_power_statistics: samples::Group(Watts) = samples::group(
+    "server_system_power",
     Watts.type,
     samples::Statistic::Mean,
     [samples::Statistic::Latest, samples::Statistic::Max, samples::Statistic::Min],

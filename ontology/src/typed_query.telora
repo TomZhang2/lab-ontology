@@ -120,6 +120,7 @@ type Existence = struct { anchor: String, peer: edsl::GraphNode, edge: edsl::Gra
 type PartitionTerm = struct { direction: qb::Ordering, column: String };
 type Partition = struct { keys: Array(String), terms: Array(PartitionTerm), count: Int, count_rows: Option(Bool) };
 type Request = struct {
+    include_empty: Bool,
     existence: Option(Array(Existence)),
     node: String,
     nodes: Array(edsl::GraphNode),
@@ -148,6 +149,7 @@ type ResultOrder = struct {
 };
 type GraphExistence = struct { anchor: String, nodes: Array(edsl::GraphNode), edges: Array(edsl::GraphEdge) };
 type BaseGraph = struct {
+    include_empty: Bool,
     exists: Array(GraphExistence),
     op: String,
     root: String,
@@ -939,6 +941,7 @@ pub def check_type_with_result_encoding: Fn(edsl::PreparedPayload, Array(Dataset
     let graph = codec::encode(
         {
             op: "Graph",
+            include_empty: request.include_empty,
             root: request.node,
             nodes: outer_nodes,
             exists: array::map(existence, fn(spec) {
