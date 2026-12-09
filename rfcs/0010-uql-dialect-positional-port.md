@@ -71,4 +71,4 @@ UtcBucketEncoding 枚举名沿用本仓库现名 `DateTimeUtc/Date/EpochMillis`�
 
 - 2026-12-09：方言语义表新增 `BinaryText` 行，UQL 渲染为 `(expr COLLATE binary)`，见 [#179](https://github.com/hh9527/lab-ontology/issues/179)
 - 2026-12-09：`EpochMillisToUtc` 由 fail-closed 改为渲染（[#174](https://github.com/hh9527/lab-ontology/issues/174)）。OneQuery 侧已验证 `from_unixtime` 组合实现；毫段用负安全余数分解，`unix_timestamp` 差项在求值时点抵消会话时区，值按出现顺序重述三次，每次重述独立渲染 `?`。SQLite 参考执行补 `from_unixtime`／`unix_timestamp`／`utc_timestamp`／`date_format`／`right` shim 与 `CAST … AS varchar`／`AS DATETIME` 归一化
-- 2026-12-09：`EpochMillisToUtc` 渲染改为纪元锚点日历算术（PR #175 review）：`from_unixtime` 的会话时区补偿在 DST 会话下按执行时点采样偏移、按输入时刻应用偏移，跨偏移期输入的墙钟偏移一个 DST 量；改用 `timestamp_format(timestampadd('SECOND', CAST((v - rem) / 1000 AS BIGINT), TIMESTAMP '1970-01-01 00:00:00'), …)`，无会话时区依赖，值重述增至五次
+- 2026-12-09：`EpochMillisToUtc` 渲染改为纪元锚点日历算术（PR #175 review）：`from_unixtime` 的会话时区补偿在 DST 会话下按执行时点采样偏移、按输入时刻应用偏移，跨偏移期输入的墙钟偏移一个 DST 量；改用 `timestamp_format(timestampadd('SECOND', CAST((v - rem) / 1000 AS BIGINT), TIMESTAMP '1970-01-01 00:00:00'), …)`，无会话时区依赖，值重述增至五次。引擎侧已确认 `timestampadd` 的 `SECOND` 值参数接受 `BIGINT`（覆盖 RFC3339 值域秒数 41 位）
