@@ -105,6 +105,28 @@ def device_all: AbstractDatasetUnion = {
     ]
 };
 
+type VirtualSubDatasetPredicate = struct {
+    member: String,
+    equals: String
+};
+type VirtualSubDataset = struct {
+    dataset: String,
+    parent: String,
+    predicate: VirtualSubDatasetPredicate
+};
+def virtual_subdatasets: Array(VirtualSubDataset) = [
+    {
+        dataset: "pon_olt_role",
+        parent: "pon_device",
+        predicate: {member: "pon_class", equals: "ic::PonClass::Olt"}
+    },
+    {
+        dataset: "pon_onu_role",
+        parent: "pon_device",
+        predicate: {member: "pon_class", equals: "ic::PonClass::Onu"}
+    }
+];
+
 def program: publication::Program = publication::stage_with_knowledge(
     typed::revision,
     typed::roots,
@@ -239,7 +261,10 @@ def program: publication::Program = publication::stage_with_knowledge(
             ("ic::PON_ONU", "manufacturer")
         ]
     }.ty!(protocol::ProjectionAlignment)],
-    [("ontology.abstract_dataset_unions", codec::encode([device_all]))]
+    [
+        ("ontology.abstract_dataset_unions", codec::encode([device_all])),
+        ("ontology.virtual_subdatasets", codec::encode(virtual_subdatasets))
+    ]
 );
 type ModelService = struct {
     program: publication::Program
