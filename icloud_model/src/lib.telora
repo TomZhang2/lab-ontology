@@ -16,9 +16,10 @@ type DeviceBase = struct {
     _kind: DeviceKind
 };
 def identity_ref: typed_query::TypeRef = typed_query::type_ref(DeviceById.type, intent::ResultType::String);
+def device_base_symbol: String = "ic::DeviceBase";
 def device_cast: Fn(String, String, String, String, String) -> protocol::DeviceCast =
     fn(dataset, identity, label, ip, variant) {
-        {dataset, symbol: "", target: "ic::DeviceBase", target_shape: DeviceBase.type, identity, label, ip, identity_type: identity_ref.logical, variant_type: device_kind_ref.logical, variant_enum: DeviceKind.type, variant}.ty!(protocol::DeviceCast)
+        {dataset, symbol: "", target: device_base_symbol, target_shape: DeviceBase.type, identity, label, ip, identity_type: identity_ref.logical, variant_type: device_kind_ref.logical, variant_enum: DeviceKind.type, variant}.ty!(protocol::DeviceCast)
     };
 def dataset_symbols: Array((String, String, String)) = [
     ("network_device", "ic::NETWORK_DEVICE", "ic::NetworkDevice"),
@@ -92,11 +93,13 @@ def input_declarations: Array((String, typed_query::TypeRef)) = [
 
 type AbstractDatasetUnion = struct {
     id: String,
+    rowType: String,
     names: Array(String),
     datasets: Array(String)
 };
 def device_all: AbstractDatasetUnion = {
     id: "ic::DEVICE_ALL",
+    rowType: device_base_symbol,
     names: ["device", "managed device"],
     datasets: [
         "network_device", "server_device", "storage_device",
