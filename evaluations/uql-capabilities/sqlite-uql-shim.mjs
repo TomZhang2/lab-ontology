@@ -31,8 +31,9 @@ export function registerUqlShims(db) {
         return formatUtcTimestamp(start).slice(0, value.length === 10 ? 10 : 19);
     });
     register('timestampadd', (unit, count, value) => {
-        assert.equal(unit, 'DAY');
-        return formatUtcTimestamp(new Date(parseUtcDate(value).getTime() + count * DAY_MS));
+        assert.ok(unit === 'DAY' || unit === 'SECOND');
+        const step = unit === 'DAY' ? count * DAY_MS : count * 1000;
+        return formatUtcTimestamp(new Date(parseUtcDate(value).getTime() + step));
     });
     register('timestampdiff', (unit, start, end) => {
         assert.equal(unit, 'SECOND');
@@ -47,6 +48,19 @@ export function registerUqlShims(db) {
         assert.equal(unit, 'PT1H');
         return formatUtcTimestamp(new Date(Math.floor(parseUtcDate(value) / 3600000) * 3600000));
     });
+    register('utc_timestamp', () => formatUtcTimestamp(new Date()));
+    register('unix_timestamp', (...args) => args.length === 0
+        ? Math.floor(Date.now() / 1000)
+        : Math.floor(parseUtcDate(args[0]).getTime() / 1000));
+    register('date_format', (value, format) => {
+        assert.equal(format, '%Y-%m-%d %H:%M:%S');
+        return formatUtcTimestamp(parseUtcDate(value));
+    });
+    register('from_unixtime', (seconds, format) => {
+        assert.equal(format, 'YYYY-MM-DD"T"HH24:MI:SS');
+        return new Date(seconds * 1000).toISOString().slice(0, 19);
+    });
+    register('right', (value, count) => value.slice(-count));
 }
 
 export function normalizeUqlForSqlite(sql) {
@@ -61,7 +75,8 @@ export function normalizeUqlForSqlite(sql) {
         if (tokens[i] === '(') stack.push(i);
         if (tokens[i] !== ')') continue;
         const open = stack.pop();
-        if (tokens[open - 1] === 'CAST' && tokens.slice(i - 4, i).join('') === ' AS TIMESTAMP') {
+        const castType = tokens.slice(i - 4, i).join('');
+        if (tokens[open - 1] === 'CAST' && [' AS TIMESTAMP', ' AS DATETIME', ' AS varchar'].includes(castType)) {
             tokens[open - 1] = '';
             tokens.splice(i - 4, 4, '', '', '', '');
         }

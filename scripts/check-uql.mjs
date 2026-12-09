@@ -56,7 +56,15 @@ try {
         statement.setReturnArrays(true);
         const actual = statement.all(...query.bindings);
         let wanted;
-        if (name.startsWith('epoch_')) {
+        if (name === 'epoch_utc') {
+            const value = query.bindings[0];
+            let text = null;
+            if (value !== null) {
+                const rem = ((value % 1000) + 1000) % 1000;
+                text = new Date(value - rem).toISOString().slice(0, 19) + '.' + String(rem).padStart(3, '0') + 'Z';
+            }
+            wanted = [[text]];
+        } else if (name.startsWith('epoch_')) {
             const value = query.bindings[0];
             let bucket = null;
             if (value !== null && value >= -62135596800000 && value < 253402300800000) {
