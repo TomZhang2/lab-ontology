@@ -12,6 +12,8 @@ type Rank = struct {op:qb::PairRankOp,first:String,second:String,direction:qb::O
 type Input = struct {request:typed::Request,left:String,right:String,rank:Option(Rank)};
 type Operand = struct {
     op:String,root:String,nodes:Array(edsl::GraphNode),edges:Array(edsl::GraphEdge),
+    required_edges:Array(edsl::GraphEdge),
+    optional_edges:Array(edsl::GraphEdge),
     select:Array(edsl::GraphSelect),measures:Array(edsl::GraphMeasureSelect),group_by_identity:Array(String)
 };
 type PairNode = struct {node:String};
@@ -60,6 +62,8 @@ def check_type: Fn(edsl::PreparedPayload,Array(typed::Dataset),Input,typed::Dial
         let measures=array::filter(request.projections,fn(p){p.kind == "measure" && contains(p.node)});
         if array::length(measures) != 1 {fail!("each pair population requires exactly one projected model measure")} else { () };
         codec::encode({op:"Graph",root,nodes:array::filter(request.nodes,fn(n){contains(n.id)}),edges:array::filter(request.edges,fn(e){contains(e.from)&&contains(e.to)}),
+            required_edges:array::filter(request.required_edges,fn(e){contains(e.from)&&contains(e.to)}),
+            optional_edges:array::filter(request.optional_edges,fn(e){contains(e.from)&&contains(e.to)}),
             select:[],measures:[{node:measures[0].node,measure:measures[0].id}.ty!(edsl::GraphMeasureSelect)],group_by_identity:array::filter(request.identity,contains)}.ty!(Operand))
     };
     let left_identity=array::filter(request.identity,in_left);

@@ -116,12 +116,16 @@ type Call = struct {
     args: Array(Value)
 };
 type Connect = struct {
+    required: Option(Bool),
+    allow_missing: Option(Bool),
     relation: String,
     from: String,
     to: String
 };
 type ExistsStep = struct { relation: String, from: String, to: String, predicate: Value, min_count: Option(Int) };
 type State = struct {
+    required_edges: Array(edsl::GraphEdge),
+    optional_edges: Array(edsl::GraphEdge),
     include_empty: Bool,
     existence: Array(typed::Existence),
     identity: Array(String),
@@ -974,14 +978,14 @@ def check_leaf: Fn(
                             known,
                             (
                                 edge.to,
-                                relation.toCardinality == edsl::Cardinality::Optional || origin.1 && relation.toCardinality == edsl::Cardinality::One
+                                edge.required != Some(True) && (edge.allow_missing == Some(True) || relation.toCardinality == edsl::Cardinality::Optional || origin.1 && relation.toCardinality == edsl::Cardinality::One)
                             )
                         ),
                         (None, Some(origin)) => array::push(
                             known,
                             (
                                 edge.from,
-                                relation.fromCardinality == edsl::Cardinality::Optional || origin.1 && relation.fromCardinality == edsl::Cardinality::One
+                                edge.required != Some(True) && (edge.allow_missing == Some(True) || relation.fromCardinality == edsl::Cardinality::Optional || origin.1 && relation.fromCardinality == edsl::Cardinality::One)
                             )
                         ),
                         _ => known
@@ -1042,6 +1046,8 @@ def check_leaf: Fn(
         }
     };
     let initial = {
+        required_edges: [],
+        optional_edges: [],
         include_empty: False,
         identity: [],
         edges: [],
@@ -1100,11 +1106,15 @@ def check_leaf: Fn(
                     Some(r) => r,
                     None => fail!("unknown published Relation symbol", edge.relation)
                 };
+                let graph_edge = {relation: relation.id, from: edge.from, to: edge.to}.ty!(edsl::GraphEdge);
                 state <~ {
-                    edges: array::push(
-                        state.edges,
-                        {relation: relation.id, from: edge.from, to: edge.to}.ty!(edsl::GraphEdge)
-                    )
+                    edges: array::push(state.edges, graph_edge),
+                    required_edges: if edge.required == Some(True) {
+                        array::push(state.required_edges, graph_edge)
+                    } else { state.required_edges },
+                    optional_edges: if edge.allow_missing == Some(True) {
+                        array::push(state.optional_edges, graph_edge)
+                    } else { state.optional_edges }
                 }
             } else if step.kind == "exists" {
                 let spec = codec::decode@[ExistsStep](step.body).unwrap!();
@@ -1408,6 +1418,8 @@ def check_leaf: Fn(
     let take = state.take;
     let lowered_request = {
         include_empty: state.include_empty,
+        required_edges: state.required_edges,
+        optional_edges: state.optional_edges,
         node: node.id,
         projections: state.projections,
         nodes,
@@ -2081,6 +2093,12 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
                         let result: UnionColumn = {name: field.name, type: intent::ResultType::Int, logical: "Int", nullable: False, wire_encoding: None};
                         if count && array::any(payload.profile.allowed_aggregates, fn(op) { op == qb::AggregateFunction::Count }) {
                             (`COUNT(*) AS \{target}`, result)
+                        } else if agg.name == "count_distinct" && array::length(agg.args) == 1 {
+                            if !payload.profile.allow_distinct || !array::any(payload.profile.allowed_aggregates, fn(op) { op == qb::AggregateFunction::Count }) {
+                                fail!("grouped count_distinct requires count and distinct capabilities", field.value)
+                            } else { () };
+                            let column = source(agg.args[0]);
+                            (`COUNT(DISTINCT \{quote(column.name)}) AS \{target}`, result)
                         } else if sum && array::any(payload.profile.allowed_aggregates, fn(op) { op == qb::AggregateFunction::Sum }) {
                             let column = source(agg.args[0]);
                             let storage = if column.logical == "Int" {
@@ -2137,7 +2155,7 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
                             (`\{expression} AS \{target}`, {name: field.name, type: intent::ResultType::Float,
                                 logical, nullable: True, wire_encoding: None}.ty!(UnionColumn))
                         } else {
-                            fail!("union_all grouping supports count(), device_count(), sum(member), and avg(member)", field.value)
+                            fail!("union_all grouping supports count(), count_distinct(member), device_count(), sum(member), and avg(member)", field.value)
                         }
                     }
                 });

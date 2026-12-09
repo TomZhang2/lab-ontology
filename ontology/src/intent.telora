@@ -319,6 +319,8 @@ type RawGraphEnvelope = struct {
     count_having: Option(Value),
     count_groups: Option(Value),
     include_empty: Option(Value),
+    required_edges: Option(Value),
+    optional_edges: Option(Value),
     group_by_identity: Option(Value),
     top_per: Option(Value),
     top_by_measure: Option(Value),
@@ -751,6 +753,8 @@ def lower_graph_object: Fn(
                 Some(Value::False) => False,
                 Some(value) => fail!("graph include_empty must be boolean", value),
             },
+            required_edges: array::map(array_opt(obj, "required_edges"), parse_graph_edge),
+            optional_edges: array::map(array_opt(obj, "optional_edges"), parse_graph_edge),
             group_by_identity: array::map(array_opt(obj, "group_by_identity"), as_string),
             take: match dict::get(obj, "take") {
                 None => None,

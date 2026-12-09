@@ -611,6 +611,8 @@ type GraphRequest = struct {
     measure_having: Array(GraphHaving),
     count_groups: Bool,
     include_empty: Bool,
+    required_edges: Array(GraphEdge),
+    optional_edges: Array(GraphEdge),
     group_by_identity: Array(String),
     top_per: Option(GraphTopPer),
     top_by_measure: Option(GraphTopMeasure),
@@ -5507,6 +5509,8 @@ def lower_graph: Fn(qb::BuildCtx, PreparedPayload, GraphRequest) -> (qb::BuildCt
         measure_having: request.measure_having,
         count_groups: request.count_groups,
         include_empty: request.include_empty,
+        required_edges: request.required_edges,
+        optional_edges: request.optional_edges,
         group_by_identity: request.group_by_identity,
         top_per: request.top_per,
         top_by_measure: request.top_by_measure,
@@ -5782,6 +5786,10 @@ def lower_graph: Fn(qb::BuildCtx, PreparedPayload, GraphRequest) -> (qb::BuildCt
                         }
                     ) {
                         Some(link) => do {
+                            if array::any(request.optional_edges, fn(candidate) { candidate == edge }) {
+                                fail!("allow_none is not supported for business links", edge.relation)
+                            } else { () };
+
                             if from_entity != link.participant || to_entity != link.participant {
                                 fail!(
                                     "graph business link endpoints must both be its declared participant",
@@ -5925,9 +5933,10 @@ def lower_graph: Fn(qb::BuildCtx, PreparedPayload, GraphRequest) -> (qb::BuildCt
                                         join.kind == qb::JoinKind::Left && join.source.alias == origin.source.alias
                                     }
                                 );
-                                let left_join = request.include_empty || cardinality == Cardinality::Optional || (
-                                    nullable_origin && cardinality_at_most_one(cardinality)
-                                );
+                                let required = array::any(request.required_edges, fn(candidate) { candidate == edge });
+                                let optional = array::any(request.optional_edges, fn(candidate) { candidate == edge });
+                                let left_join = !required && (optional || request.include_empty || cardinality == Cardinality::Optional ||
+                                    (nullable_origin && cardinality_at_most_one(cardinality)));
                                 let target = if request.include_empty {
                                     graph_nullable_source(
                                         state.0,
