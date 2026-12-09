@@ -6,6 +6,7 @@ use ontology::typed_query_protocol as protocol;
 use std::transform_service as service;
 use std::value::{Value};
 use std::codec as codec;
+use std::array as array;
 type DeviceKind = enum { Network, Server, Storage, Pon, Collaboration };
 def device_kind_ref: typed_query::TypeRef = typed_query::type_ref(DeviceKind.type, intent::ResultType::String);
 type DeviceById = struct(String);
@@ -13,13 +14,24 @@ type DeviceBase = struct {
     device_id: DeviceById,
     name: String,
     ip: Option(String),
-    _kind: DeviceKind
+    _kind: DeviceKind,
+    sn: Option(String),
+    model: Option(String),
+    unified_status: Option(typed::inventory::DeviceStatus)
 };
 def identity_ref: typed_query::TypeRef = typed_query::type_ref(DeviceById.type, intent::ResultType::String);
 def device_base_symbol: String = "ic::DeviceBase";
-def device_cast: Fn(String, String, String, String, String) -> protocol::DeviceCast =
-    fn(dataset, identity, label, ip, variant) {
-        {dataset, symbol: "", target: device_base_symbol, target_shape: DeviceBase.type, identity, label, ip, identity_type: identity_ref.logical, variant_type: device_kind_ref.logical, variant_enum: DeviceKind.type, variant}.ty!(protocol::DeviceCast)
+def device_cast: Fn(String, String, String, String, String, String, Option(String)) -> protocol::DeviceCast =
+    fn(dataset, identity, label, ip, variant, model, vendor) {
+        let attributes: Array(protocol::CastAttribute) = [
+            {name: "sn", member: Some("sn"), logical: "String", nullable: True},
+            {name: "model", member: Some(model), logical: "String", nullable: True},
+            {name: "unified_status", member: Some("unified_status"), logical: typed_query::type_ref(typed::inventory::DeviceStatus.type, intent::ResultType::String).logical, nullable: True},
+            {name: "vendor", member: vendor, logical: "String", nullable: True}
+        ];
+        {dataset, symbol: "", target: device_base_symbol, target_shape: DeviceBase.type, identity, label, ip,
+            identity_type: identity_ref.logical, variant_type: device_kind_ref.logical,
+            variant_enum: DeviceKind.type, variant, attributes}.ty!(protocol::DeviceCast)
     };
 def dataset_symbols: Array((String, String, String)) = [
     ("network_device", "ic::NETWORK_DEVICE", "ic::NetworkDevice"),
@@ -70,13 +82,13 @@ def dataset_symbols: Array((String, String, String)) = [
     ("source_StorageHardDriveKPI", "ic::STORAGE_DISK_KPI", "ic::StorageDiskKpi"),
 ];
 def casts: Array(protocol::DeviceCast) = [
-    device_cast("network_device", "device_id", "device_name", "device_ip_address", "Network"),
-    device_cast("server_device", "id", "name", "ip_address", "Server"),
-    device_cast("storage_device", "storage_device_id", "name", "ip_address", "Storage"),
-    device_cast("source_FCSwitchDevice", "id", "name", "ip_address", "Storage"),
-    device_cast("pon_olt_role", "pon_olt_id", "pon_olt_name", "ip_address", "Pon"),
-    device_cast("pon_onu_role", "pon_onu_id", "pon_onu_name", "ip_address", "Pon"),
-    device_cast("source_EntCollaborationElement", "id", "name", "ip_address", "Collaboration"),
+    device_cast("network_device", "device_id", "device_name", "device_ip_address", "Network", "product_name", Some("device_manufacturer")),
+    device_cast("server_device", "id", "name", "ip_address", "Server", "product_name", Some("server_manufacturer")),
+    device_cast("storage_device", "storage_device_id", "name", "ip_address", "Storage", "productmodel", Some("manufacturer")),
+    device_cast("source_FCSwitchDevice", "id", "name", "ip_address", "Storage", "productmodel", Some("manufacturer")),
+    device_cast("pon_olt_role", "pon_olt_id", "pon_olt_name", "ip_address", "Pon", "product_name", Some("manufacturer")),
+    device_cast("pon_onu_role", "pon_onu_id", "pon_onu_name", "ip_address", "Pon", "product_name", Some("manufacturer")),
+    device_cast("source_EntCollaborationElement", "id", "name", "ip_address", "Collaboration", "product_name", None),
 ];
 def input_declarations: Array((String, typed_query::TypeRef)) = [
     ("ic::DeviceKind", device_kind_ref),
@@ -91,21 +103,36 @@ def input_declarations: Array((String, typed_query::TypeRef)) = [
     )
 ];
 
+type AbstractDatasetUnionMember = struct {
+    dataset: String,
+    fields: Array((String, String))
+};
 type AbstractDatasetUnion = struct {
     id: String,
     rowType: String,
     names: Array(String),
-    datasets: Array(String)
+    datasets: Array(String),
+    members: Array(AbstractDatasetUnionMember)
 };
 def device_all: AbstractDatasetUnion = {
     id: "ic::DEVICE_ALL",
     rowType: device_base_symbol,
     names: ["device", "managed device"],
-    datasets: [
-        "network_device", "server_device", "storage_device",
-        "source_FCSwitchDevice", "pon_olt_role", "pon_onu_role",
-        "source_EntCollaborationElement"
-    ]
+    datasets: array::map(casts, fn(cast) { cast.dataset }),
+    members: array::map(casts, fn(cast) {
+        let attributes = array::flat_map(cast.attributes, fn(attribute) {
+            match attribute.member {
+                Some(member) => [(attribute.name, member)],
+                None => [],
+            }
+        });
+        {
+            dataset: cast.dataset,
+            fields: array::concat([[
+                ("device_id", cast.identity), ("name", cast.label), ("ip", cast.ip), ("_kind", "")
+            ], attributes])
+        }.ty!(AbstractDatasetUnionMember)
+    })
 };
 
 type VirtualSubDatasetPredicate = struct {

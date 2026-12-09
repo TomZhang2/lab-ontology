@@ -1514,11 +1514,16 @@ type UnionLeaf = struct {
     columns: Array(UnionColumn)
 };
 
+pub type CastAttribute = struct { name: String, member: Option(String), logical: String, nullable: Bool };
 pub type DeviceCast = struct {
     dataset: String, symbol: String, target: String, target_shape: Type, identity: String, label: String, ip: String,
-    identity_type: String, variant_type: String, variant_enum: Type, variant: String
+    identity_type: String, variant_type: String, variant_enum: Type, variant: String,
+    attributes: Array(CastAttribute)
 };
-pub def cast_fingerprint: Fn(DeviceCast) -> (String, String, String, String, String, String, String, String, String) = fn(c) { (c.dataset, c.symbol, c.target, c.identity, c.label, c.ip, c.identity_type, c.variant_type, c.variant) };
+pub def cast_fingerprint: Fn(DeviceCast) -> (String, String, String, String, String, String, String, String, String, Array((String, Option(String), String, Bool))) = fn(c) {
+    (c.dataset, c.symbol, c.target, c.identity, c.label, c.ip, c.identity_type, c.variant_type, c.variant,
+        array::map(c.attributes, fn(a) { (a.name, a.member, a.logical, a.nullable) }))
+};
 pub type CastMember = struct { name: String, type_name: String };
 pub type CastContract = struct { target: String, source: String, dimensions: Array(CastMember), measures: Array(CastMember) };
 pub def cast_target_nullable: Fn(Type, String) -> Bool = fn(target_shape, name) {
@@ -1531,19 +1536,35 @@ def device_count_name: String = "device_count";
 def cast_measures: Array(CastMember) = [{name: device_count_name, type_name: "Int"}.ty!(CastMember)];
 
 pub def cast_contract: Fn(DeviceCast, Array(typed::PublishedType)) -> CastContract = fn(cast, public_types) {
-    let dimensions = array::map(types::describe(cast.target_shape).fields, fn(field) {
-        let info = types::describe(field.ty);
-        let (base_ty, nullable) = match info.optional { Some(inner) => (inner, True), None => (field.ty, False) };
+    let dimension = fn(name: String, base_ty: Type, nullable: Bool) {
         let base_name = if base_ty == String.type { "String" } else {
             let logical = typed::type_ref(base_ty, intent::ResultType::String).logical;
             match array::find(public_types, fn(item) { item.logical == logical && item.preferred }) {
                 Some(item) => item.name,
-                None => fail!("cast dimension requires a published type", field.name),
+                None => fail!("cast dimension requires a published type", name),
             }
         };
         let type_name = if nullable { `Option(\{base_name})` } else { base_name };
-        {name: field.name, type_name}.ty!(CastMember)
+        {name, type_name}.ty!(CastMember)
+    };
+    let base = array::map(types::describe(cast.target_shape).fields, fn(field) {
+        let info = types::describe(field.ty);
+        let (base_ty, nullable) = match info.optional { Some(inner) => (inner, True), None => (field.ty, False) };
+        dimension(field.name, base_ty, nullable)
     });
+    let extra = array::flat_map(cast.attributes, fn(attribute) {
+        if array::any(base, fn(field) { field.name == attribute.name }) { [] }
+        else {
+            let base_name = if attribute.logical == "String" { "String" } else {
+                match array::find(public_types, fn(item) { item.logical == attribute.logical && item.preferred }) {
+                    Some(item) => item.name,
+                    None => fail!("cast dimension requires a published type", attribute.name),
+                }
+            };
+            [{name: attribute.name, type_name: if attribute.nullable || attribute.member == None { `Option(\{base_name})` } else { base_name }}.ty!(CastMember)]
+        }
+    });
+    let dimensions = array::concat([base, extra]);
     {target: cast.target, source: cast.symbol, dimensions,
         measures: cast_measures}.ty!(CastContract)
 };
@@ -1605,9 +1626,15 @@ def lower_cast: Fn(Intent, Array(DeviceCast)) -> (Intent, Option(DeviceCast)) = 
             let field = fn(name: String, member: String) {
                 {name, value: codec::encode({kind: "member", node: node.id, member}.ty!(Member))}.ty!(Field)
             };
-            let record = {kind: "record", fields: [
+            let attributes = array::flat_map(mapping.attributes, fn(attribute) {
+                match attribute.member {
+                    Some(member) => [field(attribute.name, member)],
+                    None => [],
+                }
+            });
+            let record = {kind: "record", fields: array::concat([[
                 field("device_id", mapping.identity), field("name", mapping.label), field("ip", mapping.ip)
-            ]}.ty!(Record);
+            ], attributes])}.ty!(Record);
             (plan <~ {steps: array::map(array::filter(plan.steps, fn(s) { Some(s) != projection }), fn(s) {
                 if s.id == step.id { s <~ {kind: "project", body: codec::encode(record)} }
                 else if s.kind == "order_by" {
@@ -1632,30 +1659,61 @@ def lower_cast: Fn(Intent, Array(DeviceCast)) -> (Intent, Option(DeviceCast)) = 
     }
 };
 
-def cast_result: Fn(UnionLeaf, Option(DeviceCast), typed::Dialect) -> UnionLeaf = fn(leaf, mapping, dialect) {
+def cast_string_column: Fn(UnionColumn) -> Bool = fn(column) {
+    match codec::encode(column) {
+        Value::Object(fields) => dict::get(fields, "type") == Some(codec::encode(intent::ResultType::String)),
+        _ => False,
+    }
+};
+
+def cast_result: Fn(UnionLeaf, Option(DeviceCast), typed::Dialect, Bool) -> UnionLeaf = fn(leaf, mapping, dialect, explicit_projection) {
     match mapping {
         None => leaf,
         Some(cast) => {
-            if leaf.columns[0].nullable || !array::all(leaf.columns, fn(c) {
-                match codec::encode(c) {
-                    Value::Object(fields) => dict::get(fields, "type") == Some(codec::encode(intent::ResultType::String)),
-                    _ => False,
-                }
-            })
+            let base = array::filter(leaf.columns, fn(column) {
+                !array::any(cast.attributes, fn(attribute) { attribute.name == column.name })
+            });
+            if base[0].nullable || !array::all(base, cast_string_column)
                 || !qb::is_sql_identifier(cast.variant) || !array::any(types::describe(cast.variant_enum).variants, fn(v) { v.name == cast.variant }) {
                 fail!("device cast requires a nonnullable string identity and string name/IP columns")
             } else { () };
-            if !array::all(leaf.columns, fn(c) { !c.nullable || cast_target_nullable(cast.target_shape, c.name) }) {
+            if !array::all(base, fn(c) { !c.nullable || cast_target_nullable(cast.target_shape, c.name) }) {
                 fail!("device cast requires string columns compatible with target nullability")
             } else { () };
-            let columns = array::push(
-                array::map(leaf.columns, fn(c) {
-                    let nullable = cast_target_nullable(cast.target_shape, c.name);
-                    if c.name == "device_id" { c <~ {logical: cast.identity_type, nullable} } else { c <~ {nullable} }
-                }),
-                {name: "_kind", type: intent::ResultType::String, logical: cast.variant_type, nullable: False, wire_encoding: None}.ty!(UnionColumn)
-            );
-            leaf <~ {columns, sql: `SELECT __device_cast.*, '\{cast.variant}' AS \{typed::quote(dialect, "_kind")} FROM (\{leaf.sql}) AS __device_cast`}
+            let base_columns = array::map(base, fn(c) {
+                let nullable = cast_target_nullable(cast.target_shape, c.name);
+                if c.name == "device_id" { c <~ {logical: cast.identity_type, nullable} } else { c <~ {nullable} }
+            });
+            let selected = array::filter(cast.attributes, fn(attribute) {
+                explicit_projection || array::any(types::describe(cast.target_shape).fields, fn(field) { field.name == attribute.name })
+            });
+            let attributes = array::map(selected, fn(attribute) {
+                let logical = attribute.logical;
+                let field = typed::quote(dialect, attribute.name);
+                match attribute.member {
+                    Some(_) => {
+                        let column = match array::find(leaf.columns, fn(c) { c.name == attribute.name }) {
+                            Some(column) => column,
+                            None => fail!("missing checked cast column", attribute.name),
+                        };
+                        if !cast_string_column(column) || column.logical != logical ||
+                            (column.nullable && !attribute.nullable) {
+                            fail!("device cast attribute has an incompatible type", attribute.name)
+                        } else { () };
+                        (column, field)
+                    },
+                    None => ({name: attribute.name, type: intent::ResultType::String, logical, nullable: True, wire_encoding: None}.ty!(UnionColumn),
+                        `CAST(NULL AS TEXT) AS \{field}`),
+                }
+            });
+            let kind = {name: "_kind", type: intent::ResultType::String, logical: cast.variant_type, nullable: False, wire_encoding: None}.ty!(UnionColumn);
+            let columns = array::concat([base_columns, [kind], array::map(attributes, fn(item) { item.0 })]);
+            let select = string::join(array::concat([
+                array::map(base_columns, fn(column) { typed::quote(dialect, column.name) }),
+                [`'\{cast.variant}' AS \{typed::quote(dialect, "_kind")}`],
+                array::map(attributes, fn(item) { item.1 })
+            ]), ", ");
+            leaf <~ {columns, sql: `SELECT \{select} FROM (\{leaf.sql}) AS __device_cast`}
         },
     }
 };
@@ -1781,7 +1839,7 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
                     Some(_) => {
                         let lowered = codec::decode@[UnionLeaf](check_leaf(payload, catalog, relations, contract_id,
                             codec::encode(envelope <~ {intent: codec::encode(cast.0)}), True, None)).unwrap!();
-                        let result = project_cast(cast_result(lowered, cast.1, dialect), request, dialect);
+                        let result = project_cast(cast_result(lowered, cast.1, dialect, cast_projection(request) != None), request, dialect);
                         codec::encode(result <~ {receipt: result.receipt <~ {
                             inputDigest: hash::sha256(json::stringify(envelope.intent))
                         }})
@@ -1985,7 +2043,7 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
                         `\{sql} AS \{quote(field.name)}`
                     } else { quote(field.name) }
                 }), ", ");
-                project_cast(cast_result(leaf <~ {columns, sql: `SELECT \{select} FROM (\{leaf.sql}) AS \{quote("union_branch")}`}, cast.1, dialect), original, dialect)
+                project_cast(cast_result(leaf <~ {columns, sql: `SELECT \{select} FROM (\{leaf.sql}) AS \{quote("union_branch")}`}, cast.1, dialect, cast_projection(original) != None), original, dialect)
             });
             let columns = array::map(array::enumerate(checked[0].columns), fn(entry) {
                 let column = entry.1;

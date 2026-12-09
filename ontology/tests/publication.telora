@@ -321,7 +321,8 @@ def test_device_cast: Fn(String, String, Type, String) -> protocol::DeviceCast =
         identity_type: test_device_id_ref.logical,
         variant_type: test_device_kind_ref.logical,
         variant_enum: TestDeviceKind.type,
-        variant
+        variant,
+        attributes: []
     }.ty!(protocol::DeviceCast)
 };
 def empty_symbols: p::PublicSymbols = {datasets: [], members: [], relations: []}.ty!(
@@ -341,7 +342,8 @@ type CastColumn = struct {
     name: String,
     type: intent::ResultType,
     logical: String,
-    nullable: Bool
+    nullable: Bool,
+    wire_encoding: Option(String)
 };
 def cast_member_type: Fn(Array(protocol::CastMember), String) -> String = fn(members, name) {
     match array::find(members, fn(member) { member.name == name }) {

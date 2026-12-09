@@ -167,7 +167,8 @@ def make_cast: Fn(String, String, Type, Type, String, String) -> protocol::Devic
         identity_type: device_id_ref.logical,
         variant_type,
         variant_enum,
-        variant
+        variant,
+        attributes: []
     }.ty!(protocol::DeviceCast)
 };
 
