@@ -521,10 +521,14 @@ def dimension_entry: Fn(edsl::EntityEntry, g::Member) -> edsl::DimensionEntry = 
                 }
             )
         },
-        value_type: match member.node {
-            g::Node::ParseCapacityMb(_) => Some(member.value),
-            g::Node::NullIf(_) => Some(member.value),
-            _ => None
+        value_type: if edsl::resolved_identity_of(entity.entity_type, member.id) != None {
+            Some(String.type)
+        } else {
+            match member.node {
+                g::Node::ParseCapacityMb(_) => Some(member.value),
+                g::Node::NullIf(_) => Some(member.value),
+                _ => None
+            }
         },
         ty: if let Some(role) = scalars::time_role(member.value) {
             match role.encoding {

@@ -875,6 +875,21 @@ type BusinessLinkEntry = struct {
     guard: Option(PreparedRelationGuard),
 };
 
+@prelude::property(PropertyTarget::Type)
+type ResolvedIdentity = struct { dimension: String, relations: Array(String) };
+
+pub def resolved_identity: Fn(String, Array(String)) -> Fn(Type, Option(ResolvedIdentity)) -> ResolvedIdentity =
+    fn(dimension, relations) {
+        fn(ctx, previous) { {dimension, relations}.ty!(ResolvedIdentity) }
+    };
+
+pub def resolved_identity_of: Fn(Type, String) -> Option(ResolvedIdentity) = fn(owner, dimension) {
+    match property::get_type_prop(owner, ResolvedIdentity.type) {
+        Some(spec) => if spec.dimension == dimension { Some(spec) } else { None },
+        None => None,
+    }
+};
+
 type PreparedPayload = struct {
     revision: String,
     entities: Array(EntityEntry),
@@ -1528,6 +1543,9 @@ def dimension_output_with_context: Fn(
     PreparedPayload,
     DimensionEntry
 ) -> (qb::BuildCtx, qb::Expr) = fn(ctx, payload, entry) {
+    if resolved_identity_of(payload.entities[entry.entity].entity_type, entry.id) != None {
+        fail!("resolved identity requires a graph projection", entry.id)
+    } else { () };
     let physical = dimension_expr(ctx, payload, entry);
     if array::length(entry.canonical_values) == 0 {
         physical
@@ -2895,6 +2913,44 @@ def graph_guarded_join: Fn(
             Some(expr) => qb::on_and([resolved.1, qb::on_predicate(expr)]),
         }
     )
+};
+
+# Resolve optional identities by the same guarded relation used for explicit joins.
+# A non-identity key (such as a serial) must match exactly one target identity.
+def graph_resolved_identity: Fn(qb::BuildCtx, PreparedPayload, Int, qb::Source, ResolvedIdentity) -> (qb::BuildCtx, qb::Expr, Array(qb::Join)) =
+fn(ctx, payload, owner, source, spec) {
+    let empty = qb::bind(ctx, qb::Val::None);
+    array::fold(spec.relations, (empty.0, empty.1, []), fn(state, id) {
+        let relation = request_relation(payload, id);
+        let target = payload.entities[relation.to];
+        if relation.from != owner || array::length(target.grain_fields) != 1 {
+            fail!("resolved identity requires an outgoing relation to a single-column identity", id)
+        } else { () };
+        let identity = target.fields[target.grain_fields[0]].column;
+        let peer = entity_source_at_with_context(state.0, payload, target, "resolved_identity");
+        let joined = graph_guarded_join(peer.0, payload, relation, source, peer.1);
+        let confirmed = match relation.key {
+            RelationKey::Prefer(_) => joined,
+            key => {
+                let pairs = graph_correlation_pairs(payload, relation, source, peer.1, True, key);
+                if array::any(pairs, fn(pair) { pair.right.column == identity }) {
+                    joined
+                } else {
+                    let probe = entity_source_at_with_context(joined.0, payload, target, "identity_match");
+                    let correlation = graph_correlation_pairs(payload, relation, source, probe.1, True, key);
+                    let one = qb::bind(probe.0, qb::Val::Int(1));
+                    let threshold = qb::having_call_bound(qb::HavingOp::Eq, qb::AggregateFunction::Count,
+                        prepared_column(probe.1, identity), True, one.1);
+                    let unique = qb::exists_grouped(probe.1, correlation, None,
+                        [prepared_column(probe.1, correlation[0].right.column)], [threshold]);
+                    (one.0, qb::on_and([joined.1, qb::on_exists(unique)]))
+                }
+            },
+        };
+        let value = prepared_column(peer.1, identity);
+        let join = qb::join_on(qb::JoinKind::Left, peer.1, confirmed.1);
+        (confirmed.0, qb::scalar_if(qb::is_not_null(value), value, state.1), array::push(state.2, join))
+    })
 };
 
 def graph_link_joins: Fn(
@@ -6080,7 +6136,7 @@ def lower_graph: Fn(qb::BuildCtx, PreparedPayload, GraphRequest) -> (qb::BuildCt
         } else {
             let selected = array::fold(
                 request.select,
-                (built.0, []),
+                (built.0, [], []),
                 fn(state, item) {
                     let instance = graph_instance(built.1, item.node);
                     let dimension = match array::find(
@@ -6109,36 +6165,38 @@ def lower_graph: Fn(qb::BuildCtx, PreparedPayload, GraphRequest) -> (qb::BuildCt
                             item.dimension
                         )
                     } else {
-                        # Expr has only columns, bindings and scalar calls: computed
-                        # projection is row-local and cannot introduce join fanout.
-                        let output = dimension_output_with_context(state.0, payload, dimension);
-                        let original = payload.entities[instance.entity].alias;
-                        let projection = array::push(
-                            state.1,
-                            qb::named_expr_item(
-                                retarget_inner_expr(output.1, original, instance.source.alias),
-                                `\{item.node}_\{item.dimension}`
-                            )
-                        );
+                        let entity = payload.entities[instance.entity];
+                        let (next, output, joins) = match resolved_identity_of(entity.entity_type, dimension.id) {
+                            Some(spec) => graph_resolved_identity(state.0, payload, instance.entity, instance.source, spec),
+                            None => {
+                                let value = dimension_output_with_context(state.0, payload, dimension);
+                                (value.0, retarget_inner_expr(value.1, entity.alias, instance.source.alias), [])
+                            },
+                        };
+                        let projection = array::push(state.1,
+                            qb::named_expr_item(output, `\{item.node}_\{item.dimension}`));
+                        let all_joins = array::concat([state.2, joins]);
                         if dimension.half_open {
-                            let kind = dimension_kind_with_context(output.0, payload, dimension);
+                            let kind = dimension_kind_with_context(next, payload, dimension);
                             (
                                 kind.0,
                                 array::push(
                                     projection,
                                     qb::named_expr_item(
-                                        retarget_inner_expr(kind.1, original, instance.source.alias),
+                                        retarget_inner_expr(kind.1, entity.alias, instance.source.alias),
                                         `\{item.node}_\{item.dimension}__kind`
                                     )
-                                )
+                                ),
+                                all_joins
                             )
                         } else {
-                            (output.0, projection)
+                            (next, projection, all_joins)
                         }
                     }
                 }
             );
             let row_projection = selected.1;
+            let joins = array::concat([built.2, selected.2]);
             let ordered = array::fold(
                 request.order_by,
                 (selected.0, []),
@@ -6547,7 +6605,7 @@ def lower_graph: Fn(qb::BuildCtx, PreparedPayload, GraphRequest) -> (qb::BuildCt
                 [
                     [root.1],
                     array::map(
-                        built.2,
+                        joins,
                         fn(join) {
                             join.source
                         }
@@ -6766,7 +6824,7 @@ def lower_graph: Fn(qb::BuildCtx, PreparedPayload, GraphRequest) -> (qb::BuildCt
                 internal_measures,
                 filter: constrained,
                 exists: existential.1,
-                joins: built.2,
+                joins,
                 grouping,
                 having: having.1,
                 ordering: array::concat([top.1, raw_order]),

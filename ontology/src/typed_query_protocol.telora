@@ -1966,6 +1966,25 @@ pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array
                         None => {
                             let source = entry.1.0;
                             let peer = first.0;
+                            let plan = entry.1.2;
+                            let grouped_branch = array::any(plan.steps, fn(step) {
+                                step.kind == "group_by_identity" || step.kind == "group_by" ||
+                                (step.kind == "project" && array::any(codec::decode@[Record](step.body).unwrap!().fields, fn(field) {
+                                    if wire_kind(field.value) != "member" { False } else {
+                                        let member = codec::decode@[Member](field.value).unwrap!();
+                                        array::any(plan.nodes, fn(node) {
+                                            node.id == member.node && array::any(catalog, fn(dataset) {
+                                                dataset.symbol == node.dataset && array::any(dataset.members, fn(item) {
+                                                    item.symbol == member.member && item.kind == "measure"
+                                                })
+                                            })
+                                        })
+                                    }
+                                }))
+                            });
+                            if grouped_branch {
+                                fail!(`union_all branch \{entry.0 + 1} (\{source}) is aggregated before device alignment`, branches[entry.0])
+                            } else { () };
                             let common = array::find(casts, fn(candidate) {
                                 array::all(inputs, fn(branch) {
                                     array::any(casts, fn(mapping) {

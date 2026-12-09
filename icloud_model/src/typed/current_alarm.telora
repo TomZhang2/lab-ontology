@@ -17,6 +17,14 @@ use ontology::scalars as s;
 use ontology::relations as r;
 use ontology::ontology as edsl;
 use ontology::query as qb;
+@edsl::resolved_identity("main_device_id", [
+    "alarm_main_network_device",
+    "alarm_main_server_device",
+    "alarm_main_storage_device",
+    "alarm_main_pon_device",
+    "alarm_main_fc_switch",
+    "alarm_main_collaboration_device"
+])
 @domain::subject("Alarm", "csn")
 @g::groupable(
     [
@@ -30,6 +38,7 @@ use ontology::query as qb;
         "originsystemtype",
         "mecategory",
         "res_id",
+        "main_device_id",
         "alarm_name"
     ]
 )
@@ -170,6 +179,13 @@ type TCurrentAlarm = struct {
     @m::column("OCCURTIME")
     occur_time: Option(s::EpochMillis),
     @m::column("MEDN")
+    @g::view("main_device_id", True, [])
+    @g::view("res_id", True, [])
+    @edsl::dimension_description(
+        "main_device_id",
+        "解析后的主设备 ID",
+        "按告警所属设备域和租户解析到台账 ID，匹配缺失或不唯一时为空。跨域计数按 mecategory 与此 ID 分组。"
+    )
     @edsl::dimension_description(
         "res_id",
         "原始主设备标识",
