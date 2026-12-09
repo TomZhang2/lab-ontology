@@ -110,6 +110,23 @@ def utc_days_ago_sql: Fn(Array(qb::Expr), RenderCtx) -> Emitted = fn(args, ctx) 
         ctx: time_second.ctx}
 };
 
+# from_unixtime renders in the session timezone; the unix_timestamp difference
+# measures that offset at evaluation time and cancels it, so the date/time half
+# is always the UTC wall clock.  The millisecond half uses the negative-safe
+# remainder split: rem = mod(mod(v, 1000) + 1000, 1000) keeps negative epochs
+# aligned and (v - rem) / 1000 divides exactly, so truncating division cannot
+# shift the seconds.  The value is restated three times — twice in the seconds
+# half and once in the millisecond suffix — and every restatement emits its own
+# positional `?`; concat propagates NULL from any argument.
+def epoch_millis_to_utc_sql: Fn(Array(qb::Expr), RenderCtx) -> Emitted = fn(args, ctx) {
+    let seconds_head = emit_expr(args[0], ctx);
+    let seconds_rem = emit_expr(args[0], seconds_head.ctx);
+    let millis_rem = emit_expr(args[0], seconds_rem.ctx);
+    let seconds = `from_unixtime(((\{seconds_head.sql} - mod(mod(\{seconds_rem.sql}, 1000) + 1000, 1000)) / 1000) - (unix_timestamp() - unix_timestamp(date_format(CAST(utc_timestamp() AS DATETIME), '%Y-%m-%d %H:%M:%S'))), 'YYYY-MM-DD"T"HH24:MI:SS')`;
+    let millis = `right(concat('000', CAST(mod(mod(\{millis_rem.sql}, 1000) + 1000, 1000) AS varchar)), 3)`;
+    {sql: `concat(\{seconds}, '.', \{millis}, 'Z')`, ctx: millis_rem.ctx}
+};
+
 def ordered_sql: Fn(String, qb::Ordering) -> String = fn(value, direction) {
     match direction {
         qb::Ordering::Asc => `\{value} ASC NULLS FIRST`,
@@ -138,7 +155,7 @@ def scalar_sql: Fn(qb::ScalarFunction, Array(String)) -> String = fn(function, p
         qb::ScalarFunction::UtcDaysAgo => fail!("UtcDaysAgo requires occurrence-order rendering"),
         qb::ScalarFunction::UtcTimeBucket(_) => fail!("UtcTimeBucket requires occurrence-order rendering"),
         qb::ScalarFunction::ZonedTimeBucket(_) => fail!("UQL does not define region timezone buckets"),
-        qb::ScalarFunction::EpochMillisToUtc => fail!("UQL does not define epoch millis to timestamp conversion"),
+        qb::ScalarFunction::EpochMillisToUtc => fail!("EpochMillisToUtc requires occurrence-order rendering"),
         qb::ScalarFunction::Eq => `\{parts[0]} = \{parts[1]}`,
         qb::ScalarFunction::Ne => `\{parts[0]} <> \{parts[1]}`,
         qb::ScalarFunction::Lt => `\{parts[0]} < \{parts[1]}`,
@@ -185,6 +202,7 @@ pub def emit_expr: Fn(qb::Expr, RenderCtx) -> Emitted = fn(expr, ctx) {
         qb::Expr::Scalar(call) => match call.function {
             qb::ScalarFunction::UtcDaysAgo => utc_days_ago_sql(call.args, ctx),
             qb::ScalarFunction::UtcTimeBucket(spec) => utc_bucket_sql(spec, call.args[0], ctx),
+            qb::ScalarFunction::EpochMillisToUtc => epoch_millis_to_utc_sql(call.args, ctx),
             _ => do {
                 let initial: Arguments = {sql: [], ctx};
                 let args = array::fold(

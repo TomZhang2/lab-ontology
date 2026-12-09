@@ -328,14 +328,23 @@ pub def zoned_time_bucket_is_rejected: test::Test = test::should_fail_with(
     },
     "UQL does not define region timezone buckets"
 );
-pub def epoch_millis_to_utc_is_rejected: test::Test = test::should_fail_with(
+def epoch_millis: (qb::BuildCtx, qb::Expr) = qb::bind(ago_days.0, qb::Val::Int(1234567890123));
+pub def epoch_millis_to_utc_renders_utc_text: test::Test = test::should_ok(
     fn() {
-        uql::render_expr_with_context(
-            qb::scalar(qb::ScalarFunction::EpochMillisToUtc, [needle.1]),
-            cap.0
-        )
-    },
-    "UQL does not define epoch millis to timestamp conversion"
+        let rendered = uql::render_expr_with_context(
+            qb::scalar(qb::ScalarFunction::EpochMillisToUtc, [epoch_millis.1]),
+            epoch_millis.0
+        );
+        if rendered.sql != "concat(from_unixtime(((? - mod(mod(?, 1000) + 1000, 1000)) / 1000) - (unix_timestamp() - unix_timestamp(date_format(CAST(utc_timestamp() AS DATETIME), '%Y-%m-%d %H:%M:%S'))), 'YYYY-MM-DD\"T\"HH24:MI:SS'), '.', right(concat('000', CAST(mod(mod(?, 1000) + 1000, 1000) AS varchar)), 3), 'Z')" {
+            fail!("epoch millis conversion lost its concat combination", rendered.sql)
+        } else { () };
+        if rendered.bindings != [qb::Val::Int(1234567890123), qb::Val::Int(1234567890123), qb::Val::Int(1234567890123)] {
+            fail!("epoch millis conversion must expand the value per occurrence", rendered.bindings)
+        } else { () };
+        if placeholder_count(rendered.sql) != array::length(rendered.bindings) {
+            fail!("placeholder count must equal the bindings length", rendered.sql, rendered.bindings)
+        } else { () }
+    }
 );
 pub def symbolic_parameter_is_a_host_bound_token: test::Test = test::should_ok(
     fn() {
@@ -1225,7 +1234,28 @@ def epoch_cases: Array(Case) = array::flat_map(
         )
     }
 );
-pub def execution_queries: Value = codec::encode(array::concat([cases, epoch_cases]));
+# The conversion cases cover positive, negative, domain-boundary and NULL
+# inputs; the reference expected values are computed from the decomposition
+# itself in scripts/check-uql.mjs.
+def epoch_utc_cases: Array(Case) = array::map(
+    [
+        qb::Val::Int(1234567890123),
+        qb::Val::Int(-1),
+        qb::Val::Int(-3600001),
+        qb::Val::Int(-62135596800000),
+        qb::Val::Int(253402300799999),
+        qb::Val::None,
+    ],
+    fn(value) {
+        let bound = qb::bind(qb::build_context(), value);
+        let rendered = uql::render_expr_with_context(
+            qb::scalar(qb::ScalarFunction::EpochMillisToUtc, [bound.1]),
+            bound.0
+        );
+        {name: "epoch_utc", query: {...rendered, sql: `SELECT \{rendered.sql}`}}.ty!(Case)
+    }
+);
+pub def execution_queries: Value = codec::encode(array::concat([cases, epoch_cases, epoch_utc_cases]));
 pub def nonnull_wrapper_keeps_occurrence_bindings: test::Test = test::should_ok(
     fn() {
         let ast = {

@@ -16,6 +16,7 @@ UQL 方言面向 OneQuery 引擎。方言以纯位置 `?` 占位符加出现顺�
 | 大小写折叠 | `lower()`（引擎仅折叠 A-Z，与 AST 契约一致） |
 | BinaryText | `(expr COLLATE binary)`；collation 用裸标识符，整个被修饰表达式加括号以满足谓词上下文解析；IPv4 子网筛选的二进制前缀范围据此保持字节序 |
 | UtcDaysAgo | `concat(timestamp_format(...,'%Y-%m-%d'),'T',timestamp_format(...,'%H:%i:%s'),'Z')`；子表达式按文本顺序重述，每次重述独立渲染 `?` |
+| EpochMillisToUtc | `concat(from_unixtime(...,'YYYY-MM-DD"T"HH24:MI:SS'),'.',right(concat('000',CAST(... AS varchar)),3),'Z')`；负安全余数 `mod(mod(v,1000)+1000,1000)` 分解秒段与毫秒段，`unix_timestamp()` 差项抵消会话时区；值重述 3 次（秒段 2、毫段 1），每次重述独立渲染 `?` |
 | DatetimeUtc 桶 | Hour→`time_floor(CAST(x AS TIMESTAMP),'PT1H')`；Day/Month→`CAST(date_trunc(...) AS TIMESTAMP)` |
 | Date 桶 | Day/Month→`date_trunc('day'/'month', ...)`；Hour→拒绝 |
 | EpochMillis 桶 | 日历范围守卫 CASE；守卫与偏移算术各自重述；epoch 锚点为类型化字面量 `TIMESTAMP '1970-01-01 00:00:00'`；月桶走 timestampdiff 秒差 |
@@ -42,7 +43,6 @@ UQL 方言面向 OneQuery 引擎。方言以纯位置 `?` 占位符加出现顺�
 | --- | --- |
 | UtcBucketUnit::Year/Quarter/Week | 拒绝（OneQuery 桶矩阵仅 Hour/Day/Month） |
 | ZonedTimeBucket | 拒绝（RFC 0008：UQL 明确拒绝地区桶） |
-| EpochMillisToUtc | 拒绝（契约未定义） |
 | Expr::Parameter | 拒绝（符号参数须先绑定） |
 | ComposedTable | 不移植（本仓库 intent 无 GraphTable 构造方） |
 
@@ -70,3 +70,4 @@ UtcBucketEncoding 枚举名沿用本仓库现名 `DateTimeUtc/Date/EpochMillis`�
 ## 修订记录
 
 - 2026-12-09：方言语义表新增 `BinaryText` 行，UQL 渲染为 `(expr COLLATE binary)`，见 [#179](https://github.com/hh9527/lab-ontology/issues/179)
+- 2026-12-09：`EpochMillisToUtc` 由 fail-closed 改为渲染（[#174](https://github.com/hh9527/lab-ontology/issues/174)）。OneQuery 侧已验证 `from_unixtime` 组合实现；毫段用负安全余数分解，`unix_timestamp` 差项在求值时点抵消会话时区，值按出现顺序重述三次，每次重述独立渲染 `?`。SQLite 参考执行补 `from_unixtime`／`unix_timestamp`／`utc_timestamp`／`date_format`／`right` shim 与 `CAST … AS varchar`／`AS DATETIME` 归一化

@@ -36,6 +36,7 @@ def lower: Fn(Value) -> Value =
 - 大小写折叠直接使用 `lower()`（引擎 `lower` 只折叠 A-Z）
 - `BinaryText` 渲染为 `(expr COLLATE binary)`：collation 用裸标识符，整个被修饰表达式加括号，满足谓词上下文的解析要求；仅作用于字符串类型，IPv4 子网筛选的二进制前缀范围比较据此保持字节序
 - `UtcDaysAgo` 将日期与时间两半各自 `timestamp_format` 后用 `concat` 连接，`concat` 从任一参数传播 NULL
+- `EpochMillisToUtc` 按出现顺序重述值三次（秒段两次、毫段一次），毫段为负安全余数 `mod(mod(v, 1000) + 1000, 1000)`，秒段 `(v - rem) / 1000` 整除无小数；`from_unixtime` 的会话时区渲染由 `unix_timestamp() - unix_timestamp(date_format(CAST(utc_timestamp() AS DATETIME), '%Y-%m-%d %H:%M:%S'))` 在求值时点抵消，输出恒为 UTC 墙钟；毫段经 `right(concat('000', CAST(rem AS varchar)), 3)` 左补零取三位；`concat` 从任一参数传播 NULL
 - UTC 时间桶仅支持时／日／月三个单位与三种编码：`DateTimeUtc` 的时桶用 `time_floor`，日／月桶用 `date_trunc`；`Date` 桶直接取 `date_trunc` 的日期结果；`EpochMillis` 桶在日历范围守卫 `CASE` 内按出现顺序重述值，纪元锚点为 `TIMESTAMP '1970-01-01 00:00:00'`，月桶用整日 `timestampadd` 加月截断 `timestampdiff`
 - 联结组对齐使用固定语义别名 `__q_left`／`__q_right` 与 NULL 安全等值算子 `<=>`；计数包装、分区 Top-N、结果选择分别使用 `__q_count`、`__q_partitioned`（含 `__q_pk_<i>`／`__q_ok_<j>`／`__q_rn`）、`__q_result`
 - 排名键比较渲染为直接标量子查询，键在 SELECT 与 GROUP BY 中各自重述
@@ -45,10 +46,10 @@ def lower: Fn(Value) -> Value =
 
 ## 拒绝场景
 
-- 时间桶单位 `Year`／`Quarter`／`Week`、`ZonedTimeBucket`、`EpochMillisToUtc` 均显式失败；符号参数 `Expr::Parameter` 与 SQL 方言一样渲染为宿主绑定记号 `:__dari_<index>`（负索引失败），不进入出现序绑定
+- 时间桶单位 `Year`／`Quarter`／`Week`、`ZonedTimeBucket` 均显式失败；符号参数 `Expr::Parameter` 与 SQL 方言一样渲染为宿主绑定记号 `:__dari_<index>`（负索引失败），不进入出现序绑定
 - 渲染失败通过现有带索引的批量诊断返回
 
-执行适配器必须支持所生成的 UQL 函数、窗口函数、位置绑定和 `COLLATE binary` 文本排序规则。
+执行适配器必须支持所生成的 UQL 函数（含 `EpochMillisToUtc` 用到的 `from_unixtime`、`unix_timestamp`、`utc_timestamp`、`date_format`、`right` 与 `CAST … AS varchar`／`AS DATETIME`）、窗口函数、位置绑定和 `COLLATE binary` 文本排序规则。
 能完成渲染并不证明不同 UQL 引擎或底层数据源的执行等价性。
 
 ## 验证
