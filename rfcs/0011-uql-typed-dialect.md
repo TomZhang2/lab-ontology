@@ -21,7 +21,7 @@ RFC 0010 把 UQL 渲染器移植到本仓库，但只到渲染层：`typed_query
 ## 拒绝场景
 
 - `pivot` 步骤在 `dialect` 为 `Uql` 时于检查期显式失败（`UQL dialect does not support remote pivot`）：远端透视由宿主用 SQL 方言生成包装查询，UQL 没有对应的透视渲染契约
-- RFC 0010 列出的其余 fail-closed 词汇（年／季／周桶、地区桶、`BinaryText`、`EpochMillisToUtc`）行为不变，通过带索引的批量诊断返回
+- RFC 0010 列出的其余 fail-closed 词汇（年／季／周桶、地区桶、`EpochMillisToUtc`）行为不变，通过带索引的批量诊断返回
 - 能完成渲染不证明引擎执行等价性；执行适配器必须支持所生成的 UQL 函数、窗口函数与位置绑定，并按模型发布的存储编码返回值（例如 `DateTimeUtc` 的 ISO 毫秒带偏移文本）
 
 ## 改动清单
@@ -41,3 +41,7 @@ RFC 0010 把 UQL 渲染器移植到本仓库，但只到渲染层：`typed_query
 - `telora --with-memory-limit 1024 --request-fuel 100000 -C ontology test uql`、`test publication`、`test uql_intent` 通过
 - `node scripts/check-uql.mjs <telora>` 通过
 - 下游 DARI 引擎以 `dialect: "Uql"` 打开 IC 模型时，`transform` 不再返回 `expected a declared enum variant`
+
+## 修订记录
+
+- 2026-12-09：`BinaryText` 从 fail-closed 清单移除，UQL 渲染为 `(expr COLLATE binary)`，见 [#179](https://github.com/hh9527/lab-ontology/issues/179)

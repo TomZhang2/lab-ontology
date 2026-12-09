@@ -14,6 +14,7 @@ UQL 方言面向 OneQuery 引擎。方言以纯位置 `?` 占位符加出现顺�
 | 占位符 | 纯位置 `?`；bindings 为出现顺序展开 |
 | 排序 NULL 语义 | 原生 `ASC NULLS FIRST` / `DESC NULLS LAST` |
 | 大小写折叠 | `lower()`（引擎仅折叠 A-Z，与 AST 契约一致） |
+| BinaryText | `(expr COLLATE binary)`；collation 用裸标识符，整个被修饰表达式加括号以满足谓词上下文解析；IPv4 子网筛选的二进制前缀范围据此保持字节序 |
 | UtcDaysAgo | `concat(timestamp_format(...,'%Y-%m-%d'),'T',timestamp_format(...,'%H:%i:%s'),'Z')`；子表达式按文本顺序重述，每次重述独立渲染 `?` |
 | DatetimeUtc 桶 | Hour→`time_floor(CAST(x AS TIMESTAMP),'PT1H')`；Day/Month→`CAST(date_trunc(...) AS TIMESTAMP)` |
 | Date 桶 | Day/Month→`date_trunc('day'/'month', ...)`；Hour→拒绝 |
@@ -65,3 +66,7 @@ UtcBucketEncoding 枚举名沿用本仓库现名 `DateTimeUtc/Date/EpochMillis`�
 - `telora -C ontology test uql` 通过
 - `python3 scripts/check-uql.py` 全部用例通过
 - sqlite/postgres/intent 相关测试不回归（result_bound 等）
+
+## 修订记录
+
+- 2026-12-09：方言语义表新增 `BinaryText` 行，UQL 渲染为 `(expr COLLATE binary)`，见 [#179](https://github.com/hh9527/lab-ontology/issues/179)

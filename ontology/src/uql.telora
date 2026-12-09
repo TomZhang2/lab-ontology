@@ -121,7 +121,8 @@ def scalar_sql: Fn(qb::ScalarFunction, Array(String)) -> String = fn(function, p
     match function {
         qb::ScalarFunction::Substr => `substr(\{string::join(parts, ", ")})`,
         qb::ScalarFunction::Instr => `instr(\{parts[0]}, \{parts[1]})`,
-        qb::ScalarFunction::BinaryText => fail!("UQL spec does not define binary text collation"),
+        # Predicate contexts require the collated expression parenthesized as a whole.
+        qb::ScalarFunction::BinaryText => `(\{parts[0]} COLLATE binary)`,
         qb::ScalarFunction::ParseCapacityMb => fail!("UQL does not define checked integer parsing"),
         qb::ScalarFunction::RegexMatch => `(\{parts[0]} REGEXP \{parts[1]})`,
         qb::ScalarFunction::If => `CASE WHEN \{parts[0]} THEN \{parts[1]} ELSE \{parts[2]} END`,
