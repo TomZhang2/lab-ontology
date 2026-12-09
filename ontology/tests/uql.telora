@@ -181,11 +181,21 @@ pub def documented_string_functions_and_direct_lower: test::Test = test::should_
         } else { () }
     }
 );
-pub def binary_collation_is_not_silently_changed: test::Test = test::should_fail_with(
+pub def binary_collation_renders_collate_binary: test::Test = test::should_ok(
     fn() {
-        scalar(qb::ScalarFunction::BinaryText, [id])
-    },
-    "UQL spec does not define binary text collation"
+        let collated = scalar(qb::ScalarFunction::BinaryText, [id]);
+        if collated != "(`select`.`id` COLLATE binary)" {
+            fail!("binary collation must wrap the operand in COLLATE binary", collated)
+        } else { () };
+        # Predicate contexts need the collated expression parenthesized as a whole.
+        let ge = scalar(
+            qb::ScalarFunction::Ge,
+            [qb::scalar(qb::ScalarFunction::BinaryText, [id]), needle.1]
+        );
+        if ge != "(`select`.`id` COLLATE binary) >= ?" {
+            fail!("binary comparison must keep the COLLATE predicate form", ge)
+        } else { () }
+    }
 );
 pub def explicit_null_order_is_native: test::Test = test::should_ok(
     fn() {
@@ -633,6 +643,35 @@ type Case = struct {
     name: String,
     query: qb::Query
 };
+def subnet_source: (qb::BuildCtx, qb::Source) = qb::source_with_hint(
+    qb::build_context(),
+    "events",
+    "select"
+);
+# 10.4.0.0/16 lowers to the binary prefix range ["10.4.", "10.4/"):
+# "/" is the binary successor of "." so 10.40.x.x stays outside the range.
+def subnet_lower: (qb::BuildCtx, qb::Expr) = qb::bind(subnet_source.0, qb::Val::String("10.4."));
+def subnet_upper: (qb::BuildCtx, qb::Expr) = qb::bind(subnet_lower.0, qb::Val::String("10.4/"));
+def subnet_ip: qb::Expr = qb::column(subnet_source.1, "ip");
+def subnet_filter: qb::Expr = qb::scalar(
+    qb::ScalarFunction::And,
+    [
+        qb::scalar(
+            qb::ScalarFunction::Ge,
+            [qb::scalar(qb::ScalarFunction::BinaryText, [subnet_ip]), subnet_lower.1]
+        ),
+        qb::scalar(
+            qb::ScalarFunction::Lt,
+            [qb::scalar(qb::ScalarFunction::BinaryText, [subnet_ip]), subnet_upper.1]
+        )
+    ]
+);
+def subnet_plan: qb::Plan = {
+    ...plan,
+    sources: [subnet_source.1],
+    projection: [qb::named_expr_item(qb::column(subnet_source.1, "id"), "id")],
+    filter: Some(subnet_filter)
+};
 def cases: Array(Case) = [
     {name: "rows", query: render(qb::QueryPlan::Rows(plan))},
     {
@@ -798,6 +837,12 @@ def cases: Array(Case) = [
     {name: "days_ago", query: render(qb::QueryPlan::Rows(days_ago))},
     {name: "days_ago_null", query: render(qb::QueryPlan::Rows(days_ago_null))},
     {name: "bucket_hour", query: render(qb::QueryPlan::Rows(bucket_hour))},
+    {
+        name: "subnet",
+        query: uql::build_query(
+            qb::finish(subnet_upper.0, qb::QueryPlan::Rows(subnet_plan))
+        )
+    },
 ];
 # The expected arrays are the occurrence-order expansions: grouped re-expands
 # its computed measure in HAVING and ORDER BY, joined groups render the grouped
@@ -858,6 +903,7 @@ def expectations: Array(Expectation) = [
     },
     {name: "days_ago_null", bindings: [qb::Val::Int(2), qb::Val::None, qb::Val::Int(2), qb::Val::None]},
     {name: "bucket_hour", bindings: [qb::Val::String("2026-03-05 07:25:00")]},
+    {name: "subnet", bindings: [qb::Val::String("10.4."), qb::Val::String("10.4/")]},
 ];
 def expected_for: Fn(String) -> Array(qb::Val) = fn(name) {
     match array::find(expectations, fn(item) { item.name == name }) {

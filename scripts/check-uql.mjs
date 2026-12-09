@@ -22,10 +22,10 @@ try {
         '-C', join(directory, 'ontology'), 'eval', '@src/uql_cases:execution_queries', '--request-fuel', '100000'
     ], {encoding: 'utf8'}));
     registerUqlShims(db);
-    db.exec(`CREATE TABLE events(id INTEGER, category TEXT, kind TEXT, amount INTEGER, ts INTEGER);
-    INSERT INTO events VALUES (1,'A','active',10,100), (2,'A','active',NULL,200),
-        (3,'A','idle',30,200), (4,'B','active',20,100), (5,'B','active',50,200),
-        (6,'C','ÉACTIVE',0,NULL), (7,NULL,'active',0,300)`);
+    db.exec(`CREATE TABLE events(id INTEGER, category TEXT, kind TEXT, amount INTEGER, ts INTEGER, ip TEXT);
+    INSERT INTO events VALUES (1,'A','active',10,100,'10.4.0.1'), (2,'A','active',NULL,200,'10.40.0.1'),
+        (3,'A','idle',30,200,'192.0.2.5'), (4,'B','active',20,100,'10.4.1.7'),
+        (5,'B','active',50,200,NULL), (6,'C','ÉACTIVE',0,NULL,'10.4.0.9'), (7,NULL,'active',0,300,'9.1.1.1')`);
     const ids = Array.from({length: 7}, (_, index) => [index + 1]);
     const expected = {
         'rows': ids, 'desc': [[5], [3], [4], [1], [6], [7], [2]],
@@ -44,6 +44,8 @@ try {
         'lower': [['active'], ['active'], ['idle'], ['active'], ['active'], ['Éactive'], ['active']],
         'days_ago': Array(7).fill(['2026-03-03T07:25:00Z']), 'days_ago_null': Array(7).fill([null]),
         'bucket_hour': Array(7).fill(['2026-03-05 07:00:00']),
+        // 10.4.0.0/16: binary prefix range ["10.4.", "10.4/") keeps 10.40.x.x out.
+        'subnet': [[1], [4], [6]],
     };
     expected.joined_ratio_count = [[3]];
     const unordered = new Set(['grouped', 'distinct', 'union', 'latest', 'joined']);

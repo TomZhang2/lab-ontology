@@ -167,44 +167,53 @@ pub def batch_failure_retains_the_failing_intent_index: test::Test = test::shoul
     }
 );
 
-pub def unsupported_uql_collation_is_an_indexed_batch_failure: test::Test = test::should_ok(
+pub def subnet_intent_renders_binary_collation: test::Test = test::should_ok(
     fn() {
         let subnet = parse(
             r#"{"op":"Graph","root":"d","nodes":[{"id":"d","entity":"server"}],"edges":[],"select":[{"node":"d","dimension":"ip"}],"filters":[{"node":"d","dimension":"ip","op":"InSubnet","value":"192.0.2.0/24"}]}"#
         );
         match lower(Value::Object({intents: Value::Array([input, subnet])})) {
-            Value::Object(response) => dict::get(response, "accepted") == Some(Value::False) && dict::get(
+            Value::Object(response) => if dict::get(response, "accepted") == Some(Value::True) && dict::get(
                 response,
-                "queries"
-            ) == Some(Value::None) && (
-                match dict::get(response, "diagnostics") {
-                    Some(Value::Array(reports)) => array::any(
-                        reports,
-                        fn(report) {
-                            match report {
-                                Value::Object(fields) => dict::get(fields, "index") == Some(
-                                    Value::Int(1)
-                                ) && (
-                                    match dict::get(fields, "diagnostic") {
-                                        Some(Value::Object(diagnostic)) => dict::get(
-                                            diagnostic,
-                                            "message"
-                                        ) == Some(
-                                            Value::String(
-                                                "UQL spec does not define binary text collation"
-                                            )
-                                        ),
-                                        _ => False,
-                                    }
-                                ),
-                                _ => False,
-                            }
+                "diagnostics"
+            ) == Some(Value::Array([])) {
+                match dict::get(response, "queries") {
+                    Some(Value::Array(queries)) => if array::length(queries) == 2 {
+                        match queries[1] {
+                            Value::Object(query) => {
+                                match dict::get(query, "sql") {
+                                    Some(Value::String(sql)) => {
+                                        if !string::contains(sql, "COLLATE binary) >= ?") {
+                                            fail!("the subnet lower bound must compare through binary collation", sql)
+                                        } else { () };
+                                        if !string::contains(sql, "COLLATE binary) < ?") {
+                                            fail!("the subnet upper bound must compare through binary collation", sql)
+                                        } else { () };
+                                        if array::length(string::split(sql, "?")) - 1 != 2 {
+                                            fail!("the subnet predicate must bind exactly two placeholders", sql)
+                                        } else { () }
+                                    },
+                                    _ => fail!("the batch query must carry sql", query),
+                                };
+                                if dict::get(query, "bindings") != Some(
+                                    codec::encode(
+                                        [qb::Val::String("192.0.2."), qb::Val::String("192.0.2/")]
+                                    )
+                                ) {
+                                    fail!("the subnet bindings must be the binary prefix range", query)
+                                } else { () }
+                            },
+                            _ => fail!("the batch response query must be an object", queries[1]),
                         }
-                    ),
-                    _ => False,
+                    } else {
+                        fail!("the batch must accept the subnet intent", queries)
+                    },
+                    _ => fail!("the batch response must carry queries", response),
                 }
-            ),
-            _ => False,
+            } else {
+                fail!("the batch must accept the subnet intent", response)
+            },
+            _ => fail!("the batch response must be an object"),
         }
     }
 );
