@@ -433,3 +433,43 @@ pub def cast_target_nullability_changes_contract_identity: test::Test = verify(
         ](strict_program.contract).unwrap!().contract_id
     }
 );
+
+type DerivedCapacity = struct(Int);
+type DerivedFrequency = struct(Int);
+
+@s::dataset("derived_reading", "derived_readings", ["id"])
+type DerivedReading = struct {
+    @g::exact("id")
+    id: String,
+    @g::capacity_mb_view("capacity_mb", quantity::TextMegabytes.type, DerivedCapacity.type)
+    capacity: Option(quantity::TextMegabytes),
+    @g::null_if_view("usable_frequency", DerivedFrequency.type, DerivedFrequency(-1))
+    frequency: Option(DerivedFrequency)
+};
+
+pub def derived_dimensions_publish_nominal_integer_outputs: test::Test = verify(
+    fn() {
+        let derived_profile = profile <~ {
+            allowed_scalars: array::concat([profile.allowed_scalars, [
+                q::ScalarFunction::ParseCapacityMb,
+                q::ScalarFunction::Lt,
+                q::ScalarFunction::Le,
+                q::ScalarFunction::Gt,
+                q::ScalarFunction::Ge
+            ]])
+        };
+        let payload = s::payload("publication-derived-view", [DerivedReading.type], derived_profile);
+        let contract = codec::decode@[p::Contract](p::prepare(payload, "lab", []).contract).unwrap!();
+        let members = contract.datasets[0].members;
+        let storage = intent::ResultType::Int;
+        let capacity = typed_query::type_ref(DerivedCapacity.type, storage);
+        let frequency = typed_query::type_ref(DerivedFrequency.type, storage);
+        array::any(members, fn(member) {
+            member.id == "capacity_mb" && member.logical == capacity.logical &&
+                member.storage == storage && member.nullable
+        }) && array::any(members, fn(member) {
+            member.id == "usable_frequency" && member.logical == frequency.logical &&
+                member.storage == storage && member.nullable
+        })
+    }
+);

@@ -26,7 +26,7 @@ type IEntPonElement = struct {
     @g::exact("pon_class")
     classification: Option(PonClass),
     @m::column("unifiedStatus")
-    @g::exact_field
+    @g::view("unified_status", True, g::equality_filters)
     @edsl::dimension_alias("unified_status", "设备状态")
     unified_status: Option(i::DeviceStatus),
     @m::column("createTime")

@@ -1886,7 +1886,7 @@ def result_column: Fn(String, edsl::OutputType, Bool) -> ResultColumn = fn(name,
 # Special logical types retain their declared representation. A named value
 # domain projects canonical business IDs (String), not the physical wire type.
 def dimension_result_type: Fn(edsl::DimensionEntry) -> ResultType = fn(dimension) {
-    if dimension.value_type != None || array::length(dimension.canonical_values) > 0 {
+    if array::length(dimension.canonical_values) > 0 {
         ResultType::String
     } else {
         match (dimension.ty, dimension.output_type) {

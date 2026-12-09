@@ -80,7 +80,7 @@ type FCSwitchDevice = struct {
     @g::exact("parent_res_id")
     raw_parent_res_id: Option(domain::Reference(site::SiteById)),
     @m::column("unifiedStatus")
-    @g::exact_field
+    @g::view("unified_status", True, g::equality_filters)
     @edsl::dimension_alias("unified_status", "设备状态")
     unified_status: Option(i::DeviceStatus),
     @m::column("usedCapacity")

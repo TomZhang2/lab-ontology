@@ -56,7 +56,7 @@ type PhysicalServer = struct {
     @g::exact("server_class")
     classification: Option(ServerClass),
     @m::column("unifiedStatus")
-    @g::exact_field
+    @g::view("unified_status", True, g::equality_filters)
     @edsl::dimension_alias("unified_status", "设备状态")
     unified_status: Option(i::DeviceStatus),
     @g::search("server_manufacturer")

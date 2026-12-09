@@ -538,19 +538,16 @@ def row_predicate: Fn(
                 Some(d) => d,
                 None => fail!("unknown semantic membership dimension", predicate.dimension)
             };
-            if !dimension.authorized || !dimension.filterable || dimension.canonical_values == [] || !array::any(
-                dimension.ops,
-                fn(op) {
-                    op == predicate.op
-                }
-            ) || (predicate.op != edsl::FilterOp::Eq && predicate.op != edsl::FilterOp::Ne) {
+            if !dimension.authorized || !dimension.filterable || dimension.canonical_values == [] ||
+                (predicate.op != edsl::FilterOp::Eq && predicate.op != edsl::FilterOp::Ne) {
                 fail!(
                     "semantic comparison requires an authorized mapped equality dimension",
                     predicate.dimension
                 )
-            } else {
-                ()
-            };
+            } else if !array::any(dimension.ops, fn(op) { op == predicate.op }) {
+                let op = if predicate.op == edsl::FilterOp::Eq { "Eq" } else { "Ne" };
+                fail!(`dimension \{dimension.id} does not support this filter operation: \{op}`, predicate.dimension)
+            } else { () };
             let scoped = payload <~ {
                 entities: array::map(
                     payload.entities,

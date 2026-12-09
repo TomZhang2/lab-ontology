@@ -54,7 +54,7 @@ type IEntNetworkElement = struct {
     @g::exact("device_class_raw")
     classification: Option(String),
     @m::column("unifiedStatus")
-    @g::exact_field
+    @g::view("unified_status", True, g::equality_filters)
     @edsl::dimension_alias("unified_status", "设备状态")
     unified_status: Option(DeviceStatus),
     @g::exact("device_id")
