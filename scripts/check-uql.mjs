@@ -48,11 +48,31 @@ try {
         'subnet': [[1], [4], [6]],
     };
     expected.joined_ratio_count = [[3]];
+    // The zone stays a host-bound symbolic parameter in UQL; the reference
+    // execution substitutes a literal zone before preparing the statement.
+    const zones = {
+        'zoned_day': 'America/New_York', 'zoned_day_dst': 'America/New_York',
+        'zoned_day_half': 'Asia/Kolkata', 'zoned_day_fixed': '+05:30',
+        'zoned_month': 'America/New_York', 'zoned_day_null': 'America/New_York',
+        'zoned_epoch_day': 'America/New_York',
+    };
+    const zonedExpected = {
+        'zoned_day': [['2026-03-05 05:00:00']],
+        'zoned_day_dst': [['2026-03-07 05:00:00']],
+        'zoned_day_half': [['2026-03-04 18:30:00']],
+        'zoned_day_fixed': [['2026-03-04 18:30:00']],
+        'zoned_month': [['2026-03-01 05:00:00']],
+        'zoned_day_null': [[null]],
+        'zoned_epoch_day': [['2009-02-13 05:00:00']],
+    };
     const unordered = new Set(['grouped', 'distinct', 'union', 'latest', 'joined']);
     const seen = new Set();
     for (const {name, query} of cases) {
         assert.equal(query.sql.match(/\?/g)?.length ?? 0, query.bindings.length, name);
-        const statement = db.prepare(normalizeUqlForSqlite(query.sql));
+        const zoned = Object.hasOwn(zones, name);
+        const sql = normalizeUqlForSqlite(query.sql)
+            .replace(/:__dari_\d+/, zoned ? `'${zones[name]}'` : match => match);
+        const statement = db.prepare(sql);
         statement.setReturnArrays(true);
         const actual = statement.all(...query.bindings);
         let wanted;
@@ -72,6 +92,8 @@ try {
                 bucket = name === 'epoch_month' ? utcMonthStart(value).getTime() : Math.floor(value / width) * width;
             }
             wanted = [[bucket]];
+        } else if (zoned) {
+            wanted = zonedExpected[name];
         } else {
             seen.add(name);
             wanted = expected[name];

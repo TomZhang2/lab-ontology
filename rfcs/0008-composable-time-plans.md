@@ -237,6 +237,6 @@ DurationMillis、固定时长算子、固定时长分桶和 calendar_parts 尚�
 
 ### 地区时区分桶的实验实现
 
-calendar_bucket(DateTimeUtc, CalendarUnit, TimeZone) 已接入本地 select! 与模型 query!；EpochMillis 通过显式 to_datetime_utc 组合。地区为非空的类型化参数，单位为静态枚举。模型为 PostgreSQL 选择原生 date_trunc，为 SQLite 选择固定适配 UDF，UQL 明确拒绝。SQLite 地区桶实现与 Temporal later 消歧进行了交叉验证，并按日期边界缓存计算，不对每行重新定位边界。
+calendar_bucket(DateTimeUtc, CalendarUnit, TimeZone) 已接入本地 select! 与模型 query!；EpochMillis 通过显式 to_datetime_utc 组合。地区为非空的类型化参数，单位为静态枚举。模型为 PostgreSQL 和 UQL 选择原生 date_trunc，为 SQLite 选择固定适配 UDF。SQLite 地区桶实现与 Temporal later 消歧进行了交叉验证，并按日期边界缓存计算，不对每行重新定位边界。
 
 地区分桶的规范键采用 PostgreSQL 的午夜消歧约定，重复午夜取较后瞬时值，跳变午夜按跳变前偏移解释。它与前文 DateRange/at_zone 的最早存在瞬时值约定有所区别：桶键用于归组，覆盖区间用于筛选，特殊跳变日不能把两者混用。此前“分桶起点与 at_zone 无条件一致”的拟议契约据此收窄。尚未实现公开 DateTimeLocal 转换、地区字段逐行取值、固定时长分桶或批量分割。

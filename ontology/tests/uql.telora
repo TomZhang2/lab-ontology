@@ -316,18 +316,6 @@ pub def date_hour_bucket_is_rejected: test::Test = test::should_fail_with(
     },
     "invalid scalar call arity"
 );
-pub def zoned_time_bucket_is_rejected: test::Test = test::should_fail_with(
-    fn() {
-        uql::render_expr_with_context(
-            qb::scalar(
-                qb::ScalarFunction::ZonedTimeBucket(qb::UtcBucketUnit::Day),
-                [id, needle.1]
-            ),
-            cap.0
-        )
-    },
-    "UQL does not define region timezone buckets"
-);
 def epoch_millis: (qb::BuildCtx, qb::Expr) = qb::bind(ago_days.0, qb::Val::Int(1234567890123));
 pub def epoch_millis_to_utc_renders_utc_text: test::Test = test::should_ok(
     fn() {
@@ -345,6 +333,90 @@ pub def epoch_millis_to_utc_renders_utc_text: test::Test = test::should_ok(
             fail!("placeholder count must equal the bindings length", rendered.sql, rendered.bindings)
         } else { () }
     }
+);
+def zone_param: qb::Expr = qb::Expr::Parameter(4);
+# The zoned bucket delegates calendar arithmetic to the engine's three-argument
+# date_trunc: the timezone is the host-bound symbolic parameter rendered after
+# the value, so it never enters the occurrence-order bindings.
+pub def zoned_time_bucket_renders_date_trunc: test::Test = test::should_ok(
+    fn() {
+        let query = uql::render_expr_with_context(
+            qb::scalar(qb::ScalarFunction::ZonedTimeBucket(qb::UtcBucketUnit::Day), [ago_time.1, zone_param]),
+            ago_time.0
+        );
+        if query.sql != "date_trunc('day', CAST(? AS TIMESTAMP), :__dari_4)" {
+            fail!("zoned bucket lost its three-argument date_trunc form", query.sql)
+        } else { () };
+        if query.bindings != [qb::Val::String("2026-03-05 07:25:00")] {
+            fail!("the zoned bucket must expand the value only", query.bindings)
+        } else { () };
+        if placeholder_count(query.sql) != array::length(query.bindings) {
+            fail!("placeholder count must equal the bindings length", query.sql, query.bindings)
+        } else { () };
+        let month = uql::render_expr_with_context(
+            qb::scalar(qb::ScalarFunction::ZonedTimeBucket(qb::UtcBucketUnit::Month), [id, zone_param]),
+            cap.0
+        );
+        if month.sql != "date_trunc('month', CAST(`select`.`id` AS TIMESTAMP), :__dari_4)" {
+            fail!("zoned month bucket lost its CAST form", month.sql)
+        } else { () };
+        if month.bindings != [] {
+            fail!("a column value must not add occurrence bindings", month.bindings)
+        } else { () };
+        if placeholder_count(month.sql) != array::length(month.bindings) {
+            fail!("placeholder count must equal the bindings length", month.sql, month.bindings)
+        } else { () }
+    }
+);
+# Epoch millis members reach the zoned bucket as the EpochMillisToUtc
+# combination; the engine reads the raw epoch-millis integer, so the value
+# renders directly without the text decomposition.
+pub def zoned_epoch_millis_passes_the_raw_value: test::Test = test::should_ok(
+    fn() {
+        let query = uql::render_expr_with_context(
+            qb::scalar(
+                qb::ScalarFunction::ZonedTimeBucket(qb::UtcBucketUnit::Day),
+                [qb::scalar(qb::ScalarFunction::EpochMillisToUtc, [epoch_millis.1]), zone_param]
+            ),
+            epoch_millis.0
+        );
+        if query.sql != "date_trunc('day', ?, :__dari_4)" {
+            fail!("the zoned epoch bucket must pass the raw epoch value", query.sql)
+        } else { () };
+        if query.bindings != [qb::Val::Int(1234567890123)] {
+            fail!("the zoned epoch bucket must expand the epoch value only", query.bindings)
+        } else { () };
+        if placeholder_count(query.sql) != array::length(query.bindings) {
+            fail!("placeholder count must equal the bindings length", query.sql, query.bindings)
+        } else { () }
+    }
+);
+pub def zoned_year_bucket_is_rejected: test::Test = test::should_fail_with(
+    fn() {
+        uql::render_expr_with_context(
+            qb::scalar(qb::ScalarFunction::ZonedTimeBucket(qb::UtcBucketUnit::Year), [id, zone_param]),
+            cap.0
+        )
+    },
+    "UQL zoned buckets support day and month units only"
+);
+pub def zoned_quarter_bucket_is_rejected: test::Test = test::should_fail_with(
+    fn() {
+        uql::render_expr_with_context(
+            qb::scalar(qb::ScalarFunction::ZonedTimeBucket(qb::UtcBucketUnit::Quarter), [id, zone_param]),
+            cap.0
+        )
+    },
+    "UQL zoned buckets support day and month units only"
+);
+pub def zoned_week_bucket_is_rejected: test::Test = test::should_fail_with(
+    fn() {
+        uql::render_expr_with_context(
+            qb::scalar(qb::ScalarFunction::ZonedTimeBucket(qb::UtcBucketUnit::Week), [id, zone_param]),
+            cap.0
+        )
+    },
+    "UQL zoned buckets support day and month units only"
 );
 pub def symbolic_parameter_is_a_host_bound_token: test::Test = test::should_ok(
     fn() {
@@ -1255,7 +1327,49 @@ def epoch_utc_cases: Array(Case) = array::map(
         {name: "epoch_utc", query: {...rendered, sql: `SELECT \{rendered.sql}`}}.ty!(Case)
     }
 );
-pub def execution_queries: Value = codec::encode(array::concat([cases, epoch_cases, epoch_utc_cases]));
+# Zoned bucket cases bind the timestamp value positionally; the zone stays a
+# host-bound symbolic parameter (`:__dari_1`) that scripts/check-uql.mjs
+# substitutes with a literal zone before executing the SQLite reference.
+def zoned_cases: Array(Case) = array::map(
+    [
+        ("zoned_day", qb::Val::String("2026-03-05 07:25:00"), qb::UtcBucketUnit::Day),
+        ("zoned_day_dst", qb::Val::String("2026-03-08 03:30:00"), qb::UtcBucketUnit::Day),
+        ("zoned_day_half", qb::Val::String("2026-03-05 07:25:00"), qb::UtcBucketUnit::Day),
+        ("zoned_day_fixed", qb::Val::String("2026-03-05 07:25:00"), qb::UtcBucketUnit::Day),
+        ("zoned_month", qb::Val::String("2026-03-05 07:25:00"), qb::UtcBucketUnit::Month),
+        ("zoned_day_null", qb::Val::None, qb::UtcBucketUnit::Day)
+    ],
+    fn(entry) {
+        let bound = qb::bind(qb::build_context(), entry.1);
+        let rendered = uql::render_expr_with_context(
+            qb::scalar(
+                qb::ScalarFunction::ZonedTimeBucket(entry.2),
+                [bound.1, qb::Expr::Parameter(1)]
+            ),
+            bound.0
+        );
+        {name: entry.0, query: {...rendered, sql: `SELECT \{rendered.sql}`}}.ty!(Case)
+    }
+);
+# The EpochMillis member lowers as ZonedTimeBucket(EpochMillisToUtc(v), zone);
+# the renderer forwards the raw milliseconds to the engine.
+def zoned_epoch_case: Case = do {
+    let bound = qb::bind(qb::build_context(), qb::Val::Int(1234567890123));
+    let rendered = uql::render_expr_with_context(
+        qb::scalar(
+            qb::ScalarFunction::ZonedTimeBucket(qb::UtcBucketUnit::Day),
+            [
+                qb::scalar(qb::ScalarFunction::EpochMillisToUtc, [bound.1]),
+                qb::Expr::Parameter(1)
+            ]
+        ),
+        bound.0
+    );
+    {name: "zoned_epoch_day", query: {...rendered, sql: `SELECT \{rendered.sql}`}}.ty!(Case)
+};
+pub def execution_queries: Value = codec::encode(
+    array::concat([cases, epoch_cases, epoch_utc_cases, zoned_cases, [zoned_epoch_case]])
+);
 pub def nonnull_wrapper_keeps_occurrence_bindings: test::Test = test::should_ok(
     fn() {
         let ast = {

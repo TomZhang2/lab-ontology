@@ -33,7 +33,8 @@ pub def internal_alias: Fn(RenderCtx) -> (String, RenderCtx) = fn(ctx) {
     }
 };
 
-# UQL temporal functions carry no timezone argument and assume UTC execution.
+# UQL temporal functions assume UTC execution; the zoned bucket is the one
+# exception and carries the timezone as a host-bound symbolic parameter.
 # EpochMillis restates value across the guard and arithmetic so every occurrence
 # emits its own positional `?`.
 def utc_bucket_sql: Fn(qb::UtcBucketSpec, qb::Expr, RenderCtx) -> Emitted = fn(spec, value, ctx) {
@@ -135,6 +136,38 @@ def epoch_millis_to_utc_sql: Fn(Array(qb::Expr), RenderCtx) -> Emitted = fn(args
     {sql: `concat(\{date}, 'T', \{time}, '.', \{millis}, 'Z')`, ctx: millis_rem.ctx}
 };
 
+# The zoned bucket delegates calendar arithmetic to the engine's three-argument
+# date_trunc: the value keeps the same CAST the UTC buckets use (naive values
+# read as UTC) and the timezone renders after the value as the host-bound
+# symbolic parameter, so it never enters the occurrence-order bindings.  Epoch
+# millis members arrive wrapped in EpochMillisToUtc; the engine reads the raw
+# epoch-millis integer, so the combination renders the inner value directly.
+def zoned_time_bucket_sql: Fn(qb::UtcBucketUnit, Array(qb::Expr), RenderCtx) -> Emitted = fn(unit, args, ctx) {
+    let name = match unit {
+        qb::UtcBucketUnit::Year => fail!("UQL zoned buckets support day and month units only", unit),
+        qb::UtcBucketUnit::Quarter => fail!("UQL zoned buckets support day and month units only", unit),
+        qb::UtcBucketUnit::Week => fail!("UQL zoned buckets support day and month units only", unit),
+        qb::UtcBucketUnit::Hour => fail!("UQL zoned buckets support day and month units only", unit),
+        qb::UtcBucketUnit::Day => "day",
+        qb::UtcBucketUnit::Month => "month",
+    };
+    let value = match args[0] {
+        qb::Expr::Scalar(inner) => match inner.function {
+            qb::ScalarFunction::EpochMillisToUtc => emit_expr(inner.args[0], ctx),
+            _ => do {
+                let rendered = emit_expr(args[0], ctx);
+                {sql: `CAST(\{rendered.sql} AS TIMESTAMP)`, ctx: rendered.ctx}
+            },
+        },
+        _ => do {
+            let rendered = emit_expr(args[0], ctx);
+            {sql: `CAST(\{rendered.sql} AS TIMESTAMP)`, ctx: rendered.ctx}
+        },
+    };
+    let zone = emit_expr(args[1], value.ctx);
+    {sql: `date_trunc('\{name}', \{value.sql}, \{zone.sql})`, ctx: zone.ctx}
+};
+
 def ordered_sql: Fn(String, qb::Ordering) -> String = fn(value, direction) {
     match direction {
         qb::Ordering::Asc => `\{value} ASC NULLS FIRST`,
@@ -157,12 +190,12 @@ def scalar_sql: Fn(qb::ScalarFunction, Array(String)) -> String = fn(function, p
         # The engine's lower() folds ASCII A-Z only, matching the AST contract.
         qb::ScalarFunction::Lower => `lower(\{parts[0]})`,
         qb::ScalarFunction::Length => `char_length(\{parts[0]})`,
-        # Both temporal functions restate subexpressions, so they render through
-        # the occurrence-aware emitters in emit_expr, never through this
+        # The temporal functions restate or bind subexpressions, so they render
+        # through the occurrence-aware emitters in emit_expr, never through this
         # string-combining path.
         qb::ScalarFunction::UtcDaysAgo => fail!("UtcDaysAgo requires occurrence-order rendering"),
         qb::ScalarFunction::UtcTimeBucket(_) => fail!("UtcTimeBucket requires occurrence-order rendering"),
-        qb::ScalarFunction::ZonedTimeBucket(_) => fail!("UQL does not define region timezone buckets"),
+        qb::ScalarFunction::ZonedTimeBucket(_) => fail!("ZonedTimeBucket requires occurrence-order rendering"),
         qb::ScalarFunction::EpochMillisToUtc => fail!("EpochMillisToUtc requires occurrence-order rendering"),
         qb::ScalarFunction::Eq => `\{parts[0]} = \{parts[1]}`,
         qb::ScalarFunction::Ne => `\{parts[0]} <> \{parts[1]}`,
@@ -211,6 +244,7 @@ pub def emit_expr: Fn(qb::Expr, RenderCtx) -> Emitted = fn(expr, ctx) {
             qb::ScalarFunction::UtcDaysAgo => utc_days_ago_sql(call.args, ctx),
             qb::ScalarFunction::UtcTimeBucket(spec) => utc_bucket_sql(spec, call.args[0], ctx),
             qb::ScalarFunction::EpochMillisToUtc => epoch_millis_to_utc_sql(call.args, ctx),
+            qb::ScalarFunction::ZonedTimeBucket(unit) => zoned_time_bucket_sql(unit, call.args, ctx),
             _ => do {
                 let initial: Arguments = {sql: [], ctx};
                 let args = array::fold(

@@ -20,6 +20,7 @@ UQL 方言面向 OneQuery 引擎。方言以纯位置 `?` 占位符加出现顺�
 | DatetimeUtc 桶 | Hour→`time_floor(CAST(x AS TIMESTAMP),'PT1H')`；Day/Month→`CAST(date_trunc(...) AS TIMESTAMP)` |
 | Date 桶 | Day/Month→`date_trunc('day'/'month', ...)`；Hour→拒绝 |
 | EpochMillis 桶 | 日历范围守卫 CASE；守卫与偏移算术各自重述；epoch 锚点为类型化字面量 `TIMESTAMP '1970-01-01 00:00:00'`；月桶走 timestampdiff 秒差 |
+| 地区桶（ZonedTimeBucket） | `date_trunc('day'/'month', CAST(x AS TIMESTAMP), :__dari_z)`；时区为宿主绑定记号，不进入出现序绑定；`EpochMillisToUtc` 组合直接传原始整型毫秒；Year/Quarter/Week/Hour→拒绝 |
 | 聚合 filter | `count(CASE WHEN pred THEN arg ELSE NULL END)`；谓词先于参数渲染 |
 | 未分组 HAVING | 原生渲染 |
 | ranked key 比较 | 直接标量子查询 `outer op (SELECT key ... GROUP BY key ORDER BY ... LIMIT 1)` |
@@ -42,7 +43,6 @@ UQL 方言面向 OneQuery 引擎。方言以纯位置 `?` 占位符加出现顺�
 | 词汇 | UQL 行为 |
 | --- | --- |
 | UtcBucketUnit::Year/Quarter/Week | 拒绝（OneQuery 桶矩阵仅 Hour/Day/Month） |
-| ZonedTimeBucket | 拒绝（RFC 0008：UQL 明确拒绝地区桶） |
 | Expr::Parameter | 拒绝（符号参数须先绑定） |
 | ComposedTable | 不移植（本仓库 intent 无 GraphTable 构造方） |
 
@@ -69,6 +69,7 @@ UtcBucketEncoding 枚举名沿用本仓库现名 `DateTimeUtc/Date/EpochMillis`�
 
 ## 修订记录
 
+- 2026-12-10：`ZonedTimeBucket` 由 fail-closed 改为渲染，UQL 输出三参 `date_trunc('day'/'month', ts, zone)`，见 [#187](https://github.com/hh9527/lab-ontology/issues/187)。时区走 `:__dari_<index>` 宿主绑定记号；`EpochMillisToUtc` 组合直接传原始纪元毫秒（引擎按整型毫秒解释）。SQLite 参考执行 shim 扩展三参 `date_trunc`（Intl 时区数据，DST 逐行正确），check-uql 把 `:__dari_` 记号替换为时区字面量后按位置执行
 - 2026-12-09：方言语义表新增 `BinaryText` 行，UQL 渲染为 `(expr COLLATE binary)`，见 [#179](https://github.com/hh9527/lab-ontology/issues/179)
 - 2026-12-09：`EpochMillisToUtc` 由 fail-closed 改为渲染（[#174](https://github.com/hh9527/lab-ontology/issues/174)）。OneQuery 侧已验证 `from_unixtime` 组合实现；毫段用负安全余数分解，`unix_timestamp` 差项在求值时点抵消会话时区，值按出现顺序重述三次，每次重述独立渲染 `?`。SQLite 参考执行补 `from_unixtime`／`unix_timestamp`／`utc_timestamp`／`date_format`／`right` shim 与 `CAST … AS varchar`／`AS DATETIME` 归一化
 - 2026-12-09：`EpochMillisToUtc` 渲染改为纪元锚点日历算术（PR #175 review）：`from_unixtime` 的会话时区补偿在 DST 会话下按执行时点采样偏移、按输入时刻应用偏移，跨偏移期输入的墙钟偏移一个 DST 量；改用 `timestamp_format(timestampadd('SECOND', CAST((v - rem) / 1000 AS BIGINT), TIMESTAMP '1970-01-01 00:00:00'), …)`，无会话时区依赖，值重述增至五次。引擎侧已确认 `timestampadd` 的 `SECOND` 值参数接受 `BIGINT`（覆盖 RFC3339 值域秒数 39 位（幅值 38 位 + 符号位））
