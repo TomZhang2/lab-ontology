@@ -349,7 +349,7 @@ pub def cast_union_rejects_unordered_kind_ordering: test::Test = test::should_fa
             )
         )
     },
-    "union_all enum ordering requires declared business ordering"
+    "has no declared business ordering"
 );
 
 # 无序数据集枚举与 Ipv4 在 union_all 中排序仍会被拒绝。
@@ -357,7 +357,7 @@ pub def plain_union_rejects_unordered_enum_ordering: test::Test = test::should_f
     fn() {
         p::dispatch(plain_program, request("transform", plain_union_query(plain_member("kind"), "kind")))
     },
-    "union_all enum ordering requires declared business ordering"
+    "has no declared business ordering"
 );
 pub def plain_union_rejects_ipv4_ordering: test::Test = test::should_fail_with(
     fn() {

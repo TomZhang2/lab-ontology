@@ -199,8 +199,11 @@ pub def grouping_does_not_expand_projection_capability: test::Test = test::shoul
 type DeviceSamples = struct {
     id: DeviceId,
     @s::attribute("name")
+    @g::exact("samples__name")
     name: String,
+    @g::exact("samples__ts")
     ts: scalars::DateTimeUtc,
+    @g::exact("samples__value")
     value: Float
 };
 def sample_payload: edsl::PreparedPayload = s::payload("identity", [DeviceSamples.type], profile);
@@ -317,8 +320,8 @@ def multiplied_names_plan: q::QueryAst = intent::query_intent_ast_factory(linked
 pub def identity_grouping_collapses_join_fanout: test::Test = test::should_ok(fn() {multiplied_names_plan});
 
 def catalog: Array(typed::Dataset) = [{id:"samples",symbol:"demo::Samples",members:[
-    {id:"samples__name",symbol:"label",kind:"dimension",logical:"String",storage:intent::ResultType::String,nullable:False}.ty!(typed::Member)
-]}.ty!(typed::Dataset)];
+    {id:"samples__name",symbol:"label",kind:"dimension",logical:"String",storage:intent::ResultType::String,nullable:False,sum_source:None,projectable:True,groupable:False,filters:[],orderable:True}.ty!(typed::Member)
+],row_type:None,identity_keys:None,identity_attributes:None}.ty!(typed::Dataset)];
 def wire: Value = json::parse(r#"{"root":"a","nodes":[{"id":"a","dataset":"demo::Samples"}],"steps":[
     {"id":"s0","kind":"group_by_identity","body":{"node":"a"}},
     {"id":"s1","kind":"project","body":{"kind":"record","fields":[{"name":"label","value":{"kind":"member","node":"a","member":"label"}}]}},

@@ -1888,10 +1888,10 @@ fn(payload, catalog, plan, cast, column) {
     }
 };
 
-def union_enum_order_key: Fn(Type, intent::ResultType, String, Value) -> String = fn(ty, storage, name, context) {
+def enum_order_key: Fn(Type, String, intent::ResultType, String, Value) -> String = fn(ty, logical, storage, name, context) {
     let ranks = ev::itag_order(ty);
     if ranks == [] {
-        fail!("union_all enum ordering requires declared business ordering", context)
+        fail!(`Enum \{logical} has no declared business ordering`, context)
     } else if storage == intent::ResultType::Int {
         name
     } else {
@@ -1905,6 +1905,90 @@ def union_enum_order_key: Fn(Type, intent::ResultType, String, Value) -> String 
 pub type ProjectionAlignment = struct {
     name: String,
     members: Array((String, String))
+};
+def projected_order_sql: Fn(Ordering, Array(UnionColumn), Array(typed::TypeRef), Fn(String) -> String, Bool, String) -> String =
+fn(order, columns, published_types, quote, explicit_nulls, subject) {
+    string::join(array::map(order.terms, fn(term) {
+        let key = codec::decode@[Output](term.value).unwrap!();
+        let column = match array::find(columns, fn(c) { key.kind == "output" && c.name == key.name }) {
+            Some(c) => c,
+            None => fail!(`\{subject}ordering requires a projected output`, term.value)
+        };
+        let name = quote(key.name);
+        let order_key = if typed::primary(column.logical) && column.logical != "Bool" {
+            name
+        } else {
+            match array::find(published_types, fn(t) { t.logical == column.logical }) {
+                None => fail!(`\{subject}ordering requires a projected scalar with declared ordering`, term.value),
+                Some(t) => if scalars::time_role(t.ty) != None {
+                    name
+                } else if types::describe(t.ty).variants != [] {
+                    enum_order_key(t.ty, t.logical, t.storage, name, term.value)
+                } else {
+                    match quantity::calculation_policy(t.ty) {
+                        Some(ops) => if array::any(ops, fn(op) { op == quantity::Calculation::Compare }) {
+                            name
+                        } else { fail!(`\{subject}ordering requires Compare`, term.value) },
+                        None => if t.ty != scalars::Ipv4.type && t.storage != intent::ResultType::Bool {
+                            name
+                        } else {
+                            fail!(`\{subject}ordering requires a projected scalar with declared ordering`, term.value)
+                        }
+                    }
+                }
+            }
+        };
+        let direction = match term.direction { qb::Ordering::Asc => "ASC", qb::Ordering::Desc => "DESC" };
+        let nulls = if explicit_nulls {
+            match term.direction { qb::Ordering::Asc => " NULLS FIRST", qb::Ordering::Desc => " NULLS LAST" }
+        } else { "" };
+        `\{order_key} \{direction}\{nulls}`
+    }), ", ")
+};
+def projected_filter_sql: Fn(Value, Array(UnionColumn), Array(typed::TypeRef), Fn(String) -> String) -> String =
+fn(body, columns, published_types, quote) {
+    let (comparison, missing_is_false) = if wire_kind(body) == "call" {
+        let wrapper = codec::decode@[Call](body).unwrap!();
+        if wrapper.name != "unwrap_or" || array::length(wrapper.args) != 2 {
+            fail!("invalid grouped comparison fallback", body)
+        } else { () };
+        let fallback = codec::decode@[Parameter](wrapper.args[1]).unwrap!();
+        if fallback.input_type != intent::ResultType::Bool || fallback.literal_false != Some(True) {
+            fail!("grouped comparison requires a False fallback", wrapper.args[1])
+        } else { () };
+        (wrapper.args[0], True)
+    } else { (body, False) };
+    let predicate = codec::decode@[Binary](comparison).unwrap!();
+    let key = codec::decode@[Output](predicate.left).unwrap!();
+    let parameter = codec::decode@[Parameter](predicate.right).unwrap!();
+    let column = match array::find(columns, fn(c) { key.kind == "output" && c.name == key.name }) {
+        Some(c) => c,
+        None => fail!("grouped filter requires a projected result column", predicate.left)
+    };
+    if column.nullable != missing_is_false {
+        fail!("Nullable grouped comparisons require unwrap_or!(comparison, False)", body)
+    } else { () };
+    let logical = match parameter.logical {
+        Some(logical) => logical,
+        None => if parameter.input_type == intent::ResultType::Int { "Int" } else { "Float" }
+    };
+    if predicate.kind != "binary" || parameter.kind != "parameter" || parameter.index < 0 ||
+        parameter.nullable || logical != column.logical ||
+        (parameter.input_type != intent::ResultType::Int && parameter.input_type != intent::ResultType::Float) {
+        fail!("grouped filter requires a scalar of the same numeric type as its result column", predicate.right)
+    } else { () };
+    if logical != "Int" && logical != "Float" && !array::any(published_types, fn(t) {
+        t.logical == logical && match quantity::calculation_policy(t.ty) {
+            Some(ops) => array::any(ops, fn(op) { op == quantity::Calculation::Compare }),
+            None => False
+        }
+    }) { fail!("grouped filter requires Compare", predicate.left) } else { () };
+    let op = match predicate.op {
+        "<" => "<", ">" => ">", "<=" => "<=", ">=" => ">=", "==" => "=", "!=" => "<>",
+        _ => fail!("unsupported grouped comparison", body),
+    };
+    let field = quote(column.name);
+    `\{field} \{op} :__dari_\{parameter.index}`
 };
 type IdentityLookup = struct { identity: String, domain: String, label: String };
 
@@ -1942,21 +2026,21 @@ def grouped_source_member: Fn(Intent, Intent, String) -> Member = fn(grouped, so
 };
 
 def identity_lookup: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(typed::Relation),
-    String, Envelope, Intent, UnionLeaf, Fn(String) -> String) -> Value =
-fn(payload, catalog, relations, contract_id, envelope, request, ranked, quote) {
+    String, Envelope, Intent, UnionLeaf, Fn(String) -> String, Array(typed::TypeRef), Bool) -> Value =
+fn(payload, catalog, relations, contract_id, envelope, request, ranked, quote, published_types, explicit_nulls) {
     let step = request.steps[0];
     let spec = codec::decode@[IdentityLookup](step.body).unwrap!();
     let keys = match ranked.key_columns {
         Some(keys) => keys,
         None => fail!("identity lookup requires a proven result key", step.body)
     };
-    if ranked.max_rows == None || array::length(keys) != 2 ||
+    if array::length(keys) != 2 ||
         !array::any(keys, fn(key) { key == spec.identity }) ||
         !array::any(keys, fn(key) { key == spec.domain }) || spec.identity == spec.domain ||
         !qb::is_sql_identifier(spec.label) || array::any(ranked.columns, fn(column) { column.name == spec.label }) {
-        fail!("identity lookup requires a bounded result keyed by its domain and identity, with a new label column", step.body)
+        fail!("identity lookup requires its domain and identity as the complete result key and a new label column", step.body)
     } else { () };
-    let grouped = codec::decode@[Intent](match request.branches { Some(branches) => branches[0], None => fail!("identity lookup is missing its ranked input", step.body) }).unwrap!();
+    let grouped = codec::decode@[Intent](match request.branches { Some(branches) => branches[0], None => fail!("identity lookup is missing its grouped input", step.body) }).unwrap!();
     let source = codec::decode@[Intent](match grouped.branches { Some(branches) => branches[0], None => fail!("identity lookup is missing its source input", step.body) }).unwrap!();
     let identity = grouped_source_member(grouped, source, spec.identity);
     let domain = grouped_source_member(grouped, source, spec.domain);
@@ -2058,22 +2142,56 @@ fn(payload, catalog, relations, contract_id, envelope, request, ranked, quote) {
     let result_name = quote(spec.label);
     let domain_name = quote(spec.domain);
     let case_sql = string::join(cases, " ");
-    let order = match ranked.order_clause { Some(clause) => ` ORDER BY \{clause}`, None => "" };
-    let sql = `SELECT ranked.*, CASE ranked.\{domain_name} \{case_sql} ELSE NULL END AS \{result_name} FROM (__dari_input_0__) AS ranked\{order}`;
     let columns = array::push(ranked.columns, {name: spec.label, type: intent::ResultType::String,
         logical: "String", nullable: True, wire_encoding: None}.ty!(UnionColumn));
+    let order_clause = match array::get(request.steps, 1) {
+        None => ranked.order_clause,
+        Some(next) => {
+            if next.kind != "order_by" {
+                fail!("after lookup_identity, use order_by before selecting the first rows", next.body)
+            } else { () };
+            let order = codec::decode@[Ordering](next.body).unwrap!();
+            if order.terms == [] { fail!("order_by requires a sort key", next.body) } else { () };
+            Some(projected_order_sql(order, columns, published_types, quote, explicit_nulls, ""))
+        }
+    };
+    let limit = match array::get(request.steps, 2) {
+        None => None,
+        Some(next) => if next.kind == "take" && array::length(request.steps) == 3 {
+            Some(qb::public_take(codec::decode@[Take](next.body).unwrap!().count))
+        } else {
+            fail!("identity lookup ordering supports one final top or truncate", next.body)
+        }
+    };
+    let order = match order_clause { Some(clause) => ` ORDER BY \{clause}`, None => "" };
+    let enriched = `SELECT ranked.*, CASE ranked.\{domain_name} \{case_sql} ELSE NULL END AS \{result_name} FROM (__dari_input_0__) AS ranked`;
+    let (sql, max_rows, total_sql) = match limit {
+        None => (`\{enriched}\{order}`, ranked.max_rows, None),
+        Some(n) => {
+            let bound = match ranked.max_rows { Some(rows) => if rows < n { rows } else { n }, None => n };
+            (`\{enriched}\{order} LIMIT \{n}`, Some(bound),
+                Some("SELECT COUNT(*) AS total FROM (__dari_input_0__) AS ranked"))
+        }
+    };
     let receipt = {contractId: contract_id, inputDigest: hash::sha256(json::stringify(envelope.intent)),
-        consumedStepIds: [step.id]}.ty!(Receipt);
+        consumedStepIds: array::map(request.steps, fn(step) { step.id })}.ty!(Receipt);
     codec::encode({
-        container: "table", receipt, columns, max_rows: ranked.max_rows, key_columns: ranked.key_columns,
+        container: "table", receipt, columns, max_rows, key_columns: ranked.key_columns,
         union_branches: array::concat([[ranked], array::map(targets, fn(target) { target.1 })]),
-        sql, total_sql: None, order_clause: ranked.order_clause
+        sql, total_sql, order_clause
     }.ty!(UnionTemplate))
 };
 
 def check_plan: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(typed::Relation), String, Array(DeviceCast), Array(ProjectionAlignment), Array(typed::TypeRef), Value, Bool) -> Value = fn(payload, catalog, relations, contract_id, casts, alignments, published_types, input, intermediate) {
     let envelope = codec::decode@[Envelope](input).unwrap!();
-    let request = codec::decode@[Intent](envelope.intent).unwrap!();
+    let authored = codec::decode@[Intent](envelope.intent).unwrap!();
+    let deduplicate = authored.branches != None && array::length(authored.steps) > 0 && authored.steps[0].kind == "distinct";
+    let request = if deduplicate {
+        if !payload.profile.allow_distinct { fail!("model query profile does not allow distinct", authored.steps[0].body) } else { () };
+        authored <~ {steps: array::flat_map(array::enumerate(authored.steps), fn(entry) {
+            if entry.0 == 0 { [] } else { [entry.1] }
+        })}
+    } else { authored };
     let dialect = match envelope.dialect { Some(d) => d, None => typed::Dialect::Sqlite };
     let postgres = envelope.dialect == Some(typed::Dialect::Postgres);
     let uql = envelope.dialect == Some(typed::Dialect::Uql);
@@ -2135,30 +2253,49 @@ def check_plan: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(typed::Re
         },
         Some(branches) => {
             if request.regroup == Some(True) && array::length(branches) == 1 &&
-                array::length(request.steps) == 1 && request.steps[0].kind == "lookup_identity" &&
+                array::length(request.steps) > 0 && request.steps[0].kind == "lookup_identity" &&
                 request.nodes == [] && request.pair == None {
                 let ranked = codec::decode@[UnionLeaf](check_plan(payload, catalog, relations, contract_id,
-                    casts, alignments, published_types, codec::encode(envelope <~ {intent: branches[0]}), False)).unwrap!();
-                identity_lookup(payload, catalog, relations, contract_id, envelope, request, ranked, quote)
+                    casts, alignments, published_types, codec::encode(envelope <~ {intent: branches[0]}), True)).unwrap!();
+                identity_lookup(payload, catalog, relations, contract_id, envelope, request, ranked, quote, published_types, postgres || uql)
             } else {
             let size = array::length(request.steps);
+            let bare_distinct = deduplicate && size == 0;
             let distinct = size > 0 && request.steps[size - 1].kind == "count_distinct";
             let ordered_group = size == 3 && request.steps[0].kind == "group_by" && request.steps[2].kind == "order_by";
+            let partition_index = if size >= 3 && request.steps[0].kind == "group_by" &&
+                request.steps[1].kind == "project" && request.steps[2].kind == "top_per" { Some(2) }
+                else if size >= 1 && request.regroup == Some(True) && request.steps[0].kind == "top_per" { Some(0) }
+                else { None };
+            let partition_order = match partition_index {
+                None => None,
+                Some(index) => {
+                    let next = index + 1;
+                    let order = if size > next && request.steps[next].kind == "filter" { next + 1 } else { next };
+                    if size != order + 2 || request.steps[order].kind != "order_by" ||
+                        request.steps[order + 1].kind != "take" {
+                        fail!("partition ranking requires a final order_by and top or truncate", request.steps[index].body)
+                    } else { Some(order) }
+                }
+            };
+            let optional_group = request.regroup == Some(True) && (size == 3 || size == 4) &&
+                request.steps[0].kind == "group_by" && request.steps[1].kind == "project" &&
+                request.steps[size - 1].kind == "take_opt" && (size == 3 || request.steps[2].kind == "order_by");
             let pivot_group = size == 3 && request.steps[0].kind == "group_by" && request.steps[2].kind == "pivot";
             let bare_group = (size == 2 && request.steps[0].kind == "group_by") || ordered_group;
-            let grouped = bare_group || pivot_group || size == (if distinct { 3 } else { 4 });
+            let grouped = bare_group || pivot_group || optional_group || partition_index == Some(2) || partition_index == None && size == (if distinct { 3 } else { 4 });
             let relative = request.regroup == Some(True) && size == 3 && request.steps[0].kind == "filter";
             let filter_only = request.regroup == Some(True) && size == 1 && request.steps[0].kind == "filter";
-            let order_index = if grouped { 2 } else if relative { 1 } else { 0 };
+            let order_index = match partition_order { Some(index) => index, None => if grouped { 2 } else if relative { 1 } else { 0 } };
             let regroup = request.regroup == Some(True);
-            if regroup && (array::length(branches) != 1 || (!grouped && !relative && !filter_only) || request.nodes != [] || request.pair != None) {
+            if regroup && (array::length(branches) != 1 || (!grouped && !relative && !filter_only && !deduplicate && partition_index == None) || request.nodes != [] || request.pair != None) {
                 fail!("remote regroup requires one projected input and a grouped output", envelope.intent)
             } else { () };
             if (!regroup && array::length(branches) < 2) ||
                 (grouped && (request.steps[0].kind != "group_by" || request.steps[1].kind != "project")) ||
                 (if distinct {
                     size != order_index + 1
-                } else if bare_group || filter_only || pivot_group { False } else {
+                } else if bare_group || filter_only || pivot_group || optional_group || bare_distinct { False } else {
                     size != order_index + 2 || request.steps[order_index].kind != "order_by" ||
                         request.steps[order_index + 1].kind != "take"
                 }) {
@@ -2387,51 +2524,11 @@ def check_plan: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(typed::Re
                 } else { () }
             });
             let rows = quote("union_rows");
-            let input_sql = `SELECT * FROM (__dari_union_branches__) AS \{rows}`;
+            let input_sql = if deduplicate { `SELECT DISTINCT * FROM (__dari_union_branches__) AS \{rows}` } else { `SELECT * FROM (__dari_union_branches__) AS \{rows}` };
             let (population_sql, population_columns, key_columns) = if filter_only {
                 let body = request.steps[0].body;
-                let (comparison, missing_is_false) = if wire_kind(body) == "call" {
-                    let wrapper = codec::decode@[Call](body).unwrap!();
-                    if wrapper.name != "unwrap_or" || array::length(wrapper.args) != 2 {
-                        fail!("invalid grouped comparison fallback", body)
-                    } else { () };
-                    let fallback = codec::decode@[Parameter](wrapper.args[1]).unwrap!();
-                    if fallback.input_type != intent::ResultType::Bool || fallback.literal_false != Some(True) {
-                        fail!("grouped comparison requires a False fallback", wrapper.args[1])
-                    } else { () };
-                    (wrapper.args[0], True)
-                } else { (body, False) };
-                let predicate = codec::decode@[Binary](comparison).unwrap!();
-                let key = codec::decode@[Output](predicate.left).unwrap!();
-                let parameter = codec::decode@[Parameter](predicate.right).unwrap!();
-                let column = match array::find(columns, fn(c) { key.kind == "output" && c.name == key.name }) {
-                    Some(c) => c,
-                    None => fail!("grouped filter requires a projected result column", predicate.left)
-                };
-                if column.nullable != missing_is_false {
-                    fail!("Nullable grouped comparisons require unwrap_or!(comparison, False)", body)
-                } else { () };
-                let logical = match parameter.logical {
-                    Some(logical) => logical,
-                    None => if parameter.input_type == intent::ResultType::Int { "Int" } else { "Float" }
-                };
-                if predicate.kind != "binary" || parameter.kind != "parameter" || parameter.index < 0 ||
-                    parameter.nullable || logical != column.logical ||
-                    (parameter.input_type != intent::ResultType::Int && parameter.input_type != intent::ResultType::Float) {
-                    fail!("grouped filter requires a scalar of the same numeric type as its result column", predicate.right)
-                } else { () };
-                if logical != "Int" && logical != "Float" && !array::any(published_types, fn(t) {
-                    t.logical == logical && match quantity::calculation_policy(t.ty) {
-                        Some(ops) => array::any(ops, fn(op) { op == quantity::Calculation::Compare }),
-                        None => False
-                    }
-                }) { fail!("grouped filter requires Compare", predicate.left) } else { () };
-                let op = match predicate.op {
-                    "<" => "<", ">" => ">", "<=" => "<=", ">=" => ">=", "==" => "=", "!=" => "<>",
-                    _ => fail!("unsupported grouped comparison", body),
-                };
-                let field = quote(column.name);
-                (`\{input_sql} WHERE \{field} \{op} :__dari_\{parameter.index}`, columns, checked[0].key_columns)
+                let predicate = projected_filter_sql(body, columns, published_types, quote);
+                (`\{input_sql} WHERE \{predicate}`, columns, checked[0].key_columns)
             } else if relative {
                 let body = request.steps[0].body;
                 let predicate = codec::decode@[Binary](body).unwrap!();
@@ -2689,8 +2786,8 @@ def check_plan: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(typed::Re
                 let grouping = if keys == [] { "" } else { ` GROUP BY \{string::join(keys, ", ")}` };
                 (`SELECT \{projection} FROM (\{input_sql}) AS __dari_union_input\{grouping}`,
                     array::map(output, fn(item) { item.1 }), key_columns)
-            } else { (input_sql, columns, None) };
-            let group_bound = if filter_only { checked[0].max_rows } else if bare_group {
+            } else { (input_sql, columns, if deduplicate { Some(array::map(columns, fn(c) { c.name })) } else { None }) };
+            let group_bound = if filter_only || bare_distinct && regroup { checked[0].max_rows } else if optional_group { None } else if bare_group {
                 let keys = codec::decode@[Record](request.steps[0].body).unwrap!().fields;
                 array::fold(keys, Some(1), fn(bound, field) {
                     let key = codec::decode@[Output](field.value).unwrap!();
@@ -2719,7 +2816,7 @@ def check_plan: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(typed::Re
             } else { None };
             let columns = population_columns;
             let receipt = {contractId: contract_id, inputDigest: hash::sha256(json::stringify(envelope.intent)),
-                consumedStepIds: array::map(request.steps, fn(step) { step.id })}.ty!(Receipt);
+                consumedStepIds: array::map(authored.steps, fn(step) { step.id })}.ty!(Receipt);
             if pivot_group {
                 let step = request.steps[2];
                 let pivot = codec::decode@[Pivot](step.body).unwrap!();
@@ -2772,7 +2869,68 @@ def check_plan: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(typed::Re
                         codec::encode(envelope <~ {intent: codec::encode(rank)}), False);
                     Value::Object(dict::merge(fields, {pivot_rank: checked_rank}))
                 } else { Value::Object(fields) }
-            } else if (bare_group && !ordered_group) || filter_only {
+            } else if partition_index != None {
+                let index = match partition_index { Some(index) => index, None => fail!("missing partition ranking") };
+                let step = request.steps[index];
+                if uql || !array::any(payload.profile.allowed_operators, fn(op) { op == qb::Operator::Partition }) {
+                    fail!("grouped partition ranking requires partition capability in the query dialect", step.body)
+                } else { () };
+                let spec = codec::decode@[typed::Partition](step.body).unwrap!();
+                let count = qb::public_take(spec.count);
+                if spec.keys == [] || spec.terms == [] || array::any(spec.keys, fn(key) {
+                    !array::any(columns, fn(column) { column.name == key })
+                }) { fail!("top_per requires projected partition keys and sort keys", step.body) } else { () };
+                let columns_sql = string::join(array::map(columns, fn(c) { quote(c.name) }), ", ");
+                let keys = string::join(array::map(spec.keys, quote), ", ");
+                let terms = array::map(spec.terms, fn(term) {
+                    {direction: term.direction, value: codec::encode({kind: "output", name: term.column}.ty!(Output))}.ty!(Term)
+                });
+                let ranking = projected_order_sql({terms}.ty!(Ordering), columns, published_types, quote, postgres, "");
+                let rank = quote("__dari_partition_rank");
+                let total = quote("partition_total_count");
+                let fetched = quote("partition_fetched_count");
+                let counted = spec.count_rows == Some(True);
+                if array::any(columns, fn(c) { c.name == "__dari_partition_rank" ||
+                    (counted && (c.name == "partition_total_count" || c.name == "partition_fetched_count")) }) {
+                    fail!("partition ranking column conflicts with an input column", step.body)
+                } else { () };
+                let counts_sql = if counted { `, COUNT(*) OVER (PARTITION BY \{keys}) AS \{total}` } else { "" };
+                let counted_projection = if counted {
+                    `, \{total}, CASE WHEN \{total} < \{count} THEN \{total} ELSE \{count} END AS \{fetched}`
+                } else { "" };
+                let output = if counted {
+                    array::concat([columns, array::map(["partition_total_count", "partition_fetched_count"], fn(name) {
+                        {name, type: intent::ResultType::Int, logical: "Int", nullable: False, wire_encoding: None}.ty!(UnionColumn)
+                    })])
+                } else { columns };
+                let rows = `SELECT \{columns_sql}\{counted_projection} FROM (SELECT \{columns_sql}, ROW_NUMBER() OVER (PARTITION BY \{keys} ORDER BY \{ranking}) AS \{rank}\{counts_sql} FROM (\{population_sql}) AS __dari_partition_input) AS __dari_partition WHERE \{rank} <= \{count}`;
+                let selected = if order_index == index + 2 {
+                    let predicate = projected_filter_sql(request.steps[index + 1].body, output, published_types, quote);
+                    `SELECT * FROM (\{rows}) AS __dari_partition_selected WHERE \{predicate}`
+                } else { rows };
+                let order = codec::decode@[Ordering](request.steps[order_index].body).unwrap!();
+                if order.terms == [] { fail!("order_by requires a sort key", request.steps[3].body) } else { () };
+                let order_sql = projected_order_sql(order, output, published_types, quote, postgres, "");
+                let take = qb::public_take(codec::decode@[Take](request.steps[order_index + 1].body).unwrap!().count);
+                codec::encode({container: "table", receipt, columns: output, max_rows: Some(take), union_branches: checked,
+                    sql: `SELECT * FROM (\{selected}) AS __dari_partition_result ORDER BY \{order_sql} LIMIT \{take}`,
+                    total_sql: Some(`SELECT COUNT(*) AS total FROM (\{selected}) AS __dari_partition_result`),
+                    key_columns, order_clause: Some(order_sql)}.ty!(UnionTemplate))
+            } else if optional_group {
+                let order_clause = if size == 4 {
+                    let order = codec::decode@[Ordering](request.steps[2].body).unwrap!();
+                    if order.terms == [] { fail!("order_by requires a sort key", request.steps[2].body) } else { () };
+                    Some(projected_order_sql(order, columns, published_types, quote, postgres || uql, ""))
+                } else {
+                    let keys = codec::decode@[Record](request.steps[0].body).unwrap!().fields;
+                    if keys != [] { fail!("take_opt on a grouped result requires order_by", request.steps[2].body) } else { () };
+                    None
+                };
+                let order = match order_clause { Some(clause) => ` ORDER BY \{clause}`, None => "" };
+                codec::encode({container: "option", receipt, columns, max_rows: Some(1), union_branches: checked,
+                    sql: `SELECT * FROM (\{population_sql}) AS __dari_optional\{order} LIMIT 1`,
+                    total_sql: None, key_columns, order_clause}.ty!(UnionTemplate))
+            } else if (bare_group && !ordered_group) || filter_only || bare_distinct {
                 codec::encode({container: "table", receipt, columns, max_rows: group_bound,
                     union_branches: checked, sql: population_sql, total_sql: None, key_columns, order_clause: None}.ty!(UnionTemplate))
             } else if distinct {
@@ -2791,42 +2949,7 @@ def check_plan: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(typed::Re
             } else {
                 let order = codec::decode@[Ordering](request.steps[order_index].body).unwrap!();
                 if order.terms == [] { fail!("union_all requires a global ordering", request.steps[0].body) } else { () };
-                let order_sql = string::join(array::map(order.terms, fn(term) {
-                    let key = codec::decode@[Output](term.value).unwrap!();
-                    let column = match array::find(columns, fn(c) { key.kind == "output" && c.name == key.name }) {
-                        Some(c) => c,
-                        None => fail!("union_all ordering requires a projected output", term.value)
-                    };
-                    let name = quote(key.name);
-                    let order_key = if typed::primary(column.logical) && column.logical != "Bool" {
-                        name
-                    } else {
-                        match array::find(published_types, fn(t) { t.logical == column.logical }) {
-                            None => fail!("union_all ordering requires a projected scalar with declared ordering", term.value),
-                            Some(t) => if scalars::time_role(t.ty) != None {
-                                name
-                            } else if types::describe(t.ty).variants != [] {
-                                union_enum_order_key(t.ty, t.storage, name, term.value)
-                            } else {
-                                match quantity::calculation_policy(t.ty) {
-                                    Some(ops) => if array::any(ops, fn(op) { op == quantity::Calculation::Compare }) {
-                                        name
-                                    } else { fail!("union_all ordering requires Compare", term.value) },
-                                    None => if t.ty != scalars::Ipv4.type && t.storage != intent::ResultType::Bool {
-                                        name
-                                    } else {
-                                        fail!("union_all ordering requires a projected scalar with declared ordering", term.value)
-                                    }
-                                }
-                            }
-                        }
-                    };
-                    let direction = match term.direction { qb::Ordering::Asc => "ASC", qb::Ordering::Desc => "DESC" };
-                    let nulls = if postgres || uql {
-                        match term.direction { qb::Ordering::Asc => " NULLS FIRST", qb::Ordering::Desc => " NULLS LAST" }
-                    } else { "" };
-                    `\{order_key} \{direction}\{nulls}`
-                }), ", ");
+                let order_sql = projected_order_sql(order, columns, published_types, quote, postgres || uql, "union_all ");
                 let ordered_sql = `SELECT * FROM (\{population_sql}) AS __dari_union_result ORDER BY \{order_sql}`;
                 if ordered_group {
                     codec::encode({container: "table", receipt, columns, max_rows: group_bound,

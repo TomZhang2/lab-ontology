@@ -36,7 +36,9 @@ type Dataset = struct {
     id: String,
     symbol: String,
     members: Array(Member),
-    row_type: Option(String)
+    row_type: Option(String),
+    identity_keys: Option(Array(String)),
+    identity_attributes: Option(Array(String))
 };
 type Relation = struct {
     id: String,
@@ -367,8 +369,26 @@ def collect: Fn(edsl::PreparedPayload, String) -> Collected = fn(payload, namesp
         datasets: array::map(
             payload.entities,
             fn(entity) {
+                let identity = match entity.group_identity {
+                    Some(identity) => (identity.fields, identity.attributes, False),
+                    None => (entity.grain_fields, [], True)
+                };
+                let raw = array::filter(payload.dimensions, fn(d) {
+                    d.entity == entity.index && d.authorized && d.projectable &&
+                    !d.computed && d.utc_bucket == None && d.value_type == None
+                });
+                let keys = array::flat_map(identity.0, fn(index) {
+                    match array::find(raw, fn(d) { d.field == index && !d.nullable }) {
+                        Some(d) => [d.id],
+                        None => []
+                    }
+                });
                 {
                     id: entity.id,
+                    identity_keys: if keys != [] && array::length(keys) == array::length(identity.0) { Some(keys) } else { None },
+                    identity_attributes: Some(array::map(array::filter(raw, fn(d) {
+                        identity.2 || array::any(array::concat([identity.0, identity.1]), fn(index) { d.field == index })
+                    }), fn(d) { d.id })),
                     row_type: None,
                     symbol: string::join([namespace, string::replace(entity.id, "-", "_")], "::"),
                     members: match dict::get(grouped, entity.id) {

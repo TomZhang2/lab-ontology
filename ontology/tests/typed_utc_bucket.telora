@@ -32,10 +32,10 @@ def profile:qb::PlanProfile={
 };
 def payload:edsl::PreparedPayload=domain::payload("typed-utc-bucket",[Sample.type],profile);
 def catalog:Array(typed::Dataset)=[{id:"sample",symbol:"test::Sample",members:[
-    {id:"sample_time",symbol:"ts",kind:"dimension",logical:"DateTimeUtc",storage:intent::ResultType::DateTimeUtc,nullable:True}.ty!(typed::Member),
-    {id:"sample_epoch",symbol:"epoch",kind:"dimension",logical:"EpochMillis",storage:intent::ResultType::EpochMillis,nullable:True}.ty!(typed::Member),
-    {id:"sample_mean",symbol:"mean",kind:"measure",logical:"Float",storage:intent::ResultType::Float,nullable:True}.ty!(typed::Member)
-]}.ty!(typed::Dataset)];
+    {id:"sample_time",symbol:"ts",kind:"dimension",logical:"DateTimeUtc",storage:intent::ResultType::DateTimeUtc,nullable:True,sum_source:None,projectable:True,groupable:False,filters:[],orderable:True}.ty!(typed::Member),
+    {id:"sample_epoch",symbol:"epoch",kind:"dimension",logical:"EpochMillis",storage:intent::ResultType::EpochMillis,nullable:True,sum_source:None,projectable:True,groupable:False,filters:[],orderable:True}.ty!(typed::Member),
+    {id:"sample_mean",symbol:"mean",kind:"measure",logical:"Float",storage:intent::ResultType::Float,nullable:True,sum_source:None,projectable:True,groupable:False,filters:[],orderable:True}.ty!(typed::Member)
+],row_type:None,identity_keys:None,identity_attributes:None}.ty!(typed::Dataset)];
 type Envelope=struct {intent:Value};
 type Case=struct {mode:String,encoding:String,unit:String,intent_json:String,result:Value};
 pub def runtime_cases:Value=codec::encode(array::flat_map(["utc","region"],fn(mode){array::flat_map(["datetime","epoch"],fn(encoding){array::map(if mode == "utc" {["Identity","Year","Quarter","Month","Week","Day"]} else {["Year","Quarter","Month","Week","Day"]},fn(unit){

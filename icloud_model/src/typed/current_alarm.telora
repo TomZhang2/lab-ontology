@@ -164,7 +164,7 @@ type TCurrentAlarm = struct {
     @edsl::dimension_description(
         "main_device_id",
         "解析后的主设备 ID",
-        "按告警所属设备域和租户解析到台账 ID，匹配缺失或不唯一时为空。跨域计数按 mecategory 与此 ID 分组。对有界的分组结果，可用 lookup_identity(结果中的设备 ID 列, 结果中的 mecategory 列, \"device_name\") 补设备台账名称。"
+        "按告警所属设备域和租户解析到台账 ID，匹配缺失或不唯一时为空。跨域计数按 mecategory 与此 ID 分组。对按此二列分组的结果，可用 lookup_identity(结果中的设备 ID 列, 结果中的 mecategory 列, \"device_name\") 补设备台账名称。"
     )
     @edsl::dimension_description(
         "res_id",
