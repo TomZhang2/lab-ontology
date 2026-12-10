@@ -21,7 +21,6 @@ type PhysicalLinkById = struct(LinkId);
 @domain::subject("PhysicalLink", "id")
 @g::groupable(["physical_link_direction", "physical_link_status", "physical_link_type"])
 @domain::dataset("physical_link", "EnterprisePhysicalLink", ["id"])
-@domain::record_counts(["physical_link_count"])
 @domain::native_pairs(
     [{name: "link_ne_names", left: "physical_link_a_ne_name", right: "physical_link_z_ne_name"}]
 )

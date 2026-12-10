@@ -53,7 +53,6 @@ type PonDeviceKPI = struct {
     @g::utc_bucket_view("utc_hour", qb::UtcBucketUnit::Hour)
     @g::utc_bucket_view("utc_day", qb::UtcBucketUnit::Day)
     @g::utc_bucket_view("utc_month", qb::UtcBucketUnit::Month)
-    @domain::count("pon_device_kpi_sample_count")
     raw_ts: s::DateTimeUtc,
     @m::column("resId")
     @g::exact("res_id")
@@ -68,57 +67,24 @@ type PonDeviceKPI = struct {
     @g::exact("project_id")
     raw_project_id: String,
     @m::column("cpuUsage")
+    @edsl::dimension_alias("cpu_usage", "PON 设备 CPU 利用率")
     @g::view("cpu_usage", True, g::numeric_filters)
-    @edsl::measure_alias("pon_cpu_usage", "PON 设备 CPU 利用率")
-    @edsl::measure_alias("pon_cpu_sample_max", "PON 设备 CPU 最大利用率")
-    @edsl::measure_alias("pon_cpu_sample_min", "PON 设备 CPU 最小利用率")
-    @samples::field(
-        metric::cpu_summary,
-        [
-            {statistic: samples::Statistic::Mean, publish: "pon_cpu_usage"},
-            {statistic: samples::Statistic::Max, publish: "pon_cpu_sample_max"},
-            {statistic: samples::Statistic::Min, publish: "pon_cpu_sample_min"}
-        ]
-    )
-    @domain::count("pon_cpu_usage_observation_count")
+    @samples::observation(metric::cpu_summary, [])
     raw_cpu_usage: Option(metric::CpuUtilization),
     @m::column("memUsage")
+    @edsl::dimension_alias("mem_usage", "PON 设备内存利用率")
     @g::view("mem_usage", True, g::numeric_filters)
-    @edsl::measure_alias("pon_memory_usage", "PON 设备内存利用率")
-    @samples::field(
-        memory_statistics,
-        [{statistic: samples::Statistic::Mean, publish: "pon_memory_usage"}]
-    )
-    @domain::count("pon_memory_usage_observation_count")
+    @samples::observation(memory_statistics, [])
     raw_mem_usage: Option(MemoryUsage),
     @m::column("neContrlableRate")
+    @edsl::dimension_alias("ne_unreachable_rate", "当日不可达比率")
     @edsl::dimension_description("ne_unreachable_rate", "不可达率", "百分比，数值越高表示越难到达。趋势与每台设备的 TOP3 可按原始采集时间及采样值计算。")
-    @edsl::measure_description("pon_device_unreachable_rate_avg", "不可达比率采样均值", "对查询窗口内非空采样值取均值。按 OLT 身份分组后可用于设备排名。")
-    @edsl::measure_alias("pon_device_unreachable_rate_avg", "当日不可达比率")
-    @edsl::measure_description("pon_device_unreachable_rate_max", "不可达比率采样最大值", "对查询窗口内非空采样值取最大值。")
     @g::view("ne_unreachable_rate", True, g::numeric_filters)
-    @samples::field(
-        unreachable_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "pon_device_unreachable_rate_avg"},
-            {statistic: samples::Statistic::Max, publish: "pon_device_unreachable_rate_max"},
-            {statistic: samples::Statistic::Latest, publish: "pon_device_unreachable_rate_latest"},
-            {statistic: samples::Statistic::Min, publish: "pon_device_unreachable_rate_min"}
-        ]
-    )
-    @domain::count("pon_device_unreachable_rate_observation_count")
+    @samples::observation(unreachable_statistics, [{statistic: samples::Statistic::Latest, publish: "pon_device_unreachable_rate_latest"}])
     ne_unreachable_rate: Option(UnreachableRate),
     @m::column("nePingRespTime")
     @g::view("ne_ping_resp_time", True, g::numeric_filters)
-    @samples::field(
-        ping_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "pon_device_ping_response_avg"},
-            {statistic: samples::Statistic::Max, publish: "pon_device_ping_response_max"},
-            {statistic: samples::Statistic::Latest, publish: "pon_device_ping_response_latest"}
-        ]
-    )
-    @domain::count("pon_device_ping_response_observation_count")
+    @samples::observation(ping_statistics, [{statistic: samples::Statistic::Latest, publish: "pon_device_ping_response_latest"}])
     ne_ping_resp_time: Option(PingResponseTime),
 };
 def owner: r::Endpoint = domain::endpoint(PonDeviceKPI.type, "raw_res_id");

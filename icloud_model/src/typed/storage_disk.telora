@@ -15,7 +15,6 @@ use ontology::ontology as edsl;
 @domain::entity_by("StorageDisk")
 type StorageDiskById = struct(String);
 @domain::subject("StorageDisk", "raw_id")
-@domain::record_counts(["storage_disk_count"])
 @g::groupable(["unified_health_status", "dev_role", "disk_type", "logical_type", "role"])
 @edsl::dataset_description(
     "存储硬盘",

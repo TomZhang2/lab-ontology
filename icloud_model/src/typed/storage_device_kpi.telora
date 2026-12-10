@@ -39,7 +39,6 @@ type StorageDeviceKPI = struct {
     @g::utc_bucket_view("utc_hour", qb::UtcBucketUnit::Hour)
     @g::utc_bucket_view("utc_day", qb::UtcBucketUnit::Day)
     @g::utc_bucket_view("utc_month", qb::UtcBucketUnit::Month)
-    @domain::count("storage_kpi_sample_count")
     @edsl::field_role(edsl::FieldRole::Classification)
     raw_ts: s::DateTimeUtc,
     @m::column("resId")
@@ -54,36 +53,15 @@ type StorageDeviceKPI = struct {
     )
     raw_res_id: domain::Reference(String),
     @m::column("cpuusage")
+    @edsl::dimension_alias("cpuusage", "设备CPU利用率")
     @g::view("cpuusage", True, g::numeric_filters)
-    @edsl::measure_alias("storage_cpu_usage", "存储设备 CPU 利用率")
-    @edsl::measure_alias("storage_cpu_sample_max", "存储设备 CPU 最大利用率")
-    @edsl::measure_alias("storage_cpu_sample_min", "存储设备 CPU 最小利用率")
-    @samples::field(
-        metric::cpu_summary,
-        [
-            {statistic: samples::Statistic::Mean, publish: "storage_cpu_usage"},
-            {statistic: samples::Statistic::Max, publish: "storage_cpu_sample_max"},
-            {statistic: samples::Statistic::Min, publish: "storage_cpu_sample_min"}
-        ]
-    )
-    @domain::count("storage_cpu_usage_observation_count")
+    @samples::observation(metric::cpu_summary, [])
     cpuusage: Option(metric::CpuUtilization),
     @m::column("memoryusage")
+    @edsl::dimension_alias("memoryusage", "存储设备内存利用率")
     @g::view("memoryusage", True, g::numeric_filters)
-    @edsl::measure_alias("storage_memory_usage", "存储设备内存利用率")
-    @edsl::measure_alias("storage_memory_usage_max", "存储设备内存最大利用率")
-    @edsl::measure_alias("storage_memory_usage_min", "存储设备内存最小利用率")
     @edsl::measure_alias("storage_memory_usage_latest", "存储设备最新采样内存利用率")
-    @samples::field(
-        metric::memory_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "storage_memory_usage"},
-            {statistic: samples::Statistic::Max, publish: "storage_memory_usage_max"},
-            {statistic: samples::Statistic::Min, publish: "storage_memory_usage_min"},
-            {statistic: samples::Statistic::Latest, publish: "storage_memory_usage_latest"}
-        ]
-    )
-    @domain::count("storage_memory_usage_observation_count")
+    @samples::observation(metric::memory_statistics, [{statistic: samples::Statistic::Latest, publish: "storage_memory_usage_latest"}])
     memoryusage: Option(metric::MemoryUtilization),
 };
 def storage_owner: r::Endpoint = domain::endpoint(StorageDeviceKPI.type, "storage_owner");

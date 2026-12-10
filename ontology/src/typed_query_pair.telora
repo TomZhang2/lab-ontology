@@ -68,6 +68,11 @@ def check_type: Fn(edsl::PreparedPayload,Array(typed::Dataset),Input,typed::Dial
     };
     let left_identity=array::filter(request.identity,in_left);
     let right_identity=array::filter(request.identity,in_right);
+    if array::any(request.projections, fn(p) {
+        p.kind == "measure" && string::starts_with(p.id, "dari_pair_")
+    }) && (left_identity == [] || right_identity == []) {
+        fail!("explicit pair aggregation requires group_by_identity for each population")
+    } else { () };
     if array::length(left_identity) != array::length(right_identity) {fail!("pair identity lists must align one-to-one")} else { () };
     let graph=codec::encode({op:"GraphPair",left:operand(spec.left,in_left),right:operand(spec.right,in_right),
         align_by:array::map(array::enumerate(left_identity),fn(e){{left:{node:e.1}.ty!(PairNode),right:{node:right_identity[e.0]}.ty!(PairNode)}.ty!(Alignment)}),

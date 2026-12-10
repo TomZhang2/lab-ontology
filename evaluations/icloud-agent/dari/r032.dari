@@ -1,0 +1,22 @@
+data ctx = context! { now: Context::Now };
+data start = ctx.now - 2592000000;
+
+data ranks = query_remote! {
+    let alarm = from(ic::CURRENT_ALARM);
+    let critical = alarm |> filter(
+        alarm.alarm_occur_utc_raw >= start && alarm.alarm_occur_utc_raw < ctx.now
+        && unwrap_or!(alarm.alarm_severity == ic::AlarmSeverity::Critical, False)
+    );
+    let groups = critical |> group_by({
+        category: alarm.mecategory,
+        device: deny_none(alarm.main_device_id)
+    });
+    let totals = groups |> project({
+        category: groups.category,
+        device: groups.device,
+        alarms: count()
+    });
+    totals |> order_by(desc(totals.alarms), asc(totals.device)) |> top(5)
+};
+
+answer tree! { Answer [Table(data = ranks)] };

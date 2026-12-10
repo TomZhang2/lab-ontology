@@ -15,7 +15,6 @@ type ComponentId = struct(String);
 type ServerPortById = struct(ComponentId);
 @domain::subject("ServerPort", "raw_id")
 @g::groupable(["link_status", "port_type"])
-@domain::record_counts(["server_port_count"])
 @domain::dataset("source_PhysicalServerPort", "PhysicalServerPort", ["raw_id"])
 @domain::relations(relations)
 type PhysicalServerPort = struct {

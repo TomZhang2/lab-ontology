@@ -24,7 +24,7 @@ use ontology::query as qb;
     "alarm_main_pon_device",
     "alarm_main_fc_switch",
     "alarm_main_collaboration_device"
-])
+], "mecategory", ["device_name", "name", "name", "pon_name", "name", "name"])
 @domain::subject("Alarm", "csn")
 @g::groupable(
     [
@@ -47,22 +47,6 @@ use ontology::query as qb;
 @r::sources("alarm_on_network_device", ["source_EntNetworkElementView_T_CURRENT_ALARM"])
 @domain::dataset("current_alarm", "T_CURRENT_ALARM", ["csn"])
 @domain::event("occur_utc")
-@domain::computed_counts(
-    [
-        {
-            name: "critical_or_major_alarm_count",
-            op: qb::ComputedOp::Add,
-            left: "critical_alarm_count",
-            right: "major_alarm_count"
-        },
-        {
-            name: "weighted_severe_alarm_score",
-            op: qb::ComputedOp::Add,
-            left: "critical_or_major_alarm_count",
-            right: "critical_alarm_count"
-        }
-    ]
-)
 @domain::relations(relations)
 @domain::alternatives(alternatives)
 @v::computed(
@@ -161,10 +145,6 @@ type TCurrentAlarm = struct {
     strext8_site: Option(domain::Reference(site::SiteById)),
     @m::column("CSN")
     @g::view("alarm_csn", True, g::numeric_filters)
-    @domain::count("alarm_count")
-    @domain::count_when("alarm_open_count", "alarm_cleared", AlarmCleared::Uncleared)
-    @domain::count_when("critical_alarm_count", "alarm_severity", AlarmSeverity::Critical)
-    @domain::count_when("major_alarm_count", "alarm_severity", AlarmSeverity::Major)
     csn: Int,
     @m::column("OCCURUTC")
     @g::field_view(
@@ -184,19 +164,13 @@ type TCurrentAlarm = struct {
     @edsl::dimension_description(
         "main_device_id",
         "解析后的主设备 ID",
-        "按告警所属设备域和租户解析到台账 ID，匹配缺失或不唯一时为空。跨域计数按 mecategory 与此 ID 分组。"
+        "按告警所属设备域和租户解析到台账 ID，匹配缺失或不唯一时为空。跨域计数按 mecategory 与此 ID 分组。对有界的分组结果，可用 lookup_identity(结果中的设备 ID 列, 结果中的 mecategory 列, \"device_name\") 补设备台账名称。"
     )
     @edsl::dimension_description(
         "res_id",
         "原始主设备标识",
         "MEDN 指向主设备，部件告警沿用所属主设备标识。按同租户和设备类型解析后，使用主设备身份统计。PON 和 FC 交换机使用 ID，协作设备使用序列号。网元、服务器和存储设备先匹配 ID，未命中再匹配序列号。无主设备的系统告警使用空字符串。"
     )
-    @edsl::measure_description(
-        "alarm_device_reference_count",
-        "原始主设备标识去重数",
-        "按告警原始 MEDN 去重。同一设备以 ID 和序列号上报时可形成多个标识。设备台数和排名以解析后的主设备身份为准。"
-    )
-    @domain::count_distinct("alarm_device_reference_count")
     @domain::targets(
         [
             {name: "collaboration", identity: collaboration::CollaborationBySerial.type}.ty!(

@@ -22,7 +22,6 @@ def capacity_statistics: samples::Group(IntegerMegabytes) = samples::group(
 );
 @domain::subject("ServerMemory", "id")
 @g::groupable(["health_status", "type"])
-@domain::record_counts(["server_memory_count"])
 @r::sources("memory_parent_server", ["source_PhysicalServer_PhysicalServerMemory"])
 @domain::dataset("server_memory", "PhysicalServerMemory", ["id"])
 @domain::relations(relations)

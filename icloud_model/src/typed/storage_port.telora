@@ -25,7 +25,6 @@ use ontology::quantity::{IntegerMegabitsPerSecond};
         "running_status"
     ]
 )
-@domain::record_counts(["storage_port_count"])
 @domain::dataset("source_SYS_StoragePort", "SYS_StoragePort", ["raw_id"])
 @domain::relations(relations)
 type SysStoragePort = struct {

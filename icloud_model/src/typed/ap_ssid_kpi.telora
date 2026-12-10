@@ -38,19 +38,11 @@ type NetworkApRadioSsidKPI = struct {
     @g::utc_bucket_view("ap_radio_ssid_kpi_utc_hour", qb::UtcBucketUnit::Hour)
     @g::utc_bucket_view("ap_radio_ssid_kpi_utc_day", qb::UtcBucketUnit::Day)
     @g::utc_bucket_view("ap_radio_ssid_kpi_utc_month", qb::UtcBucketUnit::Month)
-    @domain::count("ap_ssid_sample_count")
     @edsl::field_role(edsl::FieldRole::Classification)
     ts: s::DateTimeUtc,
     @m::column("connectedTerminals")
     @g::view("ap_ssid_connected_terminals_raw", True, g::numeric_filters)
-    @samples::field(
-        terminal_statistics,
-        [
-            {statistic: samples::Statistic::Sum, publish: "ap_ssid_connected_terminals"},
-            {statistic: samples::Statistic::Mean, publish: "ap_ssid_connected_terminals_sample_avg"}
-        ]
-    )
-    @domain::count("ap_ssid_connected_terminals_sample_avg_observation_count")
+    @samples::observation(terminal_statistics, [{statistic: samples::Statistic::Sum, publish: "ap_ssid_connected_terminals"}])
     connected_terminals: Option(q::Count),
     @m::column("projectId")
     @g::exact("project_id")
@@ -62,27 +54,11 @@ type NetworkApRadioSsidKPI = struct {
     ssid_name: String,
     @m::column("hwSsidAirportRecvBytes")
     @g::view("hw_ssid_airport_recv_bytes", True, g::numeric_filters)
-    @samples::field(
-        byte_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "ap_ssid_receive_bytes"},
-            {statistic: samples::Statistic::Max, publish: "ap_ssid_receive_bytes_max"},
-            {statistic: samples::Statistic::Min, publish: "ap_ssid_receive_bytes_min"}
-        ]
-    )
-    @domain::count("ap_ssid_receive_bytes_observation_count")
+    @samples::observation(byte_statistics, [])
     hw_ssid_airport_recv_bytes: Option(ByteCount),
     @m::column("hwSsidAirportTransmitBytes")
     @g::view("hw_ssid_airport_transmit_bytes", True, g::numeric_filters)
-    @samples::field(
-        byte_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "ap_ssid_transmit_bytes"},
-            {statistic: samples::Statistic::Max, publish: "ap_ssid_transmit_bytes_max"},
-            {statistic: samples::Statistic::Min, publish: "ap_ssid_transmit_bytes_min"}
-        ]
-    )
-    @domain::count("ap_ssid_transmit_bytes_observation_count")
+    @samples::observation(byte_statistics, [])
     hw_ssid_airport_transmit_bytes: Option(ByteCount),
 };
 def device: r::Endpoint = domain::endpoint(NetworkApRadioSsidKPI.type, "parent_id");

@@ -20,7 +20,6 @@ type NetworkSlotByNativeId = struct(String);
 @domain::subject("NetworkSlot", "id")
 @g::groupable(["unified_health_status", "adminstatus", "function_type"])
 @domain::dataset("network_slot", "EnterpriseSlot", ["id"])
-@domain::record_counts(["slot_count"])
 @domain::relations(relations)
 type IEnterpriseSlot = struct {
     @m::column("productModel")

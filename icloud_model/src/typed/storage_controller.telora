@@ -24,7 +24,6 @@ type CpuCount = struct(count_quantity::Count);
         "running_status"
     ]
 )
-@domain::record_counts(["storage_controller_count"])
 @r::sources("controller_belongs_to_storage", ["source_HuaweiStorageDeviceAssociationSYS_Controller"])
 @domain::dataset("source_SYS_Controller", "SYS_Controller", ["raw_id"])
 @domain::relations(relations)

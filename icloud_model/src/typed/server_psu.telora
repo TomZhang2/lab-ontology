@@ -12,15 +12,11 @@ use ontology::groups as g;
 use ontology::values as v;
 use ontology::relations as r;
 use ontology::ontology as edsl;
-def rated_power_mean: g::NumericGroup(q::IntegerWatts) = g::numeric_group(
-    "server_psu_rated_power_mean", q::IntegerWatts.type, [g::Statistic::Mean]
-);
 type ComponentId = struct(String);
 @domain::entity_by("ServerPsu")
 type ServerPsuById = struct(ComponentId);
 @domain::subject("ServerPsu", "id")
 @g::groupable(["unified_health_status", "redundancy_mode", "work_mode"])
-@domain::record_counts(["server_psu_count"])
 @r::sources("psu_parent_server", ["source_PhysicalServer_PhysicalServerPSU"])
 @r::sources("psu_belongs_to_tenant", ["source_PhysicalServerPSU_X_TENANT_VIEW"])
 @domain::dataset("server_psu", "PhysicalServerPSU", ["id"])
@@ -84,7 +80,6 @@ type PhysicalServerPSU = struct {
     @m::column("ratedPower")
     @g::view("rated_power", True, g::numeric_filters)
     @edsl::dimension_description("rated_power", "额定功率", "服务器电源的额定功率，单位为 W（瓦）。")
-    @g::statistics(rated_power_mean, [{member: g::Statistic::Mean, publish: "server_psu_rated_power_avg"}])
     rated_power: Option(q::IntegerWatts),
     @m::column("sn")
     @g::search_field

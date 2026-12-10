@@ -58,7 +58,6 @@ type StorageHardDriveKPI = struct {
     @g::utc_bucket_view("utc_hour", qb::UtcBucketUnit::Hour)
     @g::utc_bucket_view("utc_day", qb::UtcBucketUnit::Day)
     @g::utc_bucket_view("utc_month", qb::UtcBucketUnit::Month)
-    @domain::count("storage_disk_kpi_sample_count")
     @edsl::field_role(edsl::FieldRole::Classification)
     raw_ts: s::DateTimeUtc,
     @m::column("resId")
@@ -66,39 +65,15 @@ type StorageHardDriveKPI = struct {
     raw_res_id: StorageDiskSampledById,
     @m::column("utility")
     @g::view("utility", True, g::numeric_filters)
-    @samples::field(
-        metric::StorageDiskUtilization_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "storage_disk_usage"},
-            {statistic: samples::Statistic::Max, publish: "storage_disk_usage_max"},
-            {statistic: samples::Statistic::Min, publish: "storage_disk_usage_min"}
-        ]
-    )
-    @domain::count("storage_disk_usage_observation_count")
+    @samples::observation(metric::StorageDiskUtilization_statistics, [])
     utility: Option(metric::StorageDiskUtilization),
     @m::column("avgreadiosize")
     @g::view("avgreadiosize", True, g::numeric_filters)
-    @samples::field(
-        io_size_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "storage_disk_read_io_size"},
-            {statistic: samples::Statistic::Max, publish: "storage_disk_read_io_size_max"},
-            {statistic: samples::Statistic::Min, publish: "storage_disk_read_io_size_min"}
-        ]
-    )
-    @domain::count("storage_disk_read_io_size_observation_count")
+    @samples::observation(io_size_statistics, [])
     avgreadiosize: Option(StorageIoSize),
     @m::column("avgwriteiosize")
     @g::view("avgwriteiosize", True, g::numeric_filters)
-    @samples::field(
-        io_size_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "storage_disk_write_io_size"},
-            {statistic: samples::Statistic::Max, publish: "storage_disk_write_io_size_max"},
-            {statistic: samples::Statistic::Min, publish: "storage_disk_write_io_size_min"}
-        ]
-    )
-    @domain::count("storage_disk_write_io_size_observation_count")
+    @samples::observation(io_size_statistics, [])
     avgwriteiosize: Option(StorageIoSize),
 };
 

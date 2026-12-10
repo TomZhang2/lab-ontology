@@ -16,7 +16,6 @@ type ComponentId = struct(String);
 type ServerNetworkAdapterById = struct(ComponentId);
 @domain::subject("ServerNetworkAdapter", "raw_id")
 @g::groupable(["health_state"])
-@domain::record_counts(["server_network_adapter_count"])
 @domain::dataset(
     "source_PhysicalServerNetworkAdapter",
     "PhysicalServerNetworkAdapter",

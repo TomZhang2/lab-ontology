@@ -25,7 +25,6 @@ type ServerByOriginId = struct(ServerOriginId);
 @r::sources("server_belongs_to_tenant", ["source_PhysicalServer_X_TENANT_VIEW"])
 @r::sources("server_located_at_site", ["source_PhysicalServer_X_SITE_VIEW"])
 @domain::dataset("server_device", "PhysicalServerView", ["id"])
-@domain::record_counts(["server_device_count"])
 @edsl::dataset_description("服务器清单", "每个服务器身份一行；server_device_count 代表服务器台数，可按健康状态或连接状态分组")
 @domain::relations(relations)
 @domain::alternatives(alternatives)

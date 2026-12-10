@@ -19,7 +19,6 @@ type ServerFanById = struct(ComponentId);
 @r::sources("fan_belongs_to_tenant", ["source_PhysicalServerFan_X_TENANT_VIEW"])
 @g::groupable(["unified_health_status"])
 @domain::dataset("server_fan", "PhysicalServerFan", ["id"])
-@domain::record_counts(["server_fan_count"])
 @domain::relations(relations)
 @v::computed(
     "server_fan_health",

@@ -13,7 +13,6 @@ use super::pon_device as p;
 @domain::subject("PonElement", "id")
 @g::groupable(["unified_status", "admin_state"])
 @domain::dataset("pon_onu_role", "EntPonElement", ["id"])
-@domain::record_counts(["onu_count"])
 @edsl::dataset_description("ONU 角色清单", "仅包含 ONU，每个 ONU 身份一行；onu_count 是 ONU 台数，不是 KPI 采样条数")
 @domain::relations(
     [

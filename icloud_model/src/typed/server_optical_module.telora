@@ -22,7 +22,6 @@ type MeanChannelCount = struct(count_quantity::MeanCount);
 type ChannelCount = struct(count_quantity::Count);
 @domain::subject("ServerOpticalModule", "raw_id")
 @g::groupable(["oper_status", "trans_type_raw"])
-@domain::record_counts(["server_optical_module_count"])
 @domain::dataset("source_PhysicalServerOpticalModule", "PhysicalServerOpticalModule", ["raw_id"])
 @domain::relations(relations)
 @v::computed(

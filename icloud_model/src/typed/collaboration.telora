@@ -19,7 +19,6 @@ pub use self::{CollaborationBySerial};
 type CollaborationById = struct(CollaborationId);
 @domain::subject("Collaboration", "raw_id")
 @g::groupable(["unified_status", "classification"])
-@domain::record_counts(["collaboration_count"])
 @domain::dataset("source_EntCollaborationElement", "EntCollaborationElement", ["raw_id"])
 @domain::relations(relations)
 type IEntCollaborationElement = struct {

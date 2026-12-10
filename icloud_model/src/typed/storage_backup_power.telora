@@ -22,7 +22,6 @@ type StorageBackupPowerById = struct(ComponentId);
         "remain_life_days"
     ]
 )
-@domain::record_counts(["storage_backup_power_count"])
 @domain::dataset("source_SYS_BackupPower", "SYS_BackupPower", ["raw_id"])
 @domain::relations(relations)
 @v::computed(

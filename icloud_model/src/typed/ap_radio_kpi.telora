@@ -34,7 +34,6 @@ type NetworkApRadioKPI = struct {
     @g::utc_bucket_view("utc_hour", qb::UtcBucketUnit::Hour)
     @g::utc_bucket_view("utc_day", qb::UtcBucketUnit::Day)
     @g::utc_bucket_view("utc_month", qb::UtcBucketUnit::Month)
-    @domain::count("ap_radio_sample_count")
     raw_ts: s::DateTimeUtc,
     @m::column("resId")
     @g::exact("res_id")
@@ -61,39 +60,15 @@ type NetworkApRadioKPI = struct {
     radio_name: String,
     @m::column("hwRadioChUtilizationRate")
     @g::view("hw_radio_ch_utilization_rate", True, g::numeric_filters)
-    @samples::field(
-        metric::RadioChannelUtilization_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "ap_radio_channel_usage"},
-            {statistic: samples::Statistic::Max, publish: "ap_radio_channel_usage_max"},
-            {statistic: samples::Statistic::Min, publish: "ap_radio_channel_usage_min"}
-        ]
-    )
-    @domain::count("ap_radio_channel_usage_observation_count")
+    @samples::observation(metric::RadioChannelUtilization_statistics, [])
     hw_radio_ch_utilization_rate: Option(metric::RadioChannelUtilization),
     @m::column("hwRadioNoise")
     @g::view("hw_radio_noise", True, g::numeric_filters)
-    @samples::field(
-        p::Dbm_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "ap_radio_noise"},
-            {statistic: samples::Statistic::Max, publish: "ap_radio_noise_max"},
-            {statistic: samples::Statistic::Min, publish: "ap_radio_noise_min"}
-        ]
-    )
-    @domain::count("ap_radio_noise_observation_count")
+    @samples::observation(p::Dbm_statistics, [])
     hw_radio_noise: Option(p::Dbm),
     @m::column("hwWlanRadioRetryFramesRate")
     @g::view("hw_wlan_radio_retry_frames_rate", True, g::numeric_filters)
-    @samples::field(
-        metric::RadioRetryRate_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "ap_radio_retry_rate"},
-            {statistic: samples::Statistic::Max, publish: "ap_radio_retry_rate_max"},
-            {statistic: samples::Statistic::Min, publish: "ap_radio_retry_rate_min"}
-        ]
-    )
-    @domain::count("ap_radio_retry_rate_observation_count")
+    @samples::observation(metric::RadioRetryRate_statistics, [])
     hw_wlan_radio_retry_frames_rate: Option(metric::RadioRetryRate),
 };
 

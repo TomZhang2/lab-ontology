@@ -1,0 +1,25 @@
+data ctx = context! { now: Context::Now, tz: Context::ClientTz };
+data start = to_datetime_utc(ctx.now - 2592000000);
+data end = to_datetime_utc(ctx.now);
+
+data peaks = query_remote! {
+    let devices = from(ic::PON_DEVICE);
+    let alarms = from(ic::CURRENT_ALARM);
+    let samples = from(ic::PON_DEVICE_KPI);
+    let linked = samples |> connect(deny_none(ic::pon_device_has_kpi), devices, samples);
+    let observed = linked |> filter(
+        unwrap_or!(devices.pon_class == ic::PonClass::Olt, False)
+        && samples.ts >= start && samples.ts < end);
+    let alarmed = observed |> exists(ic::alarm_main_pon_device, alarms, devices,
+        unwrap_or!(alarms.alarm_name == "OLT 管理通道异常", False));
+    let days = alarmed |> group_by({
+        olt: devices.pon_id,
+        day: calendar_bucket(samples.ts, CalendarUnit::Day, ctx.tz)
+    });
+    let daily = days |> project({olt: days.olt, day: days.day, rate: avg(samples.ne_unreachable_rate)});
+    let per_olt = daily |> group_by({olt: daily.olt});
+    let peak = per_olt |> project({olt: per_olt.olt, rate: max(daily.rate)});
+    peak |> order_by(desc(peak.rate), asc(peak.olt)) |> truncate(110)
+};
+
+answer tree! { Answer [Table(data = peaks)] };

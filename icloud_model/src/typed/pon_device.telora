@@ -14,7 +14,6 @@ type PonElementById = struct(PonId);
 
 @domain::subject("PonElement", "id")
 @g::groupable(["unified_status", "pon_class", "admin_state"])
-@domain::record_counts(["pon_device_count"])
 @domain::dataset("pon_device", "EntPonElement", ["id"])
 @domain::relations(relations)
 @domain::alternatives(alternatives)

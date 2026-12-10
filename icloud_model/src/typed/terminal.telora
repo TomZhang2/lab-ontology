@@ -22,7 +22,6 @@ type TerminalById = struct(TerminalId);
         "type"
     ]
 )
-@domain::record_counts(["terminal_count"])
 @domain::dataset("source_EntTerminalElement", "EntTerminalElement", ["raw_res_id"])
 @domain::relations(relations)
 @domain::alternatives(alternatives)

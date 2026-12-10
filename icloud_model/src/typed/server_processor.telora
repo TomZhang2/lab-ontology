@@ -35,7 +35,6 @@ type ProcessorFrequency = struct(Int);
         "processor_type_raw"
     ]
 )
-@domain::record_counts(["server_processor_count"])
 @domain::dataset("source_PhysicalServerProcessor", "PhysicalServerProcessor", ["raw_id"])
 @domain::relations(relations)
 @v::computed(

@@ -17,10 +17,9 @@ use ontology::query as qb;
 @r::sources("onu_kpi_of_pon_device", ["source_EntPonElementAssociationPonDeviceOnuKPI"])
 @domain::dataset("onu_kpi", "PonDeviceOnuKPI", ["res_id", "ts"])
 @domain::metric("ts")
-@domain::record_counts(["onu_kpi_sample_count"])
 @edsl::dataset_description(
     "ONU KPI 采样",
-    "onu_kpi_sample_count 统计窗口内采样行，不是 ONU 台数；按 ONU 分布时先按 ONU 身份聚合窗口指标，再分箱计数，并核对有界结果完整性"
+    "窗口内每行代表一条采样。按 ONU 统计时先按 ONU 身份汇总窗口指标，再统计各区间的 ONU 数量。"
 )
 @domain::relations(relations)
 type PonDeviceOnuKPI = struct {
@@ -36,15 +35,7 @@ type PonDeviceOnuKPI = struct {
     ts: s::DateTimeUtc,
     @m::column("ifInBandRate")
     @g::view("onu_receive_usage_sample", True, g::numeric_filters)
-    @samples::field(
-        metric::InboundBandwidthUtilization_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "onu_receive_usage"},
-            {statistic: samples::Statistic::Max, publish: "onu_receive_usage_max"},
-            {statistic: samples::Statistic::Min, publish: "onu_receive_usage_min"}
-        ]
-    )
-    @domain::count("onu_receive_usage_observation_count")
+    @samples::observation(metric::InboundBandwidthUtilization_statistics, [])
     if_in_band_rate: Option(metric::InboundBandwidthUtilization),
     @m::column("parentId")
     @g::exact("parent_id")
@@ -53,163 +44,61 @@ type PonDeviceOnuKPI = struct {
     @g::exact("project_id")
     raw_project_id: String,
     @m::column("onuHwOpticsRxPower")
+    @edsl::dimension_alias("onu_hw_optics_rx_power", "ONU 接收光功率")
     @g::view("onu_hw_optics_rx_power", True, g::numeric_filters)
     @edsl::dimension_alias("onu_hw_optics_rx_power", "ONU 接收采样光功率")
-    @edsl::measure_alias("onu_rx_power", "ONU 接收光功率")
-    @edsl::measure_alias("onu_rx_power_max", "ONU 接收最大光功率")
-    @edsl::measure_alias("onu_rx_power_min", "ONU 接收最小光功率")
-    @samples::field(
-        q::Dbm_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "onu_rx_power"},
-            {statistic: samples::Statistic::Max, publish: "onu_rx_power_max"},
-            {statistic: samples::Statistic::Min, publish: "onu_rx_power_min"}
-        ]
-    )
-    @domain::count("onu_rx_power_observation_count")
+    @samples::observation(q::Dbm_statistics, [])
     onu_hw_optics_rx_power: Option(q::Dbm),
     @m::column("onuHwOpticsTxPower")
+    @edsl::dimension_alias("onu_hw_optics_tx_power", "ONU 发送光功率")
     @g::view("onu_hw_optics_tx_power", True, g::numeric_filters)
     @edsl::dimension_alias("onu_hw_optics_tx_power", "ONU 发送采样光功率")
-    @edsl::measure_alias("onu_tx_power", "ONU 发送光功率")
-    @edsl::measure_alias("onu_tx_power_max", "ONU 发送最大光功率")
-    @edsl::measure_alias("onu_tx_power_min", "ONU 发送最小光功率")
-    @samples::field(
-        q::Dbm_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "onu_tx_power"},
-            {statistic: samples::Statistic::Max, publish: "onu_tx_power_max"},
-            {statistic: samples::Statistic::Min, publish: "onu_tx_power_min"}
-        ]
-    )
-    @domain::count("onu_tx_power_observation_count")
+    @samples::observation(q::Dbm_statistics, [])
     onu_hw_optics_tx_power: Option(q::Dbm),
     @m::column("hwGponOntOpticsOltRxOntPower")
+    @edsl::dimension_alias("hw_gpon_ont_optics_olt_rx_ont_power", "OLT 侧接收 ONU 的光功率")
     @g::view("hw_gpon_ont_optics_olt_rx_ont_power", True, g::numeric_filters)
     @edsl::dimension_alias("hw_gpon_ont_optics_olt_rx_ont_power", "OLT 侧接收 ONU 的采样光功率")
-    @edsl::measure_alias("onu_olt_rx", "OLT 侧接收 ONU 的光功率")
-    @edsl::measure_alias("onu_olt_rx_max", "OLT 侧接收 ONU 的最大光功率")
-    @edsl::measure_alias("onu_olt_rx_min", "OLT 侧接收 ONU 的最小光功率")
-    @samples::field(
-        q::Dbm_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "onu_olt_rx"},
-            {statistic: samples::Statistic::Max, publish: "onu_olt_rx_max"},
-            {statistic: samples::Statistic::Min, publish: "onu_olt_rx_min"}
-        ]
-    )
-    @domain::count("onu_olt_rx_observation_count")
+    @samples::observation(q::Dbm_statistics, [])
     hw_gpon_ont_optics_olt_rx_ont_power: Option(q::Dbm),
     @m::column("onuhwOpticsTemperature")
     @g::view("onuhw_optics_temperature", True, g::numeric_filters)
-    @samples::field(
-        q::OpticsTemperature_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "onu_opt_temp"},
-            {statistic: samples::Statistic::Max, publish: "onu_opt_temp_max"},
-            {statistic: samples::Statistic::Min, publish: "onu_opt_temp_min"},
-            {statistic: samples::Statistic::Latest, publish: "onu_opt_temp_latest"}
-        ]
-    )
-    @domain::count("onu_opt_temp_observation_count")
+    @samples::observation(q::OpticsTemperature_statistics, [{statistic: samples::Statistic::Latest, publish: "onu_opt_temp_latest"}])
     onuhw_optics_temperature: Option(q::DegreesCelsius),
     @m::column("temperature")
     @g::view("temperature", True, g::numeric_filters)
-    @samples::field(
-        q::DegreesCelsius_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "onu_temp"},
-            {statistic: samples::Statistic::Max, publish: "onu_temp_max"},
-            {statistic: samples::Statistic::Min, publish: "onu_temp_min"}
-        ]
-    )
-    @domain::count("onu_temp_observation_count")
+    @samples::observation(q::DegreesCelsius_statistics, [])
     temperature: Option(q::DegreesCelsius),
     @m::column("memUsage")
+    @edsl::dimension_alias("mem_usage", "内存利用率")
     @g::view("mem_usage", True, g::numeric_filters)
-    @edsl::measure_alias("onu_mem", "ONU 内存利用率")
-    @edsl::measure_alias("onu_mem_max", "ONU 内存最大利用率")
-    @edsl::measure_alias("onu_mem_min", "ONU 内存最小利用率")
-    @samples::field(
-        metric::memory_summary,
-        [
-            {statistic: samples::Statistic::Mean, publish: "onu_mem"},
-            {statistic: samples::Statistic::Max, publish: "onu_mem_max"},
-            {statistic: samples::Statistic::Min, publish: "onu_mem_min"}
-        ]
-    )
-    @domain::count("onu_mem_observation_count")
+    @samples::observation(metric::memory_summary, [])
     raw_mem_usage: Option(metric::MemoryUtilization),
     @m::column("cpuUsage")
+    @edsl::dimension_alias("cpu_usage", "CPU利用率")
     @g::view("cpu_usage", True, g::numeric_filters)
-    @edsl::measure_alias("onu_cpu", "ONU CPU 利用率")
-    @edsl::measure_alias("onu_cpu_max", "ONU CPU 最大利用率")
-    @edsl::measure_alias("onu_cpu_min", "ONU CPU 最小利用率")
-    @samples::field(
-        metric::cpu_summary,
-        [
-            {statistic: samples::Statistic::Mean, publish: "onu_cpu"},
-            {statistic: samples::Statistic::Max, publish: "onu_cpu_max"},
-            {statistic: samples::Statistic::Min, publish: "onu_cpu_min"}
-        ]
-    )
-    @domain::count("onu_cpu_observation_count")
+    @samples::observation(metric::cpu_summary, [])
     raw_cpu_usage: Option(metric::CpuUtilization),
     @m::column("ifHCInOctetsSpeed")
+    @edsl::dimension_alias("if_hc_in_octets_speed", "ONU 接收字节速率")
     @g::view("if_hc_in_octets_speed", True, g::numeric_filters)
-    @edsl::measure_alias("onu_rx", "ONU 接收字节速率")
-    @edsl::measure_alias("onu_rx_max", "ONU 接收最大字节速率")
-    @edsl::measure_alias("onu_rx_min", "ONU 接收最小字节速率")
-    @samples::field(
-        q::BytesPerSecond_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "onu_rx"},
-            {statistic: samples::Statistic::Max, publish: "onu_rx_max"},
-            {statistic: samples::Statistic::Min, publish: "onu_rx_min"}
-        ]
-    )
-    @domain::count("onu_rx_observation_count")
+    @samples::observation(q::BytesPerSecond_statistics, [])
     if_hc_in_octets_speed: Option(q::BytesPerSecond),
     @m::column("ifHCOutOctetsSpeed")
+    @edsl::dimension_alias("if_hc_out_octets_speed", "ONU 发送字节速率")
     @g::view("if_hc_out_octets_speed", True, g::numeric_filters)
-    @edsl::measure_alias("onu_tx", "ONU 发送字节速率")
-    @edsl::measure_alias("onu_tx_max", "ONU 发送最大字节速率")
-    @edsl::measure_alias("onu_tx_min", "ONU 发送最小字节速率")
-    @samples::field(
-        q::BytesPerSecond_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "onu_tx"},
-            {statistic: samples::Statistic::Max, publish: "onu_tx_max"},
-            {statistic: samples::Statistic::Min, publish: "onu_tx_min"}
-        ]
-    )
-    @domain::count("onu_tx_observation_count")
+    @samples::observation(q::BytesPerSecond_statistics, [])
     if_hc_out_octets_speed: Option(q::BytesPerSecond),
     @m::column("ifOutBandRate")
     @g::view("if_out_band_rate", True, g::numeric_filters)
-    @samples::field(
-        metric::OutboundBandwidthUtilization_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "onu_tx_usage"},
-            {statistic: samples::Statistic::Max, publish: "onu_tx_usage_max"},
-            {statistic: samples::Statistic::Min, publish: "onu_tx_usage_min"}
-        ]
-    )
-    @domain::count("onu_tx_usage_observation_count")
+    @samples::observation(metric::OutboundBandwidthUtilization_statistics, [])
     if_out_band_rate: Option(metric::OutboundBandwidthUtilization),
     @m::column("downBipError")
     @edsl::dimension_description("down_bip_error", "周期内 LOFI 告警数", "采样周期内的 LOFI 告警次数。零表示观测到零次，空值表示缺少观测。")
     @g::view("down_bip_error", True, g::numeric_filters)
     # 源目录定义该物理列为周期内 LOFI 告警数。
-    @samples::field(
-        metric::DownstreamBipErrors_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "onu_lofi_alarm_count_avg"},
-            {statistic: samples::Statistic::Sum, publish: "onu_lofi_alarm_count_sum"}
-        ]
-    )
+    @samples::observation(metric::DownstreamBipErrors_statistics, [{statistic: samples::Statistic::Sum, publish: "onu_lofi_alarm_count_sum"}])
     @edsl::measure_description("onu_lofi_alarm_count_sum", "ONU LOFI 告警总次数", "累加采集时间落在查询窗口内的各周期 LOFI 告警增量。")
-    @domain::count("onu_lofi_alarm_count_observation_count")
     down_bip_error: Option(metric::DownstreamBipErrors),
 };
 def device: r::Endpoint = domain::endpoint(PonDeviceOnuKPI.type, "res_id");

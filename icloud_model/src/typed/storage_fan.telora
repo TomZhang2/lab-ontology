@@ -16,7 +16,6 @@ type ComponentId = struct(String);
 type StorageFanById = struct(ComponentId);
 @domain::subject("StorageFan", "raw_id")
 @g::groupable(["unified_health_status", "run_level", "running_status", "type_raw", "board_type_raw"])
-@domain::record_counts(["storage_fan_count"])
 @domain::dataset("source_SYS_Fan", "SYS_Fan", ["raw_id"])
 @domain::relations(relations)
 @v::computed(

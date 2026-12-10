@@ -22,7 +22,6 @@ type MeanPortCount = struct(count_quantity::MeanCount);
 type PortCount = struct(count_quantity::Count);
 @domain::subject("FcSwitch", "raw_id")
 
-@domain::record_counts(["fc_switch_count"])
 @g::groupable(["unified_status"])
 @domain::dataset("source_FCSwitchDevice", "FCSwitchDevice", ["raw_id"])
 @domain::relations(relations)

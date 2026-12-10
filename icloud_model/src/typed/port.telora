@@ -26,7 +26,6 @@ type PortByDeviceAndName = struct {
 @g::groupable(["admin_state", "port_interface_type", "if_type", "port_oper_status", "port_occupancy", "duplex_mode"])
 @r::sources("port_belongs_to_network_device", ["source_EntNetworkElementView_EnterpriseNetworkLTP"])
 @domain::dataset("port", "EnterpriseNetworkLTP", ["id"])
-@domain::record_counts(["interface_count"])
 @domain::relations(relations)
 @v::computed(
     "duplex_mode",

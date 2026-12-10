@@ -28,7 +28,6 @@ type NetworkDeviceBoardKPI = struct {
     @g::utc_bucket_view("utc_hour", qb::UtcBucketUnit::Hour)
     @g::utc_bucket_view("utc_day", qb::UtcBucketUnit::Day)
     @g::utc_bucket_view("utc_month", qb::UtcBucketUnit::Month)
-    @domain::count("board_kpi_sample_count")
     raw_ts: s::DateTimeUtc,
     @m::column("resId")
     @g::exact("res_id")
@@ -43,46 +42,18 @@ type NetworkDeviceBoardKPI = struct {
     @g::exact("project_id")
     raw_project_id: domain::Reference(site::SiteById),
     @m::column("cpuUsage")
+    @edsl::dimension_alias("cpu_usage", "单板CPU利用率")
     @g::view("cpu_usage", True, g::numeric_filters)
-    @edsl::measure_alias("board_cpu_usage", "单板 CPU 利用率")
-    @edsl::measure_alias("board_cpu_usage_max", "单板 CPU 最大利用率")
-    @edsl::measure_alias("board_cpu_usage_min", "单板 CPU 最小利用率")
-    @samples::field(
-        metric::cpu_summary,
-        [
-            {statistic: samples::Statistic::Mean, publish: "board_cpu_usage"},
-            {statistic: samples::Statistic::Max, publish: "board_cpu_usage_max"},
-            {statistic: samples::Statistic::Min, publish: "board_cpu_usage_min"}
-        ]
-    )
-    @domain::count("board_cpu_usage_observation_count")
+    @samples::observation(metric::cpu_summary, [])
     raw_cpu_usage: Option(metric::CpuUtilization),
     @m::column("memUsage")
+    @edsl::dimension_alias("mem_usage", "单板内存利用率")
     @g::view("mem_usage", True, g::numeric_filters)
-    @edsl::measure_alias("board_memory_usage", "单板内存利用率")
-    @edsl::measure_alias("board_memory_usage_max", "单板内存最大利用率")
-    @edsl::measure_alias("board_memory_usage_min", "单板内存最小利用率")
-    @samples::field(
-        metric::memory_summary,
-        [
-            {statistic: samples::Statistic::Mean, publish: "board_memory_usage"},
-            {statistic: samples::Statistic::Max, publish: "board_memory_usage_max"},
-            {statistic: samples::Statistic::Min, publish: "board_memory_usage_min"}
-        ]
-    )
-    @domain::count("board_memory_usage_observation_count")
+    @samples::observation(metric::memory_summary, [])
     raw_mem_usage: Option(metric::MemoryUtilization),
     @m::column("hwEntityTemperature")
     @g::view("hw_entity_temperature", True, g::numeric_filters)
-    @samples::field(
-        p::DegreesCelsius_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "board_temperature"},
-            {statistic: samples::Statistic::Max, publish: "board_temperature_max"},
-            {statistic: samples::Statistic::Min, publish: "board_temperature_min"}
-        ]
-    )
-    @domain::count("board_temperature_observation_count")
+    @samples::observation(p::DegreesCelsius_statistics, [])
     hw_entity_temperature: Option(p::DegreesCelsius),
 };
 

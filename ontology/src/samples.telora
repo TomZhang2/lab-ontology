@@ -83,6 +83,20 @@ def field: for(Value) Fn(
     Array(Name)
 ) -> Fn(property::FieldPropertyCtx, Option(FieldSamples)) -> FieldSamples = fn(group, names) {
     prepare_names(group.id, group.primary, group.summaries, names);
+    observation(group, names)
+};
+def observation: for(Value) Fn(
+    Group(Value),
+    Array(Name)
+) -> Fn(property::FieldPropertyCtx, Option(FieldSamples)) -> FieldSamples = fn(group, names) {
+    let available = array::concat([[group.primary], group.summaries]);
+    if !array::all(names, fn(name) {
+        qb::is_sql_identifier(name.publish) && array::any(available, fn(statistic) {
+            statistic == name.statistic
+        }) && array::length(array::filter(names, fn(other) {
+            other.statistic == name.statistic
+        })) == 1
+    }) { fail!("invalid named sample summaries", group.id) } else { () };
     fn(ctx, previous) {
         if ctx.ty != Value.type && ctx.ty != Option(Value).type {
             fail!("sample field has a different nominal type", ctx.name, group.id)
@@ -145,7 +159,7 @@ def field_bindings: Fn(m::PreparedDataset) -> Array(BindingFacts) = fn(dataset) 
         }
     )
 };
-pub use self::{FieldSamples, FieldSample, field, field_bindings};
+pub use self::{FieldSamples, FieldSample, field, observation, field_bindings};
 
 type Statistic = enum {
     Mean,

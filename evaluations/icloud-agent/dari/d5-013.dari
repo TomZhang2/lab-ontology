@@ -1,0 +1,13 @@
+data minimum = ic::Watts(500.0);
+
+data qualified = query_remote! {
+    let power = from(ic::SERVER_POWER_SUPPLY);
+    let server = from(ic::SERVER_DEVICE);
+    let linked = power |> connect(deny_none(ic::psu_parent_server), power, server);
+    let by_server = linked |> group_by({server: server.id});
+    let means = by_server |> project({server: by_server.server, watts: avg(power.rated_power)});
+    let eligible = means |> filter(unwrap_or!(means.watts > minimum, False));
+    eligible |> group_by({}) |> project({servers: count()})
+};
+
+answer tree! { Answer [Table(data = qualified)] };

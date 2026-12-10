@@ -1343,6 +1343,7 @@ export function checkKnowledgeChinese(knowledge, providerSig) {
 
   const publishedMeasuresByCol = new Map();
   const publishedDimsByCol = new Map();
+  const projectedDimsByCol = new Map();
   const publishedEnumDimsByCol = new Map();
 
   for (const df of graph?.facts ?? []) {
@@ -1392,6 +1393,11 @@ export function checkKnowledgeChinese(knowledge, providerSig) {
         publishedDimsByCol.set(colKey, []);
       }
       publishedDimsByCol.get(colKey).push({ dsId, dId, texts: dimTexts });
+      if (d.projectable === true && ds.fields?.[fName]?.roles?.includes("Metric")) {
+        if (!projectedDimsByCol.has(colKey)) projectedDimsByCol.set(colKey, []);
+        projectedDimsByCol.get(colKey).push({ member: `${dsId}.${dId}`, texts: dimTexts });
+      }
+
 
       if (!Array.isArray(d?.canonical_values) || d.canonical_values.length === 0) continue;
 
@@ -1425,6 +1431,11 @@ export function checkKnowledgeChinese(knowledge, providerSig) {
       publishedEnumDimsByCol.get(colKey).push({ dsId, dId, wireToTexts });
     }
   }
+
+  const publishedMetricColumns = (key) => [
+    ...(publishedMeasuresByCol.get(key) ?? []),
+    ...(projectedDimsByCol.get(key) ?? []),
+  ];
 
   let measureCnChecked = 0;
   let measureCnMatched = 0;
@@ -1554,7 +1565,7 @@ export function checkKnowledgeChinese(knowledge, providerSig) {
       const key = `${table}.${colName}`;
 
       if (sourceCol.columnType === 'measure' && isCheckableCnTerm(sourceCol.businessNameCn)) {
-        const publishedMeasures = publishedMeasuresByCol.get(key) ?? [];
+        const publishedMeasures = publishedMetricColumns(key);
         if (publishedMeasures.length > 0) {
           measureCnChecked++;
           const measureMatcher = (term) => {
@@ -1865,7 +1876,7 @@ export function checkKnowledgeChinese(knowledge, providerSig) {
     const hasMeasure =
       sourceCol.columnType === 'measure' &&
       isCheckableCnTerm(sourceCol.businessNameCn) &&
-      (publishedMeasuresByCol.get(key)?.length ?? 0) > 0;
+      publishedMetricColumns(key).length > 0;
     const hasEnum =
       isClosedCatalogEnum(sourceCol) && (publishedEnumDimsByCol.get(key)?.length ?? 0) > 0;
     const hasBooleanSemantics =

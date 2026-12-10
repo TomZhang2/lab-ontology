@@ -11,7 +11,6 @@ use ontology::ontology as edsl;
 use super::pon_device as p;
 @domain::subject("PonElement", "id")
 @g::groupable(["unified_status", "admin_state"])
-@domain::record_counts(["olt_count"])
 @domain::dataset("pon_olt_role", "EntPonElement", ["id"])
 @domain::relations([r::relation("pon_olt_belongs_to_tenant", tenant, i::tenant_subject, {from: edsl::Cardinality::Many0, to: edsl::Cardinality::Optional})])
 type IEntPonElement = struct {

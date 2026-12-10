@@ -17,7 +17,6 @@ type ComponentId = struct(String);
 type StorageChassisById = struct(ComponentId);
 @domain::subject("StorageChassis", "raw_id")
 @g::groupable(["unified_running_status", "health_status", "logic_type", "cur_supply_mode_raw", "system_supply_mode_raw", "board_type_raw", "model"])
-@domain::record_counts(["storage_chassis_count"])
 @domain::dataset("source_SYS_Chassis", "SYS_Chassis", ["raw_id"])
 @domain::relations(relations)
 @v::computed(

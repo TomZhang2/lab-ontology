@@ -35,7 +35,6 @@ type NetworkAPKPI = struct {
     @g::utc_bucket_view("utc_hour", qb::UtcBucketUnit::Hour)
     @g::utc_bucket_view("utc_day", qb::UtcBucketUnit::Day)
     @g::utc_bucket_view("utc_month", qb::UtcBucketUnit::Month)
-    @domain::count("ap_kpi_sample_count")
     raw_ts: s::DateTimeUtc,
     @m::column("resId")
     @g::exact("res_id")
@@ -51,51 +50,19 @@ type NetworkAPKPI = struct {
     raw_project_id: domain::Reference(site::SiteById),
     @m::column("hwCurrAssStationCount")
     @g::view("hw_curr_ass_station_count", True, g::numeric_filters)
-    @samples::field(
-        a::count_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "ap_associated_terminals"},
-            {statistic: samples::Statistic::Max, publish: "ap_associated_terminals_max"},
-            {statistic: samples::Statistic::Min, publish: "ap_associated_terminals_min"}
-        ]
-    )
-    @domain::count("ap_associated_terminals_observation_count")
+    @samples::observation(a::count_statistics, [])
     hw_curr_ass_station_count: Option(q::Count),
     @m::column("hwApEthportUpRate")
     @g::view("hw_ap_ethport_up_rate", True, g::numeric_filters)
-    @samples::field(
-        a::rate_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "ap_uplink_tx_rate"},
-            {statistic: samples::Statistic::Max, publish: "ap_uplink_tx_rate_max"},
-            {statistic: samples::Statistic::Min, publish: "ap_uplink_tx_rate_min"}
-        ]
-    )
-    @domain::count("ap_uplink_tx_rate_observation_count")
+    @samples::observation(a::rate_statistics, [])
     hw_ap_ethport_up_rate: Option(a::KilobitsPerSecond),
     @m::column("hwApEthportDownRate")
     @g::view("hw_ap_ethport_down_rate", True, g::numeric_filters)
-    @samples::field(
-        a::rate_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "ap_uplink_rx_rate"},
-            {statistic: samples::Statistic::Max, publish: "ap_uplink_rx_rate_max"},
-            {statistic: samples::Statistic::Min, publish: "ap_uplink_rx_rate_min"}
-        ]
-    )
-    @domain::count("ap_uplink_rx_rate_observation_count")
+    @samples::observation(a::rate_statistics, [])
     hw_ap_ethport_down_rate: Option(a::KilobitsPerSecond),
     @m::column("hwAPUpPortPER")
     @g::view("hw_ap_up_port_per", True, g::numeric_filters)
-    @samples::field(
-        metric::ApUplinkErrorRate_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "ap_uplink_packet_error_rate"},
-            {statistic: samples::Statistic::Max, publish: "ap_uplink_packet_error_rate_max"},
-            {statistic: samples::Statistic::Min, publish: "ap_uplink_packet_error_rate_min"}
-        ]
-    )
-    @domain::count("ap_uplink_packet_error_rate_observation_count")
+    @samples::observation(metric::ApUplinkErrorRate_statistics, [])
     hw_ap_up_port_per: Option(metric::ApUplinkErrorRate),
 };
 

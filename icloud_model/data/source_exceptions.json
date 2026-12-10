@@ -904,11 +904,6 @@
       "expected_cn": "周期内发送带宽利用率",
       "reason": "Pending @edsl::measure_alias Chinese label alignment with source catalog."
     },
-    "PonDeviceOnuKPI.downBipError": {
-      "kind": "measure",
-      "expected_cn": "周期内LOFI告警数",
-      "reason": "Pending @edsl::measure_alias Chinese label alignment with source catalog."
-    },
     "PonDevicePonPortKPI.ifInBandRate": {
       "kind": "measure",
       "expected_cn": "周期内端口接收带宽利用率",

@@ -876,11 +876,12 @@ type BusinessLinkEntry = struct {
 };
 
 @prelude::property(PropertyTarget::Type)
-type ResolvedIdentity = struct { dimension: String, relations: Array(String) };
+type ResolvedIdentity = struct { dimension: String, relations: Array(String),
+    discriminator: String, label_members: Array(String) };
 
-pub def resolved_identity: Fn(String, Array(String)) -> Fn(Type, Option(ResolvedIdentity)) -> ResolvedIdentity =
-    fn(dimension, relations) {
-        fn(ctx, previous) { {dimension, relations}.ty!(ResolvedIdentity) }
+pub def resolved_identity: Fn(String, Array(String), String, Array(String)) -> Fn(Type, Option(ResolvedIdentity)) -> ResolvedIdentity =
+    fn(dimension, relations, discriminator, label_members) {
+        fn(ctx, previous) { {dimension, relations, discriminator, label_members}.ty!(ResolvedIdentity) }
     };
 
 pub def resolved_identity_of: Fn(Type, String) -> Option(ResolvedIdentity) = fn(owner, dimension) {

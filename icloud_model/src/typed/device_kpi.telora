@@ -30,7 +30,6 @@ def ping_statistics: samples::Group(PingResponseTime) = samples::group(
 @domain::bind(i::NetworkDeviceById.type, "res_id")
 @r::sources("network_device_kpi_belongs_to_network_device", ["source_EntNetworkElementView_NetworkDeviceKPI"])
 @domain::dataset("device_kpi", "NetworkDeviceKPI", ["res_id", "tenant_id", "ts"])
-@domain::record_counts(["device_kpi_sample_count"])
 @domain::metric("ts")
 @domain::relations(relations)
 type NetworkDeviceKPI = struct {
@@ -47,38 +46,16 @@ type NetworkDeviceKPI = struct {
     @edsl::field_role(edsl::FieldRole::Classification)
     ts: s::DateTimeUtc,
     @m::column("cpuUsage")
+    @edsl::dimension_alias("device_cpu_sample", "网络设备整机 CPU 利用率")
     @g::view("device_cpu_sample", True, g::numeric_filters)
-    @edsl::measure_alias("cpu_usage", "网络设备整机 CPU 利用率")
     @edsl::measure_alias("device_cpu_latest", "网络设备整机最新 CPU 利用率")
-    @edsl::measure_alias("cpu_peak", "网络设备整机 CPU 峰值利用率")
-    @edsl::measure_alias("device_cpu_sample_min", "网络设备整机 CPU 最小利用率")
-    @samples::field(
-        metric::cpu_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "cpu_usage"},
-            {statistic: samples::Statistic::Latest, publish: "device_cpu_latest"},
-            {statistic: samples::Statistic::Max, publish: "cpu_peak"},
-            {statistic: samples::Statistic::Min, publish: "device_cpu_sample_min"}
-        ]
-    )
-    @domain::count("cpu_usage_observation_count")
+    @samples::observation(metric::cpu_statistics, [{statistic: samples::Statistic::Latest, publish: "device_cpu_latest"}])
     cpu_usage: Option(metric::CpuUtilization),
     @m::column("memUsage")
+    @edsl::dimension_alias("device_memory_sample", "网络设备整机内存利用率")
     @g::view("device_memory_sample", True, g::numeric_filters)
-    @edsl::measure_alias("memory_usage", "网络设备整机内存利用率")
     @edsl::measure_alias("device_memory_latest", "网络设备整机最新内存利用率")
-    @edsl::measure_alias("memory_peak", "网络设备整机内存峰值利用率")
-    @edsl::measure_alias("device_memory_sample_min", "网络设备整机内存最小利用率")
-    @samples::field(
-        metric::memory_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "memory_usage"},
-            {statistic: samples::Statistic::Latest, publish: "device_memory_latest"},
-            {statistic: samples::Statistic::Max, publish: "memory_peak"},
-            {statistic: samples::Statistic::Min, publish: "device_memory_sample_min"}
-        ]
-    )
-    @domain::count("memory_usage_observation_count")
+    @samples::observation(metric::memory_statistics, [{statistic: samples::Statistic::Latest, publish: "device_memory_latest"}])
     mem_usage: Option(metric::MemoryUtilization),
     @m::column("parentId")
     @g::exact("parent_id")

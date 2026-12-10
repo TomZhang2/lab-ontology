@@ -51,94 +51,38 @@ type PonDevicePonPortKPI = struct {
     @g::utc_bucket_view("pon_port_kpi_utc_hour", qb::UtcBucketUnit::Hour)
     @g::utc_bucket_view("pon_port_kpi_utc_day", qb::UtcBucketUnit::Day)
     @g::utc_bucket_view("pon_port_kpi_utc_month", qb::UtcBucketUnit::Month)
-    @domain::count("pon_port_kpi_sample_count")
     @edsl::field_role(edsl::FieldRole::Classification)
     ts: s::DateTimeUtc,
     @m::column("ifInBandRate")
     @g::view("pon_port_receive_sample", True, g::numeric_filters)
-    @samples::field(
-        usage_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "pon_port_receive_usage"},
-            {statistic: samples::Statistic::Max, publish: "pon_port_receive_sample_max"},
-            {statistic: samples::Statistic::Min, publish: "pon_port_receive_sample_min"}
-        ]
-    )
-    @domain::count("pon_port_receive_usage_observation_count")
+    @samples::observation(usage_statistics, [])
     if_in_band_rate: Option(PortUtilization),
     @m::column("projectId")
     @g::exact("project_id")
     raw_project_id: String,
     @m::column("ifOutBandRate")
     @g::view("if_out_band_rate", True, g::numeric_filters)
-    @samples::field(
-        usage_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "pon_port_transmit_usage"},
-            {statistic: samples::Statistic::Max, publish: "pon_port_transmit_usage_max"},
-            {statistic: samples::Statistic::Min, publish: "pon_port_transmit_usage_min"}
-        ]
-    )
-    @domain::count("pon_port_transmit_usage_observation_count")
+    @samples::observation(usage_statistics, [])
     if_out_band_rate: Option(PortUtilization),
     @m::column("onuHwOpticsTxPower")
+    @edsl::dimension_alias("onu_hw_optics_tx_power", "PON 端口发送光功率")
     @g::view("onu_hw_optics_tx_power", True, g::numeric_filters)
     @edsl::dimension_alias("onu_hw_optics_tx_power", "PON 端口发送采样光功率")
-    @edsl::measure_alias("pon_port_optics_tx_power", "PON 端口发送光功率")
-    @edsl::measure_alias("pon_port_optics_tx_power_max", "PON 端口发送最大光功率")
-    @edsl::measure_alias("pon_port_optics_tx_power_min", "PON 端口发送最小光功率")
-    @samples::field(
-        q::Dbm_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "pon_port_optics_tx_power"},
-            {statistic: samples::Statistic::Max, publish: "pon_port_optics_tx_power_max"},
-            {statistic: samples::Statistic::Min, publish: "pon_port_optics_tx_power_min"}
-        ]
-    )
-    @domain::count("pon_port_optics_tx_power_observation_count")
+    @samples::observation(q::Dbm_statistics, [])
     onu_hw_optics_tx_power: Option(q::Dbm),
     @m::column("hwOpticsTemperature")
     @g::view("hw_optics_temperature", True, g::numeric_filters)
-    @samples::field(
-        q::OpticsTemperature_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "pon_port_optics_temperature"},
-            {statistic: samples::Statistic::Max, publish: "pon_port_optics_temperature_max"},
-            {statistic: samples::Statistic::Min, publish: "pon_port_optics_temperature_min"},
-            {statistic: samples::Statistic::Latest, publish: "pon_port_optics_temperature_latest"}
-        ]
-    )
-    @domain::count("pon_port_optics_temperature_observation_count")
+    @samples::observation(q::OpticsTemperature_statistics, [{statistic: samples::Statistic::Latest, publish: "pon_port_optics_temperature_latest"}])
     hw_optics_temperature: Option(q::DegreesCelsius),
     @m::column("ifHCInOctetsSpeed")
+    @edsl::dimension_alias("if_hc_in_octets_speed", "PON 端口接收字节速率")
     @g::view("if_hc_in_octets_speed", True, g::numeric_filters)
-    @edsl::measure_alias("pon_port_rx_rate", "PON 端口接收字节速率")
-    @edsl::measure_alias("pon_port_rx_rate_max", "PON 端口接收最大字节速率")
-    @edsl::measure_alias("pon_port_rx_rate_min", "PON 端口接收最小字节速率")
-    @samples::field(
-        q::BytesPerSecond_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "pon_port_rx_rate"},
-            {statistic: samples::Statistic::Max, publish: "pon_port_rx_rate_max"},
-            {statistic: samples::Statistic::Min, publish: "pon_port_rx_rate_min"}
-        ]
-    )
-    @domain::count("pon_port_rx_rate_observation_count")
+    @samples::observation(q::BytesPerSecond_statistics, [])
     if_hc_in_octets_speed: Option(q::BytesPerSecond),
     @m::column("ifHCOutOctetsSpeed")
+    @edsl::dimension_alias("if_hc_out_octets_speed", "PON 端口发送字节速率")
     @g::view("if_hc_out_octets_speed", True, g::numeric_filters)
-    @edsl::measure_alias("pon_port_tx_rate", "PON 端口发送字节速率")
-    @edsl::measure_alias("pon_port_tx_rate_max", "PON 端口发送最大字节速率")
-    @edsl::measure_alias("pon_port_tx_rate_min", "PON 端口发送最小字节速率")
-    @samples::field(
-        q::BytesPerSecond_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "pon_port_tx_rate"},
-            {statistic: samples::Statistic::Max, publish: "pon_port_tx_rate_max"},
-            {statistic: samples::Statistic::Min, publish: "pon_port_tx_rate_min"}
-        ]
-    )
-    @domain::count("pon_port_tx_rate_observation_count")
+    @samples::observation(q::BytesPerSecond_statistics, [])
     if_hc_out_octets_speed: Option(q::BytesPerSecond),
 };
 def device: r::Endpoint = domain::endpoint(PonDevicePonPortKPI.type, "parent_id");

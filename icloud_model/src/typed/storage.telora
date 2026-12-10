@@ -22,9 +22,6 @@ use ontology::quantity::{Ratio, Megabytes};
 def capacity_statistics: samples::Group(Megabytes) = samples::group(
     "storage_capacity", Megabytes.type, samples::Statistic::Sum, [], None
 );
-def capacity_mean: g::NumericGroup(Megabytes) = g::numeric_group(
-    "storage_capacity_mean", Megabytes.type, [g::Statistic::Mean]
-);
 @edsl::reference("id", ["id"])
 @domain::subject("StorageDevice", "id")
 @g::groupable(["unified_status", "device_type", "storage_device_subclass", "manufacturer"])
@@ -34,7 +31,6 @@ def capacity_mean: g::NumericGroup(Megabytes) = g::numeric_group(
 )
 @r::sources("storage_device_site", ["source_HuaweiStorageDeviceAssociationX_SITE_VIEW"])
 @domain::dataset("storage_device", "HuaweiStorageDevice", ["id"])
-@domain::record_counts(["storage_device_count"])
 @domain::relations(relations)
 @domain::alternatives(alternatives)
 type HuaweiStorageDevice = struct {
@@ -48,7 +44,6 @@ type HuaweiStorageDevice = struct {
     id: StorageById,
     @edsl::field_role(edsl::FieldRole::Appellation)
     @g::search_field
-    @domain::count("storage_device_named_count")
     name: String,
     @m::column("tenantId")
     tenant_id: Option(domain::Reference(i::TenantById)),
@@ -100,7 +95,6 @@ type HuaweiStorageDevice = struct {
         capacity_statistics,
         [{statistic: samples::Statistic::Sum, publish: "storage_total_capacity"}]
     )
-    @g::statistics(capacity_mean, [{member: g::Statistic::Mean, publish: "storage_total_capacity_avg"}])
     total_capacity: Option(Megabytes),
     @m::column("manufacturer")
     @g::search("manufacturer")

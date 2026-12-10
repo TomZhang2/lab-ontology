@@ -1306,6 +1306,7 @@ pub use self::{
     type_ref,
     type_key,
     storage_name,
+    declared_type,
     check_type
 };
 

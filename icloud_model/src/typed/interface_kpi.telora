@@ -40,26 +40,17 @@ type NetworkDeviceInterfaceKPI = struct {
     @g::utc_bucket_view("interface_kpi_utc_hour", qb::UtcBucketUnit::Hour)
     @g::utc_bucket_view("interface_kpi_utc_day", qb::UtcBucketUnit::Day)
     @g::utc_bucket_view("interface_kpi_utc_month", qb::UtcBucketUnit::Month)
-    @domain::count("interface_kpi_sample_count")
     @edsl::field_role(edsl::FieldRole::Classification)
     ts: s::DateTimeUtc,
     @m::column("ifOutPktSpeed")
+    @edsl::dimension_alias("interface_tx_sample", "接口发送包速率")
     @g::view("interface_tx_sample", True, g::numeric_filters)
-    @edsl::measure_alias("interface_tx", "接口发送包速率")
-    @samples::field(
-        packet_statistics,
-        [{statistic: samples::Statistic::Mean, publish: "interface_tx"}]
-    )
-    @domain::count("interface_tx_observation_count")
+    @samples::observation(packet_statistics, [])
     tx_speed: Option(PacketsPerSecond),
     @m::column("ifOutErrors")
+    @edsl::dimension_alias("interface_out_errors_sample", "接口发送错误包数")
     @g::view("interface_out_errors_sample", True, g::numeric_filters)
-    @edsl::measure_alias("interface_out_errors", "接口发送错误包数")
-    @samples::field(
-        metric::TransmittedErrorPackets_statistics,
-        [{statistic: samples::Statistic::Mean, publish: "interface_out_errors"}]
-    )
-    @domain::count("interface_out_errors_observation_count")
+    @samples::observation(metric::TransmittedErrorPackets_statistics, [])
     out_errors: Option(metric::TransmittedErrorPackets),
     @m::column("parentId")
     @g::exact("parent_id")
@@ -72,108 +63,54 @@ type NetworkDeviceInterfaceKPI = struct {
     @domain::attribute("interface_name")
     interface_name: String,
     @m::column("ifInBandRate")
+    @edsl::dimension_alias("if_in_band_rate", "接口流入带宽利用率")
     @g::view("if_in_band_rate", True, g::numeric_filters)
-    @edsl::measure_alias("interface_in_band_usage_avg", "接口流入带宽利用率")
-    @edsl::measure_alias("interface_in_band_usage_max", "接口流入带宽最大利用率")
-    @edsl::measure_alias("interface_in_band_usage_min", "接口流入带宽最小利用率")
-    @samples::field(
-        metric::InboundBandwidthUtilization_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "interface_in_band_usage_avg"},
-            {statistic: samples::Statistic::Max, publish: "interface_in_band_usage_max"},
-            {statistic: samples::Statistic::Min, publish: "interface_in_band_usage_min"}
-        ]
-    )
-    @domain::count("interface_in_band_usage_avg_observation_count")
+    @samples::observation(metric::InboundBandwidthUtilization_statistics, [])
     raw_if_in_band_rate: Option(metric::InboundBandwidthUtilization),
     @m::column("ifOutBandRate")
+    @edsl::dimension_alias("if_out_band_rate", "接口流出带宽利用率")
     @g::view("if_out_band_rate", True, g::numeric_filters)
-    @edsl::measure_alias("interface_out_band_usage_avg", "接口流出带宽利用率")
-    @edsl::measure_alias("interface_out_band_usage_max", "接口流出带宽最大利用率")
-    @edsl::measure_alias("interface_out_band_usage_min", "接口流出带宽最小利用率")
-    @samples::field(
-        metric::OutboundBandwidthUtilization_statistics,
-        [
-            {statistic: samples::Statistic::Mean, publish: "interface_out_band_usage_avg"},
-            {statistic: samples::Statistic::Max, publish: "interface_out_band_usage_max"},
-            {statistic: samples::Statistic::Min, publish: "interface_out_band_usage_min"}
-        ]
-    )
-    @domain::count("interface_out_band_usage_avg_observation_count")
+    @samples::observation(metric::OutboundBandwidthUtilization_statistics, [])
     if_out_band_rate: Option(metric::OutboundBandwidthUtilization),
     @m::column("ifHCInOctetsSpeed")
+    @edsl::dimension_alias("if_hc_in_octets_speed", "接口接收速率")
     @g::view("if_hc_in_octets_speed", True, g::numeric_filters)
-    @edsl::measure_alias("interface_rx_rate", "接口接收字节速率")
-    @edsl::measure_alias("interface_rx_rate", "接口接收速率")
-    @samples::field(
-        octet_statistics,
-        [{statistic: samples::Statistic::Mean, publish: "interface_rx_rate"}]
-    )
-    @domain::count("interface_rx_rate_observation_count")
+    @samples::observation(octet_statistics, [])
     if_hc_in_octets_speed: Option(ReportedOctetsRate),
     @m::column("ifHCOutOctetsSpeed")
+    @edsl::dimension_alias("if_hc_out_octets_speed", "接口发送速率")
     @g::view("if_hc_out_octets_speed", True, g::numeric_filters)
-    @edsl::measure_alias("interface_tx_rate", "接口发送字节速率")
-    @edsl::measure_alias("interface_tx_rate", "接口发送速率")
-    @samples::field(
-        octet_statistics,
-        [{statistic: samples::Statistic::Mean, publish: "interface_tx_rate"}]
-    )
-    @domain::count("interface_tx_rate_observation_count")
+    @samples::observation(octet_statistics, [])
     if_hc_out_octets_speed: Option(ReportedOctetsRate),
     @m::column("ifInPktSpeed")
+    @edsl::dimension_alias("if_in_pkt_speed", "接口接收包速率")
     @g::view("if_in_pkt_speed", True, g::numeric_filters)
-    @edsl::measure_alias("interface_rx", "接口接收包速率")
-    @samples::field(
-        packet_statistics,
-        [{statistic: samples::Statistic::Mean, publish: "interface_rx"}]
-    )
-    @domain::count("interface_rx_observation_count")
+    @samples::observation(packet_statistics, [])
     if_in_pkt_speed: Option(PacketsPerSecond),
     @m::column("ifHCInMulticastPktsSpeed")
+    @edsl::dimension_alias("if_hc_in_multicast_pkts_speed", "接口接收组播包速率")
     @g::view("if_hc_in_multicast_pkts_speed", True, g::numeric_filters)
-    @edsl::measure_alias("interface_multicast_rx", "接口接收组播包速率")
-    @samples::field(
-        packet_statistics,
-        [{statistic: samples::Statistic::Mean, publish: "interface_multicast_rx"}]
-    )
-    @domain::count("interface_multicast_rx_observation_count")
+    @samples::observation(packet_statistics, [])
     if_hc_in_multicast_pkts_speed: Option(PacketsPerSecond),
     @m::column("ifHCOutMulticastPktsSpeed")
+    @edsl::dimension_alias("if_hc_out_multicast_pkts_speed", "接口发送组播包速率")
     @g::view("if_hc_out_multicast_pkts_speed", True, g::numeric_filters)
-    @edsl::measure_alias("interface_multicast_tx", "接口发送组播包速率")
-    @samples::field(
-        packet_statistics,
-        [{statistic: samples::Statistic::Mean, publish: "interface_multicast_tx"}]
-    )
-    @domain::count("interface_multicast_tx_observation_count")
+    @samples::observation(packet_statistics, [])
     if_hc_out_multicast_pkts_speed: Option(PacketsPerSecond),
     @m::column("ifHCInBroadtPktSpeed")
+    @edsl::dimension_alias("if_hc_in_broadt_pkt_speed", "接收广播包速率")
     @g::view("if_hc_in_broadt_pkt_speed", True, g::numeric_filters)
-    @edsl::measure_alias("interface_broadcast_rx", "接口接收广播包速率")
-    @samples::field(
-        packet_statistics,
-        [{statistic: samples::Statistic::Mean, publish: "interface_broadcast_rx"}]
-    )
-    @domain::count("interface_broadcast_rx_observation_count")
+    @samples::observation(packet_statistics, [])
     if_hc_in_broadt_pkt_speed: Option(PacketsPerSecond),
     @m::column("ifHCOutBroadPktSpeed")
+    @edsl::dimension_alias("if_hc_out_broad_pkt_speed", "发送广播包速率")
     @g::view("if_hc_out_broad_pkt_speed", True, g::numeric_filters)
-    @edsl::measure_alias("interface_broadcast_tx", "接口发送广播包速率")
-    @samples::field(
-        packet_statistics,
-        [{statistic: samples::Statistic::Mean, publish: "interface_broadcast_tx"}]
-    )
-    @domain::count("interface_broadcast_tx_observation_count")
+    @samples::observation(packet_statistics, [])
     if_hc_out_broad_pkt_speed: Option(PacketsPerSecond),
     @m::column("ifInErrors")
+    @edsl::dimension_alias("if_in_errors", "接口接收错误包数")
     @g::view("if_in_errors", True, g::numeric_filters)
-    @edsl::measure_alias("interface_in_errors", "接口接收错误包数")
-    @samples::field(
-        metric::ReceivedErrorPackets_statistics,
-        [{statistic: samples::Statistic::Mean, publish: "interface_in_errors"}]
-    )
-    @domain::count("interface_in_errors_observation_count")
+    @samples::observation(metric::ReceivedErrorPackets_statistics, [])
     if_in_errors: Option(metric::ReceivedErrorPackets),
 };
 def port: r::Endpoint = domain::endpoint(NetworkDeviceInterfaceKPI.type, "res_id");
