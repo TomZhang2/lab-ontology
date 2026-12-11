@@ -1337,7 +1337,15 @@ def zoned_cases: Array(Case) = array::map(
         ("zoned_day_half", qb::Val::String("2026-03-05 07:25:00"), qb::UtcBucketUnit::Day),
         ("zoned_day_fixed", qb::Val::String("2026-03-05 07:25:00"), qb::UtcBucketUnit::Day),
         ("zoned_month", qb::Val::String("2026-03-05 07:25:00"), qb::UtcBucketUnit::Month),
-        ("zoned_day_null", qb::Val::None, qb::UtcBucketUnit::Day)
+        ("zoned_day_null", qb::Val::None, qb::UtcBucketUnit::Day),
+        # America/Havana 2026-11-01: local 00:30 occurs twice (04:30Z at -4,
+        # 05:30Z at -5) because local midnight repeats; the bucket start is the
+        # later instant per the shared calendar bucket convention.
+        ("zoned_day_midnight_repeat", qb::Val::String("2026-11-01 04:30:00"), qb::UtcBucketUnit::Day),
+        ("zoned_day_midnight_repeat_late", qb::Val::String("2026-11-01 05:30:00"), qb::UtcBucketUnit::Day),
+        # America/Havana 2026-03-08: local midnight is skipped (00:00 jumps to
+        # 01:00 at 05:00Z); the bucket start uses the pre-transition offset.
+        ("zoned_day_midnight_skipped", qb::Val::String("2026-03-08 06:00:00"), qb::UtcBucketUnit::Day)
     ],
     fn(entry) {
         let bound = qb::bind(qb::build_context(), entry.1);

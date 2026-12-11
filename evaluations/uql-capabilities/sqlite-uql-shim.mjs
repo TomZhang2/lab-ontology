@@ -30,20 +30,25 @@ const zoneOffsetMs = (zone, instant) => {
 };
 
 // The zoned bucket start is the absolute instant of the truncated zone wall
-// clock. Resolving the wall clock back to an instant iterates the zone offset
-// because the bucket start can sit in the other DST regime than the input.
+// clock. Resolving the wall clock back to an instant follows the shared
+// calendar bucket convention (dari-core calendar.ts, matching PostgreSQL):
+// when local midnight repeats, pick the later instant; when it is skipped,
+// use the pre-transition offset. Candidate offsets are sampled around the
+// wall clock and each candidate is validated against the exact wall clock.
+const resolveWallClock = (wallMs, zone) => {
+    const offsets = new Set();
+    for (let delta = -48; delta <= 48; delta += 12) {
+        offsets.add(zoneOffsetMs(zone, new Date(wallMs + delta * 3600000)));
+    }
+    const candidates = [...offsets].map(offset => wallMs - offset);
+    const exact = candidates.filter(ms => ms + zoneOffsetMs(zone, new Date(ms)) === wallMs);
+    return Math.max(...(exact.length ? exact : candidates));
+};
+
 const zonedBucketStart = (instant, unit, zone) => {
     const wall = instant.getTime() + zoneOffsetMs(zone, instant);
     const truncated = unit === 'month' ? utcMonthStart(wall).getTime() : Math.floor(wall / DAY_MS) * DAY_MS;
-    let resolved = truncated - zoneOffsetMs(zone, instant);
-    for (let step = 0; step < 2; step++) {
-        const next = truncated - zoneOffsetMs(zone, new Date(resolved));
-        if (next === resolved) {
-            break;
-        }
-        resolved = next;
-    }
-    return new Date(resolved);
+    return new Date(resolveWallClock(truncated, zone));
 };
 
 export function registerUqlShims(db) {

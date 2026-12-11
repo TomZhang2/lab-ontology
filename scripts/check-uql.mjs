@@ -55,6 +55,9 @@ try {
         'zoned_day_half': 'Asia/Kolkata', 'zoned_day_fixed': '+05:30',
         'zoned_month': 'America/New_York', 'zoned_day_null': 'America/New_York',
         'zoned_epoch_day': 'America/New_York',
+        'zoned_day_midnight_repeat': 'America/Havana',
+        'zoned_day_midnight_repeat_late': 'America/Havana',
+        'zoned_day_midnight_skipped': 'America/Havana',
     };
     const zonedExpected = {
         'zoned_day': [['2026-03-05 05:00:00']],
@@ -64,6 +67,13 @@ try {
         'zoned_month': [['2026-03-01 05:00:00']],
         'zoned_day_null': [[null]],
         'zoned_epoch_day': [['2009-02-13 05:00:00']],
+        // America/Havana 2026-11-01: repeated local midnight, bucket start is
+        // the later instant (05:00Z) for both members of the pair.
+        'zoned_day_midnight_repeat': [['2026-11-01 05:00:00']],
+        'zoned_day_midnight_repeat_late': [['2026-11-01 05:00:00']],
+        // America/Havana 2026-03-08: skipped local midnight, bucket start uses
+        // the pre-transition offset (the 05:00Z transition instant).
+        'zoned_day_midnight_skipped': [['2026-03-08 05:00:00']],
     };
     const unordered = new Set(['grouped', 'distinct', 'union', 'latest', 'joined']);
     const seen = new Set();
