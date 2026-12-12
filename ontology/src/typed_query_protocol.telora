@@ -75,6 +75,7 @@ type Parameter = struct {
     literal_false: Option(Bool)
 };
 type BoundMember = struct {
+    filters: Array(edsl::FilterOp),
     node: String,
     id: String,
     symbol: String,
@@ -161,38 +162,27 @@ def wire_kind: Fn(Value) -> String = fn(value) {
         _ => fail!("model expression requires an object", value),
     }
 };
-def check_parameter: Fn(BoundMember, Parameter) -> () = fn(field, parameter) {
-    if parameter.input_type != field.storage && !(
-        field.storage == intent::ResultType::Float && parameter.input_type == intent::ResultType::Int
-    ) {
-        fail!("filter parameter type does not match member", parameter.index)
-    } else {
-        ()
+def check_parameter: Fn(BoundMember, Parameter, Value) -> () = fn(field, parameter, subject) {
+    let actual = match parameter.logical {
+        Some(logical) => logical, None => typed::storage_name(parameter.input_type)
     };
-    match parameter.logical {
-        Some(logical) => if logical != field.logical {
-            fail!(
-                "filter parameter business type does not match member",
-                field.id,
-                field.logical,
-                logical,
-                parameter.index
-            )
+    let widened = field.storage == intent::ResultType::Float && parameter.input_type == intent::ResultType::Int;
+    if parameter.input_type != field.storage && !widened {
+        fail!(`filter parameter type does not match member \{field.symbol}: expected \{field.logical}, got \{actual}`, subject)
+    } else if actual != field.logical && !(widened && parameter.logical == None && field.logical == "Float") {
+        fail!(`filter parameter business type does not match member \{field.symbol}: expected \{field.logical}, got \{actual}`, subject)
+    } else { () }
+};
+
+# Keep the original wire operand while the source span is still available.
+def check_operation: Fn(BoundMember, edsl::FilterOp, String, Value) -> () = fn(field, op, name, subject) {
+    if field.kind != "dimension" || !typed::supports_filter_operation(field.filters, op) {
+        if op == edsl::FilterOp::InSubnet || op == edsl::FilterOp::NotInSubnet {
+            fail!(`\{name} requires an IPv4 dimension supporting subnet filters; got \{field.symbol} (\{field.logical})`, subject)
         } else {
-            ()
-        },
-        None => if field.logical == typed::storage_name(field.storage) {
-            ()
-        } else {
-            fail!(
-                "filter parameter business type does not match member",
-                field.id,
-                field.logical,
-                typed::storage_name(parameter.input_type),
-                parameter.index
-            )
+            fail!(`\{field.symbol} (\{field.logical}) does not support filter \{name}`, subject)
         }
-    }
+    } else { () }
 };
 
 def comparison_filter_op: Fn(String) -> Option(edsl::FilterOp) = fn(op) {
@@ -248,7 +238,7 @@ def aggregate_threshold: Fn(BoundMember, edsl::FilterOp, Value) -> typed::Thresh
     } else {
         ()
     };
-    check_parameter(field, parameter);
+    check_parameter(field, parameter, right);
     {
         node: field.node,
         measure: field.id,
@@ -511,6 +501,7 @@ def row_atom: Fn(Value, Fn(Value) -> BoundMember) -> CheckedExpression(RowOperan
         } else {
             ()
         };
+        check_operation(field, predicate.op, if predicate.op == edsl::FilterOp::Eq { "==" } else { "!=" }, value);
         boolean_expression(RowOperand::Predicate(typed::RowPredicate::MappedComparison({
             node: field.node,
             dimension: field.id,
@@ -520,15 +511,12 @@ def row_atom: Fn(Value, Fn(Value) -> BoundMember) -> CheckedExpression(RowOperan
     } else if kind == "subnet" {
         let expression = codec::decode@[SubnetExpression](value).unwrap!();
         let field = member(expression.value);
-        if field.kind != "dimension" {
-            fail!("subnet filter requires an IPv4 dimension", field.id)
-        } else {
-            ()
-        };
+        let op = if expression.negate { edsl::FilterOp::NotInSubnet } else { edsl::FilterOp::InSubnet };
+        check_operation(field, op, if expression.negate { "not_in_subnet" } else { "in_subnet" }, expression.value);
         boolean_expression(RowOperand::Predicate(typed::RowPredicate::Comparison({
             node: field.node,
             dimension: field.id,
-            op: if expression.negate { edsl::FilterOp::NotInSubnet } else { edsl::FilterOp::InSubnet },
+            op,
             parameter: 0,
             input_type: intent::ResultType::String,
             subnet: Some(expression.cidr)
@@ -536,15 +524,15 @@ def row_atom: Fn(Value, Fn(Value) -> BoundMember) -> CheckedExpression(RowOperan
     } else if kind == "call" {
         let call = codec::decode@[Call](value).unwrap!();
         if array::length(call.args) != 2 {
-            fail!("text filter requires a member and a String parameter")
+            fail!("text filter requires a member and a String parameter", value)
         } else {
             ()
         };
         let field = member(call.args[0]);
         let parameter = codec::decode@[Parameter](call.args[1]).unwrap!();
-        check_parameter(field, parameter);
+        check_parameter(field, parameter, call.args[1]);
         if field.kind != "dimension" || parameter.index < 0 || parameter.input_type != intent::ResultType::String {
-            fail!("text filter requires a dimension and a String parameter")
+            fail!("text filter requires a dimension and a String parameter", call.args[1])
         } else {
             ()
         };
@@ -553,8 +541,9 @@ def row_atom: Fn(Value, Fn(Value) -> BoundMember) -> CheckedExpression(RowOperan
             "not_contains" => edsl::FilterOp::NotContains,
             "starts_with" => edsl::FilterOp::StartsWith,
             "ends_with" => edsl::FilterOp::EndsWith,
-            _ => fail!("unsupported row filter function", call.name)
+            _ => fail!("unsupported row filter function", value)
         };
+        check_operation(field, op, call.name, call.args[0]);
         boolean_expression(RowOperand::Predicate(typed::RowPredicate::Comparison({
             node: field.node,
             dimension: field.id,
@@ -596,11 +585,16 @@ def row_expression: Fn(Value, Fn(Value) -> BoundMember, Array(typed::TypeRef)) -
                 },
                 ExpressionOperator::Compare(op) => match (operands[0].plan, operands[1].plan) {
                     (RowOperand::Dimension(field), RowOperand::Parameter(parameter)) => {
-                        check_parameter(field, parameter);
+                        let expr = codec::decode@[Binary](subject).unwrap!();
+                        check_operation(field, op, expr.op, expr.left);
+                        check_parameter(field, parameter, expr.right);
                         typed::RowPredicate::Comparison({node: field.node, dimension: field.id,
                             op, parameter: parameter.index, input_type: parameter.input_type, subnet: None})
                     },
                     (RowOperand::Dimension(left), RowOperand::Dimension(right)) => {
+                        let expr = codec::decode@[Binary](subject).unwrap!();
+                        check_operation(left, op, expr.op, expr.left);
+                        check_operation(right, op, expr.op, expr.right);
                         if left.logical != right.logical || left.storage != right.storage {
                             fail!("dimension comparison requires operands of the same business type", subject)
                         } else { () };
@@ -1371,6 +1365,7 @@ def check_leaf: Fn(
                 node: expr.node,
                 id: m.id,
                 symbol: m.symbol,
+                filters: m.filters,
                 kind: m.kind,
                 logical: m.logical,
                 storage: m.storage,
