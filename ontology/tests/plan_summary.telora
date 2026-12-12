@@ -35,6 +35,7 @@ fn(columns, row_bound, key_proof, cast_target) {
         cast_target,
         root_dataset: Some("ds"),
         single_source: True,
+        match_bound: None,
         branch_domains: None
     }.ty!(ps::PlanSummary)
 };
@@ -171,7 +172,7 @@ pub def reduction_operators_monotonicity: test::Test = verify("reduction operato
     let filtered = ps::infer_summary(ps::SummaryOp::Filter, [ordered]);
     let taken = ps::infer_summary(ps::SummaryOp::Take(10), [filtered]);
     let semi = ps::infer_summary(
-        ps::SummaryOp::IdentityJoin({left_join: False, right_columns: []}.ty!(ps::IdentityJoinSummary)),
+        ps::SummaryOp::IdentityJoin({left_join: False, matched_keys: [], right_keys: [], right_columns: []}.ty!(ps::IdentityJoinSummary)),
         [taken, base]
     );
     ordered.ordered &&
@@ -182,4 +183,20 @@ pub def reduction_operators_monotonicity: test::Test = verify("reduction operato
     ps::key_proof_columns(taken.key_proof) == Some(["id"]) &&
     semi.row_bound == ps::RowBound::AtMost(10) &&
     ps::key_proof_columns(semi.key_proof) == Some(["id"])
+});
+
+pub def partition_uses_matched_tuple_count: test::Test = verify("matched tuple count", fn() {
+    let col = fn(name:String) { make_col(name, False, ps::ValueDomain::Infinite) };
+    let base = make_summary([col("x"), col("y")], ps::RowBound::Unbounded, ps::KeyProof::Unknown, None);
+    let ranked = make_summary([col("a"), col("b")], ps::RowBound::AtMost(5), ps::KeyProof::Unknown, None);
+    let spec: ps::IdentityJoinSummary = {
+        left_join: False, matched_keys: ["x","y"], right_keys: ["a","b"], right_columns: ranked.columns
+    };
+    let matched = ps::infer_summary(ps::SummaryOp::IdentityJoin(spec), [base, ranked]);
+    let outer = ps::infer_summary(ps::SummaryOp::IdentityJoin(spec <~ {left_join: True}), [base, ranked]);
+    let anti = ps::infer_summary(ps::SummaryOp::IdentityJoin(spec <~ {matched_keys: []}), [base, ranked]);
+    ps::partition_bound(matched, ["x","y"], 4) == ps::RowBound::AtMost(20) &&
+    ps::partition_bound(outer, ["x","y"], 4) == ps::RowBound::Unbounded &&
+    ps::partition_bound(anti, ["x"], 4) == ps::RowBound::Unbounded &&
+    ps::partition_bound(ranked, ["a"], 4) == ps::RowBound::AtMost(5)
 });
