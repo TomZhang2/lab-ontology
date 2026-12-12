@@ -1,0 +1,267 @@
+# Shared expression checking. The source phase lowers graph predicates,
+# while projected rows and groups supply their own atom bindings.
+use crate::typed_query as typed;
+use crate::type_capabilities as capabilities;
+use crate::intent as intent;
+use crate::ontology as edsl;
+use crate::quantity as quantity;
+use std::value::{Value};
+use std::array as array;
+use std::dict as dict;
+use std::codec as codec;
+
+type Binary = struct {
+    kind: String,
+    op: String,
+    left: Value,
+    right: Value
+};
+
+type Call = struct {
+    kind: String,
+    name: String,
+    args: Array(Value)
+};
+
+def wire_kind: Fn(Value) -> String = fn(value) {
+    match value {
+        Value::Object(fields) => match dict::get(fields, "kind") {
+            Some(Value::String(kind)) => kind,
+            _ => fail!("model expression requires a kind", value),
+        },
+        _ => fail!("model expression requires an object", value),
+    }
+};
+
+def comparison_filter_op: Fn(String) -> Option(edsl::FilterOp) = fn(op) {
+    match op {
+        "==" => Some(edsl::FilterOp::Eq),
+        "!=" => Some(edsl::FilterOp::Ne),
+        ">" => Some(edsl::FilterOp::Gt),
+        ">=" => Some(edsl::FilterOp::Ge),
+        "<" => Some(edsl::FilterOp::Lt),
+        "<=" => Some(edsl::FilterOp::Le),
+        _ => None,
+    }
+};
+def filter_sql_operator: Fn(edsl::FilterOp, Value) -> String = fn(op, subject) {
+    match op {
+        edsl::FilterOp::Eq => "=",
+        edsl::FilterOp::Ne => "<>",
+        edsl::FilterOp::Lt => "<",
+        edsl::FilterOp::Le => "<=",
+        edsl::FilterOp::Gt => ">",
+        edsl::FilterOp::Ge => ">=",
+        _ => fail!("unsupported comparison", subject),
+    }
+};
+
+def primitive_number: Fn(String, intent::ResultType) -> Bool = fn(logical, storage) {
+    logical == "Int" && storage == intent::ResultType::Int ||
+    logical == "Float" && storage == intent::ResultType::Float
+};
+
+
+type Unary = struct { kind: String, op: String, value: Value };
+
+type CheckedExpression(Plan) = struct {
+    plan: Plan,
+    encoding: Option(String),
+    logical: String,
+    storage: intent::ResultType,
+    nullable: Bool
+};
+type ExpressionOperator = enum {
+    Not, And, Or, Default, Alternative, Conditional, NullTest(Bool), Compare(edsl::FilterOp), Arithmetic(String)
+};
+type OperatorExpression = struct {
+    operator: ExpressionOperator,
+    operands: Array(Value)
+};
+
+def operator_expression: Fn(Value) -> Option(OperatorExpression) = fn(value) {
+    match wire_kind(value) {
+        "unary" => {
+            let expr = codec::decode@[Unary](value).unwrap!();
+            if expr.op != "!" { fail!("unsupported unary operator", value) } else { () };
+            Some({operator: ExpressionOperator::Not, operands: [expr.value]})
+        },
+        "binary" => {
+            let expr = codec::decode@[Binary](value).unwrap!();
+            match expr.op {
+                "&&" => Some({operator: ExpressionOperator::And, operands: [expr.left, expr.right]}),
+                "||" => Some({operator: ExpressionOperator::Or, operands: [expr.left, expr.right]}),
+                _ => if expr.op == "+" || expr.op == "-" || expr.op == "*" {
+                    Some({operator: ExpressionOperator::Arithmetic(expr.op), operands: [expr.left, expr.right]})
+                } else { match comparison_filter_op(expr.op) {
+                    Some(op) => Some({operator: ExpressionOperator::Compare(op), operands: [expr.left, expr.right]}),
+                    None => fail!("unsupported binary operator", value),
+                }}
+            }
+        },
+        "call" => {
+            let call = codec::decode@[Call](value).unwrap!();
+            match call.name {
+                "case_when" => if array::length(call.args) == 3 {
+                    Some({operator: ExpressionOperator::Conditional, operands: call.args})
+                } else { fail!("case_when requires three arguments", value) },
+                "or" => if array::length(call.args) == 2 {
+                    Some({operator: ExpressionOperator::Alternative, operands: call.args})
+                } else { fail!("or requires two arguments", value) },
+                "unwrap_or" => if array::length(call.args) == 2 {
+                    Some({operator: ExpressionOperator::Default, operands: call.args})
+                } else { fail!("unwrap_or requires two arguments", value) },
+                _ => if call.name == "is_some" || call.name == "is_none" {
+                    if array::length(call.args) == 1 {
+                        Some({operator: ExpressionOperator::NullTest(call.name == "is_some"), operands: call.args})
+                    } else { fail!("null test requires one operand", value) }
+                } else { None }
+            }
+        },
+        _ => None
+    }
+};
+
+def boolean_expression: for(Plan) Fn(Plan, Bool) -> CheckedExpression(Plan) = fn(plan, nullable) {
+    {plan, encoding: None, logical: "Bool", storage: intent::ResultType::Bool, nullable}
+};
+
+def check_ordered_comparison: Fn(edsl::FilterOp, String, intent::ResultType, Array(typed::TypeRef), Value) -> () =
+fn(op, logical, storage, published_types, subject) {
+    if op == edsl::FilterOp::Eq || op == edsl::FilterOp::Ne {
+        ()
+    } else {
+        let ordered = capabilities::infer(logical, storage, published_types).ordered;
+        if !ordered { fail!("ordered comparison requires Compare", subject) } else { () }
+    }
+};
+
+type Phase = enum { Source, Row, Predicate, Group };
+def check_expression: for(Plan) Fn(
+    Phase,
+    Value,
+    Bool,
+    Array(typed::TypeRef),
+    Fn(Value) -> CheckedExpression(Plan),
+    Fn(ExpressionOperator, Array(CheckedExpression(Plan)), Value, Bool) -> Plan
+) -> CheckedExpression(Plan) = fn(phase, value, null_as_false, published_types, atom, lower) {
+    match operator_expression(value) {
+        None => atom(value),
+        Some(expression) => {
+            let operator = expression.operator;
+            # Only AND and OR preserve the equivalence of NULL and FALSE in a filter.
+            let positive = null_as_false &&
+                (operator == ExpressionOperator::And || operator == ExpressionOperator::Or);
+            let operands = array::map(expression.operands, fn(child) {
+                check_expression(phase, child, positive, published_types, atom, lower)
+            });
+            let nullable = array::any(operands, fn(operand) { operand.nullable });
+            match operator {
+                ExpressionOperator::Compare(op) => {
+                    let left = operands[0];
+                    check_ordered_comparison(op, left.logical, left.storage, published_types, value);
+                    boolean_expression(lower(operator, operands, value, null_as_false), nullable)
+                },
+                ExpressionOperator::Conditional => {
+                    if operands[0].logical != "Bool" || operands[0].nullable {
+                        fail!("case_when condition requires a nonnullable Bool", expression.operands[0])
+                    } else { () };
+                    let yes = operands[1];
+                    let no = operands[2];
+                    if yes.logical != no.logical || yes.storage != no.storage || yes.encoding != no.encoding {
+                        fail!(`case_when branches require the same business type and encoding, got \{yes.logical} and \{no.logical}`, expression.operands[2])
+                    } else { () };
+                    yes <~ {plan: lower(operator, operands, value, null_as_false), nullable: yes.nullable || no.nullable}
+                },
+                ExpressionOperator::Arithmetic(op) => {
+                    let left = operands[0];
+                    let right = operands[1];
+                    if phase == Phase::Row && nullable {
+                        fail!("row arithmetic requires nonnullable operands", if left.nullable { expression.operands[0] } else { expression.operands[1] })
+                    } else { () };
+                    let policy = match op {
+                        "+" => quantity::Calculation::Add,
+                        "-" => quantity::Calculation::Subtract,
+                        _ => quantity::Calculation::Multiply
+                    };
+                    if !capabilities::permits(capabilities::infer(left.logical, left.storage, published_types), policy) {
+                        fail!(`\{left.logical} does not support \{op} in arithmetic`, expression.operands[0])
+                    } else { () };
+                    let primitives = primitive_number(left.logical, left.storage) && primitive_number(right.logical, right.storage);
+                    if !primitives && (left.logical != right.logical || left.storage != right.storage || left.encoding != right.encoding) {
+                        fail!("arithmetic requires the same business type and storage", expression.operands[1])
+                    } else { () };
+                    let result = if primitives && right.storage == intent::ResultType::Float { right } else { left };
+                    result <~ {plan: lower(operator, operands, value, null_as_false), nullable}
+                },
+                ExpressionOperator::NullTest(_) => {
+                    if !operands[0].nullable { fail!("null test requires Option(T)", expression.operands[0]) } else { () };
+                    boolean_expression(lower(operator, operands, value, null_as_false), False)
+                },
+                _ => if operator == ExpressionOperator::Default || operator == ExpressionOperator::Alternative {
+                    let left = operands[0];
+                    let right = operands[1];
+                    let optional = operator == ExpressionOperator::Alternative;
+                    if !left.nullable {
+                        fail!("fallback requires Option(T) on the left", expression.operands[0])
+                    } else if right.nullable != optional || left.logical != right.logical || left.storage != right.storage ||
+                        left.encoding != right.encoding {
+                        fail!(if optional { "or fallback requires a nullable value of the same business type and encoding" }
+                            else { "unwrap_or fallback requires a nonnullable value of the same business type and encoding" }, expression.operands[1])
+                    } else { () };
+                    left <~ {plan: lower(operator, operands, value, null_as_false), nullable: optional}
+                } else {
+                    array::fold(array::enumerate(operands), (), fn(state, entry) {
+                        if entry.1.logical != "Bool" || entry.1.storage != intent::ResultType::Bool {
+                            fail!("logical operator requires Bool or Option(Bool)", expression.operands[entry.0])
+                        } else { () }
+                    });
+                    boolean_expression(lower(operator, operands, value, null_as_false), nullable)
+                }
+            }
+        }
+    }
+};
+
+def check_filter: for(Plan) Fn(CheckedExpression(Plan), Value) -> Plan = fn(expression, subject) {
+    if expression.logical != "Bool" { fail!("filter requires Bool", subject) }
+    else if expression.nullable {
+        fail!(
+            "Predicate requires Bool; got Option(Bool). Use (condition) |> unwrap_or(False) when null means no match, or True when unknown is accepted",
+            subject
+        )
+    } else { expression.plan }
+};
+
+
+def coalesce_sql: Fn(String, String) -> String = fn(left, right) { `COALESCE(\{left}, \{right})` };
+
+def scalar_sql: Fn(ExpressionOperator, Array(CheckedExpression(String)), Value, Bool) -> String =
+fn(operator, operands, subject, null_as_false) {
+    let left = operands[0];
+    match operator {
+        ExpressionOperator::Not => `(NOT \{left.plan})`,
+        ExpressionOperator::And => `(\{left.plan} AND \{operands[1].plan})`,
+        ExpressionOperator::Or => `(\{left.plan} OR \{operands[1].plan})`,
+        ExpressionOperator::Conditional => `(CASE WHEN \{left.plan} THEN \{operands[1].plan} ELSE \{operands[2].plan} END)`,
+        ExpressionOperator::Alternative => coalesce_sql(left.plan, operands[1].plan),
+        ExpressionOperator::Default => coalesce_sql(left.plan, operands[1].plan),
+        ExpressionOperator::NullTest(present) => if present { `(\{left.plan} IS NOT NULL)` }
+            else { `(\{left.plan} IS NULL)` },
+        ExpressionOperator::Arithmetic(op) => `(\{left.plan} \{op} \{operands[1].plan})`,
+        ExpressionOperator::Compare(op) => {
+            let right = operands[1];
+            let primitives = primitive_number(left.logical, left.storage) && primitive_number(right.logical, right.storage);
+            if !primitives && (left.logical != right.logical || left.storage != right.storage || left.encoding != right.encoding) {
+                fail!("projected comparison requires operands of the same business type", subject)
+            } else { () };
+            let sql_op = filter_sql_operator(op, subject);
+            `(\{left.plan} \{sql_op} \{right.plan})`
+        }
+    }
+};
+
+pub use self::{
+    Binary, Call, Unary, wire_kind, comparison_filter_op, filter_sql_operator, CheckedExpression,
+    ExpressionOperator, Phase, check_expression, check_filter, boolean_expression, operator_expression, scalar_sql
+};
