@@ -325,7 +325,15 @@ pub type BranchColumnDomain = struct {
     nullable: Bool
 };
 
+# A matched key tuple has at most one distinct value per right row.
+# For an outer join, the bound is conditional on eliminating unmatched rows.
+pub type MatchBound = struct {
+    keys: Array(String),
+    guards: Array(String),
+    bound: RowBound
+};
 pub type PlanSummary = struct {
+    match_bound: Option(MatchBound),
     columns: Array(ColumnSummary),
     row_bound: RowBound,
     key_proof: KeyProof,
@@ -353,6 +361,7 @@ pub type GroupProjectSummary = struct {
 pub type IdentityJoinSummary = struct {
     left_join: Bool,
     matched_keys: Array(String),
+    right_keys: Array(String),
     right_columns: Array(ColumnSummary)
 };
 
@@ -495,8 +504,24 @@ def union_summary: Fn(Array(PlanSummary)) -> PlanSummary = fn(inputs) {
         cast_target,
         root_dataset,
         single_source: array::length(inputs) == 1 && first.single_source,
+        match_bound: None,
         branch_domains: collect_branch_domains(inputs)
     }
+};
+
+pub def partition_bound: Fn(PlanSummary, Array(String), Int) -> RowBound = fn(input, keys, count) {
+    let refs = array::map(keys, fn(k) { {column: k, normalized: False}.ty!(GroupKeyRef) });
+    let domain = group_domain_bound(input, refs, 500);
+    let partitions = match input.match_bound {
+        Some(proof) => if proof.guards == [] && array::all(keys, fn(key) {
+            array::any(proof.keys, fn(name) { name == key })
+        }) { row_bound_min(domain, proof.bound) } else { domain },
+        None => domain
+    };
+    let selected = if count > 0 && count <= 500 {
+        row_bound_mul_capped(partitions, RowBound::AtMost(count), 500)
+    } else { RowBound::Unbounded };
+    row_bound_min(input.row_bound, selected)
 };
 
 pub def infer_summary: Fn(SummaryOp, Array(PlanSummary)) -> PlanSummary = fn(op, inputs) {
@@ -504,9 +529,14 @@ pub def infer_summary: Fn(SummaryOp, Array(PlanSummary)) -> PlanSummary = fn(op,
         SummaryOp::UnionAll => union_summary(inputs),
         SummaryOp::IdentityJoin(spec) => {
             let left = inputs[0];
+            let match_bound = if spec.matched_keys == [] { None } else {
+                let guards = if spec.left_join { spec.right_keys } else { [] };
+                Some({keys: array::concat([spec.matched_keys, guards]), guards, bound: inputs[1].row_bound}.ty!(MatchBound))
+            };
             if spec.left_join {
                 let appended = array::map(spec.right_columns, fn(c) { c <~ {nullable: True} });
                 left <~ {
+                    match_bound,
                     columns: array::concat([left.columns, appended]),
                     ordered: False,
                     branch_domains: None
@@ -525,7 +555,7 @@ pub def infer_summary: Fn(SummaryOp, Array(PlanSummary)) -> PlanSummary = fn(op,
                         }
                     } else { column }
                 });
-                left <~ {ordered: False, columns}
+                left <~ {ordered: False, columns, match_bound}
             }
         },
         SummaryOp::LookupIdentity(label_col) => {
@@ -554,6 +584,7 @@ pub def infer_summary: Fn(SummaryOp, Array(PlanSummary)) -> PlanSummary = fn(op,
                 }
             };
             input <~ {
+                match_bound: None,
                 columns: spec.columns,
                 row_bound,
                 key_proof,
@@ -570,13 +601,7 @@ pub def infer_summary: Fn(SummaryOp, Array(PlanSummary)) -> PlanSummary = fn(op,
             let columns = if spec.extra_columns == [] { input.columns } else {
                 array::concat([input.columns, spec.extra_columns])
             };
-            let key_refs = array::map(spec.partition_keys, fn(k) { {column: k, normalized: False}.ty!(GroupKeyRef) });
-            let part_bound = if spec.count > 0 && spec.count <= 500 {
-                row_bound_mul_capped(group_domain_bound(input, key_refs, 500), RowBound::AtMost(spec.count), 500)
-            } else {
-                RowBound::Unbounded
-            };
-            let row_bound = row_bound_min(input.row_bound, part_bound);
+            let row_bound = partition_bound(input, spec.partition_keys, spec.count);
             let key_proof = if spec.count == 1 {
                 KeyProof::Unique({keys: spec.partition_keys, tags: []}.ty!(UniqueKey))
             } else {

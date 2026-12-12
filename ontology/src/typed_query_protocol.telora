@@ -1680,11 +1680,11 @@ def check_leaf: Fn(
                             Some(dim) => if dim.half_open || dim.canonical_values == [] || dim.value_type == None {
                                 ps::ValueDomain::Infinite
                             } else {
-                                let fallback = match dim.fallback {
-                                    Some(value) => value,
-                                    None => `!unmapped:\{dim.id}`
-                                };
-                                ps::value_domain_finite(array::push(array::map(dim.canonical_values, fn(v) { v.id }), fallback))
+                                let values = array::map(dim.canonical_values, fn(v) { v.id });
+                                ps::value_domain_finite(match dim.fallback {
+                                    Some(value) => array::push(values, value),
+                                    None => values
+                                })
                             },
                             None => ps::ValueDomain::Infinite
                         },
@@ -1768,6 +1768,7 @@ def check_leaf: Fn(
         }
     };
     let summary: ps::PlanSummary = {
+        match_bound: None,
         columns: col_summaries,
         row_bound: ps::row_bound_from_option(leaf.max_rows),
         key_proof,
@@ -1778,6 +1779,17 @@ def check_leaf: Fn(
         root_dataset: Some(root_req_node.dataset),
         single_source: True,
         branch_domains: None
+    };
+    match state.partition {
+        Some(spec) => if spec.count_rows == Some(True) {
+            let original = summary <~ {row_bound: ps::RowBound::Unbounded};
+            let bound = ps::partition_bound(original, spec.keys, spec.count);
+            let partition = match array::find(request.steps, fn(s) { s.kind == "top_per" }) {
+                Some(step) => step, None => fail!("missing partition step")
+            };
+            check_partition_limit(bound, state.take, partition.body)
+        } else { () },
+        None => ()
     };
     {leaf, pivot_rank, summary}
 };
@@ -2392,7 +2404,7 @@ fn(input, step, profile, published_types, quote) {
     };
     let select = string::join(array::map(projected, fn(item) { `\{item.0} AS \{quote(item.1.name)}` }), ", ");
     input <~ {
-        summary: input.summary <~ {columns, key_proof, ordered: False, branch_domains: None},
+        summary: input.summary <~ {columns, key_proof, ordered: False, branch_domains: None, match_bound: None},
         template: input.template <~ {
             sql: `SELECT \{select} FROM (\{input.template.sql}) AS __dari_projected`,
             columns: array::map(columns, to_wire_column),
@@ -2559,6 +2571,35 @@ fn(payload, catalog, relations, envelope, step, ranked, receipt, published_types
         pivot: None,
         pivot_rank: None,
         summary
+    }
+};
+
+def check_partition_limit: Fn(ps::RowBound, Option(Int), Value) -> () = fn(bound, limit, subject) {
+    match (ps::row_bound_to_option(bound), limit) {
+        (None, _) => fail!("truncate_per requires a proven partition count bound within the result budget", subject),
+        (Some(n), Some(count)) => if n > count {
+            fail!(`truncate_per requires a final limit that can return all selected partition rows (\{n})`, subject)
+        } else { () },
+        _ => fail!("truncate_per requires a final order_by and top or truncate", subject)
+    }
+};
+
+# A positive null test on a right key proves the row has a match. This
+# internal cardinality fact never narrows a public Option type.
+def proves_match: Fn(Value, Array(String)) -> Bool = fn(value, guards) {
+    match wire_kind(value) {
+        "call" => {
+            let call = codec::decode@[Call](value).unwrap!();
+            call.name == "is_some" && array::length(call.args) == 1 && wire_kind(call.args[0]) == "output" &&
+                array::any(guards, fn(name) { codec::decode@[Output](call.args[0]).unwrap!().name == name })
+        },
+        "binary" => {
+            let expr = codec::decode@[Binary](value).unwrap!();
+            if expr.op == "&&" { proves_match(expr.left, guards) || proves_match(expr.right, guards) }
+            else if expr.op == "||" { proves_match(expr.left, guards) && proves_match(expr.right, guards) }
+            else { False }
+        },
+        _ => False
     }
 };
 
@@ -3152,6 +3193,12 @@ def finish_projected: Fn(
                             fail!("row selection requires order_by unless the input is bounded to one row", take_step.body)
                         } else { () };
                         let limit = qb::public_take(codec::decode@[Take](take_step.body).unwrap!().count);
+                        match stage.partition {
+                            Some(partition) => if stage.has_partition_counts {
+                                check_partition_limit(result.summary.row_bound, Some(limit), partition.body)
+                            } else { () },
+                            None => ()
+                        };
                         let next_summary = ps::infer_summary(ps::SummaryOp::Take(limit), [result.summary]);
                         let order = match result.template.order_clause { Some(clause) => ` ORDER BY \{clause}`, None => "" };
                         stage <~ {terminal: True, result: result <~ {
@@ -3191,6 +3238,12 @@ def finish_projected: Fn(
                         } else {
                             let predicate = projected_filter_sql(filter_step.body, result.summary.columns, published_types, quote);
                             let next_summary = ps::infer_summary(ps::SummaryOp::Filter, [result.summary]);
+                            let next_summary = match next_summary.match_bound {
+                                Some(proof) => if proof.guards != [] && proves_match(filter_step.body, proof.guards) {
+                                    next_summary <~ {match_bound: Some(proof <~ {guards: []})}
+                                } else { next_summary },
+                                None => next_summary
+                            };
                             result <~ {
                                 template: result.template <~ {
                                     sql: `SELECT * FROM (\{result.template.sql}) AS __dari_filtered WHERE \{predicate}`,
@@ -3316,7 +3369,12 @@ fn(left, right, step, receipt, dialect, quote) {
         `SELECT l.* FROM (__dari_input_0__) AS l WHERE \{operator} (SELECT 1 FROM (__dari_input_1__) AS r WHERE \{predicate})`
     };
     let summary = ps::infer_summary(
-        ps::SummaryOp::IdentityJoin({left_join, matched_keys: if spec.mode == "semi_join" { array::map(spec.keys, fn(key) { key.left }) } else { [] }, right_columns: right.summary.columns}.ty!(ps::IdentityJoinSummary)),
+        ps::SummaryOp::IdentityJoin({
+            left_join,
+            matched_keys: if spec.mode == "anti_join" { [] } else { array::map(spec.keys, fn(key) { key.left }) },
+            right_keys: array::map(spec.keys, fn(key) { key.right }),
+            right_columns: right.summary.columns
+        }.ty!(ps::IdentityJoinSummary)),
         [left.summary, right.summary]
     );
     {
