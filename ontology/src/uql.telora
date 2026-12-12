@@ -33,6 +33,17 @@ pub def internal_alias: Fn(RenderCtx) -> (String, RenderCtx) = fn(ctx) {
     }
 };
 
+# Re-render every occurrence in SQL order. Symbols remain named and only
+# AllocatedBind advances positional bindings, including inside nested calls.
+def emit_n: Fn(Array(qb::Expr), Int, RenderCtx) -> Arguments = fn(pattern, copies, ctx) {
+    array::fold(edsl::int_range(copies), {sql: [], ctx}.ty!(Arguments), fn(before, index) {
+        array::fold(pattern, before, fn(state, arg) {
+            let rendered = emit_expr(arg, state.ctx);
+            {sql: array::push(state.sql, rendered.sql), ctx: rendered.ctx}
+        })
+    })
+};
+
 # UQL temporal functions assume UTC execution; the zoned bucket is the one
 # exception and carries the timezone as a host-bound symbolic parameter.
 # EpochMillis restates value across the guard and arithmetic so every occurrence
@@ -67,30 +78,27 @@ def utc_bucket_sql: Fn(qb::UtcBucketSpec, qb::Expr, RenderCtx) -> Emitted = fn(s
             {sql, ctx: rendered.ctx}
         },
         qb::UtcBucketEncoding::EpochMillis => do {
-            let lower = emit_expr(value, ctx);
-            let upper = emit_expr(value, lower.ctx);
-            let offset = emit_expr(value, upper.ctx);
-            let inner = emit_expr(value, offset.ctx);
+            let parts = emit_n([value], 4, ctx);
             let bucket = match spec.unit {
                 qb::UtcBucketUnit::Year => fail!("UQL buckets support hour, day and month units only", spec),
                 qb::UtcBucketUnit::Quarter => fail!("UQL buckets support hour, day and month units only", spec),
                 qb::UtcBucketUnit::Week => fail!("UQL buckets support hour, day and month units only", spec),
                 qb::UtcBucketUnit::Hour =>
-                    `CAST((\{offset.sql} - mod(mod(\{inner.sql}, 3600000) + 3600000, 3600000)) AS BIGINT)`,
+                    `CAST((\{parts.sql[2]} - mod(mod(\{parts.sql[3]}, 3600000) + 3600000, 3600000)) AS BIGINT)`,
                 qb::UtcBucketUnit::Day =>
-                    `CAST((\{offset.sql} - mod(mod(\{inner.sql}, 86400000) + 86400000, 86400000)) AS BIGINT)`,
+                    `CAST((\{parts.sql[2]} - mod(mod(\{parts.sql[3]}, 86400000) + 86400000, 86400000)) AS BIGINT)`,
                 qb::UtcBucketUnit::Month => do {
                     # Whole-day timestampadd plus a month-truncated timestampdiff keeps
                     # 32-bit INT counts and fractional months out of the arithmetic; the
                     # epoch anchor is the typed literal and the truncation result is CAST
                     # back to TIMESTAMP before the difference is taken.
                     let origin = "TIMESTAMP '1970-01-01 00:00:00'";
-                    let days = `CAST((\{offset.sql} - mod(mod(\{inner.sql}, 86400000) + 86400000, 86400000)) / 86400000 AS INTEGER)`;
+                    let days = `CAST((\{parts.sql[2]} - mod(mod(\{parts.sql[3]}, 86400000) + 86400000, 86400000)) / 86400000 AS INTEGER)`;
                     `CAST(timestampdiff('SECOND', \{origin}, CAST(date_trunc('month', timestampadd('DAY', \{days}, \{origin})) AS TIMESTAMP)) AS BIGINT) * 1000`
                 },
             };
-            {sql: `CASE WHEN \{lower.sql} >= -62135596800000 AND \{upper.sql} < 253402300800000 THEN \{bucket} ELSE NULL END`,
-                ctx: inner.ctx}
+            {sql: `CASE WHEN \{parts.sql[0]} >= -62135596800000 AND \{parts.sql[1]} < 253402300800000 THEN \{bucket} ELSE NULL END`,
+                ctx: parts.ctx}
         },
     }
 };
@@ -101,14 +109,11 @@ def utc_bucket_sql: Fn(qb::UtcBucketSpec, qb::Expr, RenderCtx) -> Emitted = fn(s
 # Text order inside one timestampadd is days-then-timestamp, so the arguments
 # render in that order and every restatement renders its own positional `?`.
 def utc_days_ago_sql: Fn(Array(qb::Expr), RenderCtx) -> Emitted = fn(args, ctx) {
-    let days_first = emit_expr(args[1], ctx);
-    let time_first = emit_expr(args[0], days_first.ctx);
-    let days_second = emit_expr(args[1], time_first.ctx);
-    let time_second = emit_expr(args[0], days_second.ctx);
-    let first = `timestampadd('DAY', (0 - CAST(\{days_first.sql} AS INTEGER)), CAST(\{time_first.sql} AS TIMESTAMP))`;
-    let second = `timestampadd('DAY', (0 - CAST(\{days_second.sql} AS INTEGER)), CAST(\{time_second.sql} AS TIMESTAMP))`;
+    let days = emit_n([args[1], args[0]], 2, ctx);
+    let first = `timestampadd('DAY', (0 - CAST(\{days.sql[0]} AS INTEGER)), CAST(\{days.sql[1]} AS TIMESTAMP))`;
+    let second = `timestampadd('DAY', (0 - CAST(\{days.sql[2]} AS INTEGER)), CAST(\{days.sql[3]} AS TIMESTAMP))`;
     {sql: `concat(timestamp_format(\{first}, '%Y-%m-%d'), 'T', timestamp_format(\{second}, '%H:%i:%s'), 'Z')`,
-        ctx: time_second.ctx}
+        ctx: days.ctx}
 };
 
 # The UTC wall clock is calendar arithmetic on the epoch anchor, not a
@@ -125,15 +130,11 @@ def utc_days_ago_sql: Fn(Array(qb::Expr), RenderCtx) -> Emitted = fn(args, ctx) 
 # from any argument.
 def epoch_millis_to_utc_sql: Fn(Array(qb::Expr), RenderCtx) -> Emitted = fn(args, ctx) {
     let origin = "TIMESTAMP '1970-01-01 00:00:00'";
-    let date_head = emit_expr(args[0], ctx);
-    let date_rem = emit_expr(args[0], date_head.ctx);
-    let time_head = emit_expr(args[0], date_rem.ctx);
-    let time_rem = emit_expr(args[0], time_head.ctx);
-    let millis_rem = emit_expr(args[0], time_rem.ctx);
-    let date = `timestamp_format(timestampadd('SECOND', CAST(((\{date_head.sql} - mod(mod(\{date_rem.sql}, 1000) + 1000, 1000)) / 1000) AS BIGINT), \{origin}), '%Y-%m-%d')`;
-    let time = `timestamp_format(timestampadd('SECOND', CAST(((\{time_head.sql} - mod(mod(\{time_rem.sql}, 1000) + 1000, 1000)) / 1000) AS BIGINT), \{origin}), '%H:%i:%s')`;
-    let millis = `right(concat('000', CAST(mod(mod(\{millis_rem.sql}, 1000) + 1000, 1000) AS varchar)), 3)`;
-    {sql: `concat(\{date}, 'T', \{time}, '.', \{millis}, 'Z')`, ctx: millis_rem.ctx}
+    let epoch = emit_n([args[0]], 5, ctx);
+    let date = `timestamp_format(timestampadd('SECOND', CAST(((\{epoch.sql[0]} - mod(mod(\{epoch.sql[1]}, 1000) + 1000, 1000)) / 1000) AS BIGINT), \{origin}), '%Y-%m-%d')`;
+    let time = `timestamp_format(timestampadd('SECOND', CAST(((\{epoch.sql[2]} - mod(mod(\{epoch.sql[3]}, 1000) + 1000, 1000)) / 1000) AS BIGINT), \{origin}), '%H:%i:%s')`;
+    let millis = `right(concat('000', CAST(mod(mod(\{epoch.sql[4]}, 1000) + 1000, 1000) AS varchar)), 3)`;
+    {sql: `concat(\{date}, 'T', \{time}, '.', \{millis}, 'Z')`, ctx: epoch.ctx}
 };
 
 # The zoned bucket delegates calendar arithmetic to the engine's three-argument
@@ -178,27 +179,15 @@ def ordered_sql: Fn(String, qb::Ordering) -> String = fn(value, direction) {
 # The outer cast receives only NULL or a digit string within the signed
 # BIGINT range. Re-emit the input for every placeholder in SQL order.
 def parse_capacity_mb_sql: Fn(qb::Expr, RenderCtx) -> Emitted = fn(input, ctx) {
-    let length = emit_expr(input, ctx);
-    let digits = array::fold(
-        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19],
-        {sql: [], ctx: length.ctx}.ty!(Arguments),
-        fn(state, index) {
-            let value = emit_expr(input, state.ctx);
-            let digit = `instr('0123456789', substr(concat(\{value.sql}, '0000000000000000000'), \{index}, 1)) > 0`;
-            {sql: array::push(state.sql, digit), ctx: value.ctx}
-        }
-    );
-    let size = emit_expr(input, digits.ctx);
-    let short = emit_expr(input, size.ctx);
-    let high = emit_expr(input, short.ctx);
-    let equal = emit_expr(input, high.ctx);
-    let last = emit_expr(input, equal.ctx);
-    let valid = emit_expr(input, last.ctx);
-    let check_digits = string::join(digits.sql, " AND ");
+    let parts = emit_n([input], 26, ctx);
+    let digits = array::map(edsl::int_range(19), fn(index) {
+        `instr('0123456789', substr(concat(\{parts.sql[index + 1]}, '0000000000000000000'), \{index + 1}, 1)) > 0`
+    });
+    let check_digits = string::join(digits, " AND ");
     # The first 18 digits always fit. Check the remaining digit separately
     # when the prefix equals the first 18 digits of BIGINT's maximum.
-    let in_range = `CAST(substr(\{high.sql}, 1, 18) AS BIGINT) < 922337203685477580 OR (CAST(substr(\{equal.sql}, 1, 18) AS BIGINT) = 922337203685477580 AND instr('01234567', substr(\{last.sql}, 19, 1)) > 0)`;
-    {sql: `CAST(CASE WHEN char_length(\{length.sql}) BETWEEN 1 AND 19 AND \{check_digits} THEN CASE WHEN char_length(\{size.sql}) < 19 THEN \{short.sql} WHEN \{in_range} THEN \{valid.sql} END END AS BIGINT)`, ctx: valid.ctx}
+    let in_range = `CAST(substr(\{parts.sql[22]}, 1, 18) AS BIGINT) < 922337203685477580 OR (CAST(substr(\{parts.sql[23]}, 1, 18) AS BIGINT) = 922337203685477580 AND instr('01234567', substr(\{parts.sql[24]}, 19, 1)) > 0)`;
+    {sql: `CAST(CASE WHEN char_length(\{parts.sql[0]}) BETWEEN 1 AND 19 AND \{check_digits} THEN CASE WHEN char_length(\{parts.sql[20]}) < 19 THEN \{parts.sql[21]} WHEN \{in_range} THEN \{parts.sql[25]} END END AS BIGINT)`, ctx: parts.ctx}
 };
 
 def scalar_sql: Fn(qb::ScalarFunction, Array(String)) -> String = fn(function, parts) {
@@ -273,15 +262,7 @@ pub def emit_expr: Fn(qb::Expr, RenderCtx) -> Emitted = fn(expr, ctx) {
             qb::ScalarFunction::EpochMillisToUtc => epoch_millis_to_utc_sql(call.args, ctx),
             qb::ScalarFunction::ZonedTimeBucket(unit) => zoned_time_bucket_sql(unit, call.args, ctx),
             _ => do {
-                let initial: Arguments = {sql: [], ctx};
-                let args = array::fold(
-                    call.args,
-                    initial,
-                    fn(state, arg) {
-                        let rendered = emit_expr(arg, state.ctx);
-                        {sql: array::push(state.sql, rendered.sql), ctx: rendered.ctx}
-                    }
-                );
+                let args = emit_n(call.args, 1, ctx);
                 {sql: scalar_sql(call.function, args.sql), ctx: args.ctx}
             },
         },
