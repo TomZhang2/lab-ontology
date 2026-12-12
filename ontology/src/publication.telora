@@ -297,6 +297,7 @@ def prepare_with_alignments: Fn(edsl::PreparedPayload, String, Array((String, ty
             }.ty!(Contract)
         ),
         transform: fn(input) {
+            protocol::require_v4(input);
             protocol::check_with_casts(model, catalog, relations, contract_id, casts, alignments, type_refs, input)
         }
     }.ty!(Program)

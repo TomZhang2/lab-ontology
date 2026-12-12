@@ -53,6 +53,18 @@ type Intent = struct {
 type PlanNode = struct {source: Value, steps: Array(Step)};
 type Scan = struct {kind: String, root: String, nodes: Array(Node), pair: Option(PairRoots)};
 type Inputs = struct {kind: String, inputs: Array(Value)};
+def require_source: Fn(Value) -> () = fn(value) {
+    match value {
+        Value::Object(fields) => match dict::get(fields, "source") {
+            Some(_) => (),
+            None => fail!("v4 query requires a source", value)
+        },
+        _ => fail!("expected a query plan", value)
+    }
+};
+pub def require_v4: Fn(Value) -> () = fn(input) {
+    require_source(codec::decode@[Envelope](input).unwrap!().intent)
+};
 def decode_plan: Fn(Value) -> Intent = fn(value) {
     let source = match value {
         Value::Object(fields) => dict::get(fields, "source"),
@@ -73,6 +85,7 @@ def decode_plan: Fn(Value) -> Intent = fn(value) {
             } else {
                 let inputs = codec::decode@[Inputs](body).unwrap!().inputs;
                 let n = array::length(inputs);
+                let _ = array::map(inputs, require_source);
                 let first = match array::get(plan.steps, 0) { Some(step) => step.kind, None => "" };
                 let expected = if first == "identity_join" || first == "lookup_identity" { first }
                     else if n == 1 { "regroup" } else { "union_all" };
