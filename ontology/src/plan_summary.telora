@@ -73,6 +73,7 @@ pub def row_bound_mul_capped: Fn(RowBound, RowBound, Int) -> RowBound = fn(left,
 pub type ValueDomain = enum {
     Empty,
     Finite(Array(String)),
+    Bounded(Int),
     Infinite
 };
 
@@ -93,7 +94,10 @@ pub def value_domain_join: Fn(ValueDomain, ValueDomain) -> ValueDomain = fn(left
         (other, ValueDomain::Empty) => other,
         (ValueDomain::Infinite, _) => ValueDomain::Infinite,
         (_, ValueDomain::Infinite) => ValueDomain::Infinite,
-        (ValueDomain::Finite(a), ValueDomain::Finite(b)) => ValueDomain::Finite(dedup_strings(array::concat([a, b])))
+        (ValueDomain::Finite(a), ValueDomain::Finite(b)) => ValueDomain::Finite(dedup_strings(array::concat([a, b]))),
+        (ValueDomain::Finite(a), ValueDomain::Bounded(n)) => ValueDomain::Bounded(array::length(a) + n),
+        (ValueDomain::Bounded(n), ValueDomain::Finite(a)) => ValueDomain::Bounded(n + array::length(a)),
+        (ValueDomain::Bounded(n), ValueDomain::Bounded(m)) => ValueDomain::Bounded(n + m)
     }
 };
 
@@ -101,6 +105,7 @@ pub def value_domain_cardinality: Fn(ValueDomain, Bool) -> Option(Int) = fn(doma
     let null_extra = if nullable { 1 } else { 0 };
     match domain {
         ValueDomain::Empty => Some(null_extra),
+        ValueDomain::Bounded(n) => Some(n + null_extra),
         ValueDomain::Finite(values) => Some(array::length(dedup_strings(values)) + null_extra),
         ValueDomain::Infinite => None
     }
@@ -347,6 +352,7 @@ pub type GroupProjectSummary = struct {
 
 pub type IdentityJoinSummary = struct {
     left_join: Bool,
+    matched_keys: Array(String),
     right_columns: Array(ColumnSummary)
 };
 
@@ -378,21 +384,13 @@ def column_index: Fn(Array(ColumnSummary), String) -> Option(Int) = fn(columns, 
     }
 };
 
-def column_domain_bound: Fn(ValueDomain, Bool) -> Option(Int) = fn(domain, nullable) {
-    match domain {
-        ValueDomain::Infinite => None,
-        ValueDomain::Empty => Some(if nullable { 1 } else { 0 }),
-        ValueDomain::Finite(values) => Some(array::length(dedup_strings(values)) + if nullable { 1 } else { 0 })
-    }
-};
-
 pub def group_domain_bound: Fn(PlanSummary, Array(GroupKeyRef), Int) -> RowBound = fn(input, key_refs, cap) {
     if key_refs == [] {
         RowBound::AtMost(1)
     } else {
         let combined = array::fold(key_refs, RowBound::AtMost(1), fn(acc, key_ref) {
             let bound = match array::find(input.columns, fn(c) { c.name == key_ref.column }) {
-                Some(column) => match column_domain_bound(column.domain, column.nullable || key_ref.normalized) {
+                Some(column) => match value_domain_cardinality(column.domain, column.nullable || key_ref.normalized) {
                     Some(size) => if size == 0 { RowBound::Unbounded } else { RowBound::AtMost(size) },
                     None => RowBound::Unbounded
                 },
@@ -416,7 +414,7 @@ pub def group_domain_bound: Fn(PlanSummary, Array(GroupKeyRef), Int) -> RowBound
                     let branch_bound = array::fold(key_refs, RowBound::AtMost(1), fn(acc, key_ref) {
                         let bound = match column_index(input.columns, key_ref.column) {
                             Some(idx) => match array::get(branch_cols, idx) {
-                                Some(bc) => match column_domain_bound(bc.domain, bc.nullable || key_ref.normalized) {
+                                Some(bc) => match value_domain_cardinality(bc.domain, bc.nullable || key_ref.normalized) {
                                     Some(size) => if size == 0 { RowBound::Unbounded } else { RowBound::AtMost(size) },
                                     None => RowBound::Unbounded
                                 },
@@ -514,7 +512,20 @@ pub def infer_summary: Fn(SummaryOp, Array(PlanSummary)) -> PlanSummary = fn(op,
                     branch_domains: None
                 }
             } else {
-                left <~ {ordered: False}
+                # Semi-join limits distinct values of the matched columns, not left rows.
+                let columns = array::map(left.columns, fn(column) {
+                    if array::any(spec.matched_keys, fn(name) { name == column.name }) {
+                        match inputs[1].row_bound {
+                            RowBound::Zero => column <~ {domain: ValueDomain::Empty},
+                            RowBound::AtMost(n) => match value_domain_cardinality(column.domain, False) {
+                                Some(k) => if k <= n { column } else { column <~ {domain: ValueDomain::Bounded(n)} },
+                                None => column <~ {domain: ValueDomain::Bounded(n)}
+                            },
+                            RowBound::Unbounded => column
+                        }
+                    } else { column }
+                });
+                left <~ {ordered: False, columns}
             }
         },
         SummaryOp::LookupIdentity(label_col) => {

@@ -1151,7 +1151,13 @@ def encode_checked_plan: Fn(CheckedPlan) -> Value = fn(plan) {
             let base = codec::encode(checked.template);
             let with_pivot = match checked.pivot {
                 Some(p) => match base {
-                    Value::Object(fields) => Value::Object(dict::merge(fields, {pivot: codec::encode(p)})),
+                    Value::Object(fields) => {
+                        let bound = match array::find(checked.summary.columns, fn(c) { c.name == p.columns }) {
+                            Some(c) => ps::value_domain_cardinality(c.domain, c.nullable),
+                            None => None
+                        };
+                        Value::Object(dict::merge(fields, {pivot: codec::encode(p), pivot_column_bound: codec::encode(bound)}))
+                    },
                     _ => fail!("invalid composed plan template")
                 },
                 None => base
@@ -3436,8 +3442,8 @@ def finish_projected: Fn(
 type IdentityKey = struct {left: String, right: String};
 type IdentityJoin = struct {keys: Array(IdentityKey), mode: String};
 
-def identity_join: Fn(CheckedLeaf, CheckedLeaf, Step, Receipt, Fn(String) -> String) -> CheckedTemplate =
-fn(left, right, step, receipt, quote) {
+def identity_join: Fn(CheckedLeaf, CheckedLeaf, Step, Receipt, typed::Dialect, Fn(String) -> String) -> CheckedTemplate =
+fn(left, right, step, receipt, dialect, quote) {
     let spec = codec::decode@[IdentityJoin](step.body).unwrap!();
     if left.summary.container != "table" || right.summary.container != "table" ||
         left.leaf.pivot != None || right.leaf.pivot != None || spec.keys == [] {
@@ -3478,11 +3484,18 @@ fn(left, right, step, receipt, quote) {
     let operator = if spec.mode == "anti_join" { "NOT EXISTS" } else { "EXISTS" };
     let sql = if left_join {
         `SELECT l.*, r.* FROM (__dari_input_0__) AS l LEFT JOIN (__dari_input_1__) AS r ON \{predicate}`
+    } else if dialect == typed::Dialect::Sqlite {
+        # Both key vectors were checked nonnullable above. An independent set
+        # builds the ranked input once and never multiplies matching left rows.
+        let lhs = string::join(array::map(spec.keys, fn(key) { `l.\{quote(key.left)}` }), ", ");
+        let rhs = string::join(array::map(spec.keys, fn(key) { `r.\{quote(key.right)}` }), ", ");
+        let membership = if spec.mode == "anti_join" { "NOT IN" } else { "IN" };
+        `SELECT l.* FROM (__dari_input_0__) AS l WHERE (\{lhs}) \{membership} (SELECT \{rhs} FROM (__dari_input_1__) AS r)`
     } else {
         `SELECT l.* FROM (__dari_input_0__) AS l WHERE \{operator} (SELECT 1 FROM (__dari_input_1__) AS r WHERE \{predicate})`
     };
     let summary = ps::infer_summary(
-        ps::SummaryOp::IdentityJoin({left_join, right_columns: right.summary.columns}.ty!(ps::IdentityJoinSummary)),
+        ps::SummaryOp::IdentityJoin({left_join, matched_keys: if spec.mode == "semi_join" { array::map(spec.keys, fn(key) { key.left }) } else { [] }, right_columns: right.summary.columns}.ty!(ps::IdentityJoinSummary)),
         [left.summary, right.summary]
     );
     {
@@ -3577,6 +3590,77 @@ def check_plan_internal: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(
             }
         },
         Some(branches) => {
+            let finish = fn(planned: ProjectedStage) {
+                let result = planned.result;
+                let columns = result.summary.columns;
+                let key_columns = ps::key_proof_columns(result.summary.key_proof);
+                match planned.pivot {
+                Some(step) => {
+                    let pivot = codec::decode@[Pivot](step.body).unwrap!();
+                    if !ps::dialect_supports(dialect, ps::DialectFeature::Pivot) || pivot.index == pivot.columns ||
+                        pivot.max_rows < 1 || pivot.max_rows > 500 ||
+                        pivot.max_columns < 1 || pivot.max_columns > 500 ||
+                        array::length(columns) != 3 ||
+                        !array::any(columns, fn(c) { c.name == pivot.index && !c.nullable }) ||
+                        !array::any(columns, fn(c) { c.name == pivot.columns && !c.nullable }) ||
+                        !array::any(columns, fn(c) { c.name == pivot.values }) ||
+                        !array::any([None, Some("SumDescKeyAsc"), Some("WindowMeasureDescKeyAsc"), Some("FirstLastDeclineDescKeyAsc")], fn(mode) { mode == pivot.rank_columns }) {
+                        fail!("grouped pivot requires three projected columns and valid axis budgets", step.body)
+                    } else { () };
+                    let axes = match key_columns { Some(keys) => keys, None => [] };
+                    if array::length(axes) != 2 ||
+                        !array::any(axes, fn(key) { key == pivot.index }) ||
+                        !array::any(axes, fn(key) { key == pivot.columns }) {
+                        fail!("grouped pivot axes must be the complete projected group key", step.body)
+                    } else { () };
+                    let (original_group, original_project) = match planned.last_group {
+                        Some(steps) => steps,
+                        None => fail!("pivot requires a grouped projection", step.body)
+                    };
+                    let next_summary = ps::infer_summary(ps::SummaryOp::Pivot(pivot.max_rows), [result.summary]);
+                    let pivot_rank = if pivot.rank_columns == Some("WindowMeasureDescKeyAsc") {
+                        let group = codec::decode@[Record](original_group.body).unwrap!();
+                        let project = codec::decode@[Record](original_project.body).unwrap!();
+                        let series = match array::find(project.fields, fn(field) { field.name == pivot.columns }) {
+                            Some(field) => codec::decode@[Output](field.value).unwrap!().name,
+                            None => fail!("missing pivot series key", step.body),
+                        };
+                        let group_step = original_group <~ {body: codec::encode(group <~ {
+                            fields: array::filter(group.fields, fn(field) { field.name == series })
+                        })};
+                        let project_step = original_project <~ {body: codec::encode(project <~ {
+                            fields: array::filter(project.fields, fn(field) { field.name != pivot.index })
+                        })};
+                        let output = fn(name: String) { codec::encode({kind: "output", name}.ty!(Output)) };
+                        let order = {terms: [
+                            {direction: qb::Ordering::Desc, value: output(pivot.values)}.ty!(Term),
+                            {direction: qb::Ordering::Asc, value: output(pivot.columns)}.ty!(Term)
+                        ]}.ty!(Ordering);
+                        let before_group = array::filter(request.steps, fn(step) {
+                            step.id != original_group.id && step.id != original_project.id && step.kind != "pivot"
+                        });
+                        if array::any(before_group, fn(step) { step.kind != "filter" && step.kind != "distinct" && step.kind != "identity_join" && step.kind != "lookup_identity" }) {
+                            fail!("window-ranked pivot requires one grouped projection", step.body)
+                        } else { () };
+                        let rank = request <~ {steps: array::concat([before_group, [
+                            group_step, project_step,
+                            {id: "pivot_order", kind: "order_by", body: codec::encode(order)}.ty!(Step),
+                            {id: "pivot_take", kind: "take", body: codec::encode({count: pivot.max_columns}.ty!(Take))}.ty!(Step)
+                        ]])};
+                        let checked_rank = check_plan_internal(payload, catalog, relations, contract_id, casts, alignments, published_types,
+                            envelope <~ {intent: codec::encode(rank)}, rank);
+                        Some(encode_checked_plan(checked_rank))
+                    } else { None };
+                    CheckedPlan::Composed({
+                        template: result.template <~ {max_rows: ps::row_bound_to_option(next_summary.row_bound)},
+                        pivot: Some(pivot),
+                        pivot_rank,
+                        summary: next_summary
+                    })
+                },
+                None => CheckedPlan::Composed(result),
+                }
+            };
             let identity_step = match array::get(request.steps, 0) {
                 Some(step) => if step.kind == "identity_join" || step.kind == "lookup_identity" { Some(step) } else { None },
                 None => None,
@@ -3602,7 +3686,7 @@ def check_plan_internal: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(
                     if !array::any(payload.profile.allowed_operators, fn(op) { op == required }) {
                         fail!("model query profile does not allow this identity join", step.body)
                     } else { () };
-                    identity_join(inputs[0], inputs[1], step, receipt, quote)
+                    identity_join(inputs[0], inputs[1], step, receipt, dialect, quote)
                 } else {
                     identity_lookup(payload, catalog, relations, envelope, step, inputs[0], receipt, published_types, quote)
                 };
@@ -3610,11 +3694,7 @@ def check_plan_internal: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(
                     if entry.0 == 0 { [] } else { [entry.1] }
                 });
                 let planned = finish_projected(initial, remaining, True, payload.profile, dialect, published_types, quote, catalog);
-                match planned.pivot {
-                    Some(step) => fail!("pivot on an identity operation requires a separate grouped result", step.body),
-                    None => ()
-                };
-                CheckedPlan::Composed(planned.result)
+                finish(planned)
             },
             None => {
             let size = array::length(request.steps);
@@ -3865,75 +3945,7 @@ def check_plan_internal: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(
                 summary: union_summary
             };
             let planned = finish_projected(union_plan, request.steps, regroup, payload.profile, dialect, published_types, quote, catalog);
-            let result = planned.result;
-            let columns = result.summary.columns;
-            let key_columns = ps::key_proof_columns(result.summary.key_proof);
-            match planned.pivot {
-            Some(step) => {
-                let pivot = codec::decode@[Pivot](step.body).unwrap!();
-                if !ps::dialect_supports(dialect, ps::DialectFeature::Pivot) || pivot.index == pivot.columns ||
-                    pivot.max_rows < 1 || pivot.max_rows > 500 ||
-                    pivot.max_columns < 1 || pivot.max_columns > 500 ||
-                    array::length(columns) != 3 ||
-                    !array::any(columns, fn(c) { c.name == pivot.index && !c.nullable }) ||
-                    !array::any(columns, fn(c) { c.name == pivot.columns && !c.nullable }) ||
-                    !array::any(columns, fn(c) { c.name == pivot.values }) ||
-                    !array::any([None, Some("SumDescKeyAsc"), Some("WindowMeasureDescKeyAsc"), Some("FirstLastDeclineDescKeyAsc")], fn(mode) { mode == pivot.rank_columns }) {
-                    fail!("grouped pivot requires three projected columns and valid axis budgets", step.body)
-                } else { () };
-                let axes = match key_columns { Some(keys) => keys, None => [] };
-                if array::length(axes) != 2 ||
-                    !array::any(axes, fn(key) { key == pivot.index }) ||
-                    !array::any(axes, fn(key) { key == pivot.columns }) {
-                    fail!("grouped pivot axes must be the complete projected group key", step.body)
-                } else { () };
-                let (original_group, original_project) = match planned.last_group {
-                    Some(steps) => steps,
-                    None => fail!("pivot requires a grouped projection", step.body)
-                };
-                let next_summary = ps::infer_summary(ps::SummaryOp::Pivot(pivot.max_rows), [result.summary]);
-                let pivot_rank = if pivot.rank_columns == Some("WindowMeasureDescKeyAsc") {
-                    let group = codec::decode@[Record](original_group.body).unwrap!();
-                    let project = codec::decode@[Record](original_project.body).unwrap!();
-                    let series = match array::find(project.fields, fn(field) { field.name == pivot.columns }) {
-                        Some(field) => codec::decode@[Output](field.value).unwrap!().name,
-                        None => fail!("missing pivot series key", step.body),
-                    };
-                    let group_step = original_group <~ {body: codec::encode(group <~ {
-                        fields: array::filter(group.fields, fn(field) { field.name == series })
-                    })};
-                    let project_step = original_project <~ {body: codec::encode(project <~ {
-                        fields: array::filter(project.fields, fn(field) { field.name != pivot.index })
-                    })};
-                    let output = fn(name: String) { codec::encode({kind: "output", name}.ty!(Output)) };
-                    let order = {terms: [
-                        {direction: qb::Ordering::Desc, value: output(pivot.values)}.ty!(Term),
-                        {direction: qb::Ordering::Asc, value: output(pivot.columns)}.ty!(Term)
-                    ]}.ty!(Ordering);
-                    let before_group = array::filter(request.steps, fn(step) {
-                        step.id != original_group.id && step.id != original_project.id && step.kind != "pivot"
-                    });
-                    if array::any(before_group, fn(step) { step.kind != "filter" && step.kind != "distinct" }) {
-                        fail!("window-ranked pivot requires one grouped projection", step.body)
-                    } else { () };
-                    let rank = request <~ {steps: array::concat([before_group, [
-                        group_step, project_step,
-                        {id: "pivot_order", kind: "order_by", body: codec::encode(order)}.ty!(Step),
-                        {id: "pivot_take", kind: "take", body: codec::encode({count: pivot.max_columns}.ty!(Take))}.ty!(Step)
-                    ]])};
-                    let checked_rank = check_plan_internal(payload, catalog, relations, contract_id, casts, alignments, published_types,
-                        envelope <~ {intent: codec::encode(rank)}, rank);
-                    Some(encode_checked_plan(checked_rank))
-                } else { None };
-                CheckedPlan::Composed({
-                    template: result.template <~ {max_rows: ps::row_bound_to_option(next_summary.row_bound)},
-                    pivot: Some(pivot),
-                    pivot_rank,
-                    summary: next_summary
-                })
-            },
-            None => CheckedPlan::Composed(result),
-            }
+            finish(planned)
             }
             }
         }
