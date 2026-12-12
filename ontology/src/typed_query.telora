@@ -565,7 +565,7 @@ def type_symbols: Fn(String, Array(TypeRef)) -> Array(PublishedType) = fn(namesp
     array::concat([canonical, short])
 };
 
-def supports_filter_operation: Fn(Array(edsl::FilterOp), edsl::FilterOp) -> Bool = fn(ops, requested) {
+pub def supports_filter_operation: Fn(Array(edsl::FilterOp), edsl::FilterOp) -> Bool = fn(ops, requested) {
     array::any(ops, fn(op) {
         op == requested || requested == edsl::FilterOp::Ne && op == edsl::FilterOp::Eq
     })
