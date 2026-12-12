@@ -393,9 +393,14 @@ def collect: Fn(edsl::PreparedPayload, String) -> Collected = fn(payload, namesp
                     Some(identity) => (identity.fields, identity.attributes, False),
                     None => (entity.grain_fields, [], True)
                 };
-                let raw = array::filter(payload.dimensions, fn(d) {
+                # A deterministic classification is a function of its source field.
+                # Keep key selection on the original representation.
+                let attributes = array::filter(payload.dimensions, fn(d) {
                     d.entity == entity.index && d.authorized && d.projectable &&
-                    !d.computed && d.utc_bucket == None && d.value_type == None
+                    d.utc_bucket == None && (!d.computed || d.value_type != None)
+                });
+                let raw = array::filter(attributes, fn(d) {
+                    !d.computed && d.value_type == None
                 });
                 let published_keys = fn(fields: Array(Int)) {
                     let keys = array::flat_map(fields, fn(index) {
@@ -443,7 +448,7 @@ def collect: Fn(edsl::PreparedPayload, String) -> Collected = fn(payload, namesp
                     id: entity.id,
                     identity_keys: published_keys(identity.0),
                     grain_keys: published_keys(entity.grain_fields),
-                    identity_attributes: Some(array::map(array::filter(raw, fn(d) {
+                    identity_attributes: Some(array::map(array::filter(attributes, fn(d) {
                         identity.2 || array::any(array::concat([identity.0, identity.1]), fn(index) { d.field == index })
                     }), fn(d) { d.id })),
                     row_type: None,
