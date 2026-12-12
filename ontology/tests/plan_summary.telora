@@ -35,6 +35,7 @@ fn(columns, row_bound, key_proof, cast_target) {
         cast_target,
         root_dataset: Some("ds"),
         single_source: True,
+        root_multiplied: False,
         match_bound: None,
         branch_domains: None
     }.ty!(ps::PlanSummary)
@@ -199,4 +200,39 @@ pub def partition_uses_matched_tuple_count: test::Test = verify("matched tuple c
     ps::partition_bound(outer, ["x","y"], 4) == ps::RowBound::Unbounded &&
     ps::partition_bound(anti, ["x"], 4) == ps::RowBound::Unbounded &&
     ps::partition_bound(ranked, ["a"], 4) == ps::RowBound::AtMost(5)
+});
+
+pub def explicit_presence_and_rename: test::Test = verify("explicit presence and rename", fn() {
+    let col = fn(name:String) { make_col(name, False, ps::ValueDomain::Infinite) };
+    let base = make_summary([col("x")], ps::RowBound::Unbounded, ps::KeyProof::Unknown, None);
+    let ranked = make_summary([col("r")], ps::RowBound::AtMost(4), ps::KeyProof::Unknown, None);
+    let spec: ps::IdentityJoinSummary = {
+        left_join: True, matched_keys: ["x"], right_keys: ["r"], right_columns: ranked.columns
+    };
+    let outer = ps::infer_summary(ps::SummaryOp::IdentityJoin(spec), [base, ranked]);
+    let renamed = ps::project_rows(outer, [(col("k"), Some("x")), (outer.columns[1] <~ {name:"guard"}, Some("r"))]);
+    let dropped = ps::project_rows(outer, [(col("k"), Some("x"))]);
+    let matched = ps::infer_summary(ps::SummaryOp::Matched, [renamed]);
+    let require = ps::SummaryOp::RequirePresent(["guard"]);
+    let present = ps::infer_summary(require, [renamed]);
+    ps::non_null_cols(matched) == ["k"] &&
+    ps::non_null_cols(present) == ["k", "guard"] &&
+    ps::infer_summary(require, [present]) == present &&
+    ps::partition_bound(dropped, ["k"], 3) == ps::RowBound::Unbounded &&
+    ps::partition_bound(renamed, ["k"], 3) == ps::RowBound::Unbounded &&
+    ps::partition_bound(matched, ["k"], 3) == ps::RowBound::AtMost(12) &&
+    ps::partition_bound(present, ["k"], 3) == ps::RowBound::AtMost(12)
+});
+
+pub def fanout_and_nullability_union_laws: test::Test = verify("union and fanout", fn() {
+    let col = make_col("id", False, ps::ValueDomain::Infinite);
+    let base = make_summary([col], ps::RowBound::Unbounded, ps::KeyProof::Unknown, None);
+    let expanded = base <~ {root_multiplied: True, columns: [col <~ {nullable: True}]};
+    let a = ps::infer_summary(ps::SummaryOp::UnionAll, [base, expanded]);
+    let b = ps::infer_summary(ps::SummaryOp::UnionAll, [expanded, base]);
+    let counted = ps::infer_summary(ps::SummaryOp::CountDistinct(col), [a]);
+    a.root_multiplied && b.root_multiplied &&
+    ps::non_null_cols(a) == [] && ps::non_null_cols(b) == [] &&
+    ps::infer_summary(ps::SummaryOp::Filter, [a]).root_multiplied &&
+    !counted.root_multiplied
 });

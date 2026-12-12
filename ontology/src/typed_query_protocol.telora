@@ -1605,14 +1605,14 @@ def check_leaf: Fn(
         take,
         identity: state.identity
     }.ty!(typed::Request);
-    let lowered = match request.pair {
+    let (lowered, root_multiplied) = match request.pair {
         None => typed::check_type_with_result_encoding(payload, catalog, lowered_request, dialect, encode_result, distinct_column, deduplicated),
-        Some(roots) => pair::check_type(
+        Some(roots) => (pair::check_type(
             payload,
             catalog,
             {request: lowered_request, left: roots.left, right: roots.right, rank: state.rank}.ty!(pair::Input),
             dialect
-        ),
+        ), False),
     };
     let pivot_rank = match state.pivot {
         Some(pivot) => if pivot.rank_columns == Some("WindowMeasureDescKeyAsc") {
@@ -1794,6 +1794,7 @@ def check_leaf: Fn(
         }
     };
     let summary: ps::PlanSummary = {
+        root_multiplied,
         match_bound: None,
         columns: col_summaries,
         row_bound: ps::row_bound_from_option(leaf.max_rows),
@@ -2413,24 +2414,12 @@ fn(input, step, profile, published_types, quote) {
             (checked.plan, expression_column(field.name, checked, published_types), None)
         }
     });
-    let columns = array::map(projected, fn(item) { item.1 });
-    let key_proof = match input.summary.key_proof {
-        ps::KeyProof::Unknown => ps::KeyProof::Unknown,
-        ps::KeyProof::Unique(key) => {
-            let renamed = array::flat_map(key.keys, fn(name) {
-                match array::find(projected, fn(item) { item.2 == Some(name) }) {
-                    Some(item) => [item.1.name],
-                    None => []
-                }
-            });
-            if array::length(renamed) == array::length(key.keys) {
-                ps::KeyProof::Unique(key <~ {keys: renamed})
-            } else { ps::KeyProof::Unknown }
-        }
-    };
+    let summary = ps::project_rows(input.summary, array::map(projected, fn(item) { (item.1, item.2) }));
+    let columns = summary.columns;
+    let key_proof = summary.key_proof;
     let select = string::join(array::map(projected, fn(item) { `\{item.0} AS \{quote(item.1.name)}` }), ", ");
     input <~ {
-        summary: input.summary <~ {columns, key_proof, ordered: False, branch_domains: None, match_bound: None},
+        summary,
         template: input.template <~ {
             sql: rel::project(input.template.sql, select, "__dari_projected"),
             columns: array::map(columns, to_wire_column),
@@ -2855,6 +2844,9 @@ def project_group: Fn(
             (resolved.0, resolved.1 <~ {name})
         } else {
             let agg = codec::decode@[Call](value).unwrap!();
+            if input.summary.root_multiplied && agg.name != "count_distinct" {
+                fail!("a multiplying path requires count_distinct on the complete root key", value)
+            } else { () };
             let count = agg.kind == "call" && agg.args == [] && agg.name == "count";
             let sum = agg.kind == "call" && agg.name == "sum" && array::length(agg.args) == 1;
             let result: ps::ColumnSummary = {
@@ -3099,12 +3091,11 @@ fn(input, required, quote) {
                 } else { `\{quote(c.name)} IS NOT NULL` }
             }
         });
-        let columns = array::map(input.summary.columns, fn(c) {
-            if array::any(required, fn(pair) { pair.0 == c.name }) { c <~ {nullable: False} } else { c }
-        });
+        let summary = ps::infer_summary(ps::SummaryOp::RequirePresent(array::map(required, fn(pair) { pair.0 })), [input.summary]);
+        let columns = summary.columns;
         let predicate = string::join(conditions, " AND ");
         input <~ {
-            summary: input.summary <~ {columns},
+            summary,
             template: input.template <~ {
                 sql: rel::render(input.template.sql, RelPlan::Filter(predicate)),
                 columns: array::map(columns, to_wire_column)
@@ -3263,13 +3254,13 @@ def finish_projected: Fn(
                             filter_relative(result, filter_step.body, profile, dialect, published_types, quote)
                         } else {
                             let predicate = projected_filter_sql(filter_step.body, result.summary.columns, published_types, quote);
-                            let next_summary = ps::infer_summary(ps::SummaryOp::Filter, [result.summary]);
-                            let next_summary = match next_summary.match_bound {
+                            let op = match result.summary.match_bound {
                                 Some(proof) => if proof.guards != [] && proves_match(filter_step.body, proof.guards) {
-                                    next_summary <~ {match_bound: Some(proof <~ {guards: []})}
-                                } else { next_summary },
-                                None => next_summary
+                                    ps::SummaryOp::Matched
+                                } else { ps::SummaryOp::Filter },
+                                None => ps::SummaryOp::Filter
                             };
+                            let next_summary = ps::infer_summary(op, [result.summary]);
                             result <~ {
                                 template: result.template <~ {
                                     sql: rel::render(result.template.sql, RelPlan::Filter(predicate)),
