@@ -100,3 +100,7 @@ Percent 与 Ratio 分别保留百分数和归一比例的存储尺度，显示�
 模型决定可解空间及 SQL 方言语义，执行适配器负责数据库连接。SQLite、PostgreSQL 的 QueryAst 渲染与后端能力见[查询文档](QUERY.md)和[方言契约](DIALECT-CONTRACT.md)。独立的 Graph Intent 库协议见[使用说明](../../USAGE.md)，不作为统一模型服务的请求形状。
 
 查询成功证明方案符合模型声明，不证明自然语言意图已经理解正确。时间、样本、分类、关联和结果上界都在相应检查边界验证。模型作者不通过显示标签、知识描述或运行结果增加未声明的查询能力。
+
+## 受检派生字段
+
+`@g::checked_parse_view(id, Input.type, Output.type, kind)` 由输出类型推导筛选能力，结果保留输出名义类型，解析失败返回空。当前的 `non_negative_int_view` 对应 `CheckedParseKind::NonNegativeInt`，输入底层为 String，输出底层为 Int。知识导出保留 `checked_parse`、`kind` 和原始输入表达式，模型须在 `allowed_scalars` 中按解析种类逐一授权。

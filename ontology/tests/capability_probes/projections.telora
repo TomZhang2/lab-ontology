@@ -23,7 +23,21 @@ def ordered_ids: qb::QueryAst = qb::finish(
     })
 );
 
+def parse: Fn(qb::Expr) -> qb::Expr = fn(input) {
+    qb::scalar(qb::ScalarFunction::CheckedParse(qb::CheckedParseKind::NonNegativeInt), [input])
+};
+def padded: (qb::BuildCtx, qb::Expr) = qb::bind(common::src.0, qb::Val::String("00042"));
+def overflow: (qb::BuildCtx, qb::Expr) = qb::bind(padded.0, qb::Val::String("9223372036854775808"));
+def malformed: (qb::BuildCtx, qb::Expr) = qb::bind(overflow.0, qb::Val::String("1x"));
+
 pub def probes: Array(common::Probe) = [
+    common::probe("checked_parse_unsigned_text", malformed.0, common::base <~ {
+        projection: [
+            qb::named_expr_item(parse(padded.1), "padded"),
+            qb::named_expr_item(parse(overflow.1), "over_limit"),
+            qb::named_expr_item(parse(malformed.1), "malformed")
+        ]
+    }),
     common::probe_projected(
         "nonnull_wrapper_with_selection",
         selected_rows,

@@ -41,3 +41,7 @@ type LinkJitter = struct(quantity::Milliseconds);
 `mean_result` 声明同时进入模型公开类型目录与 codec 模块的 `meanResults` 映射。DARI 的本地 `avg` 与远端查询共同消费该结果类型，整数来源的均值可以保留小数及业务身份；`min/max` 仍返回原类型。均值结果必须使用 Float 存储，缺失值由聚合器的 Option 处理。
 
 带宽速率的 bit/s、kbit/s、Mbit/s 类型共享线性计算能力，单位尺度不改变算子许可。统计声明进一步限定数据集实际提供的聚合；允许同量相加不代表可以把连续时间采样直接相加。
+
+## 文本量纲的受检解析
+
+`@g::non_negative_int_view("total_capacity_mb", quantity::TextMegabytes.type, DiskCapacity.type)` 仅改变存储表示。源字段可以是声明的输入类型或其 Option。输入与输出的 `quantity::unit_of` 必须相等，包括量纲、单位符号与比例。无单位输入只能解析为无单位输出。带后缀的文本、单位换算和数值哨兵清洗不在解析范围内。

@@ -178,7 +178,10 @@ def ordered_sql: Fn(String, qb::Ordering) -> String = fn(value, direction) {
 
 # The outer cast receives only NULL or a digit string within the signed
 # BIGINT range. Re-emit the input for every placeholder in SQL order.
-def parse_capacity_mb_sql: Fn(qb::Expr, RenderCtx) -> Emitted = fn(input, ctx) {
+def checked_parse_sql: Fn(qb::CheckedParseKind, qb::Expr, RenderCtx) -> Emitted = fn(kind, input, ctx) {
+    match kind { qb::CheckedParseKind::NonNegativeInt => non_negative_int_sql(input, ctx) }
+};
+def non_negative_int_sql: Fn(qb::Expr, RenderCtx) -> Emitted = fn(input, ctx) {
     let parts = emit_n([input], 26, ctx);
     let digits = array::map(edsl::int_range(19), fn(index) {
         `instr('0123456789', substr(concat(\{parts.sql[index + 1]}, '0000000000000000000'), \{index + 1}, 1)) > 0`
@@ -196,7 +199,7 @@ def scalar_sql: Fn(qb::ScalarFunction, Array(String)) -> String = fn(function, p
         qb::ScalarFunction::Instr => `instr(\{parts[0]}, \{parts[1]})`,
         # Predicate contexts require the collated expression parenthesized as a whole.
         qb::ScalarFunction::BinaryText => `(\{parts[0]} COLLATE binary)`,
-        qb::ScalarFunction::ParseCapacityMb => fail!("ParseCapacityMb requires occurrence-order rendering"),
+        qb::ScalarFunction::CheckedParse(_) => fail!("CheckedParse requires occurrence-order rendering"),
         qb::ScalarFunction::RegexMatch => `(\{parts[0]} REGEXP \{parts[1]})`,
         qb::ScalarFunction::If => `CASE WHEN \{parts[0]} THEN \{parts[1]} ELSE \{parts[2]} END`,
         qb::ScalarFunction::Add => `(\{parts[0]} + \{parts[1]})`,
@@ -256,7 +259,7 @@ pub def emit_expr: Fn(qb::Expr, RenderCtx) -> Emitted = fn(expr, ctx) {
             fail!("binding handle is not registered in builder context", binding)
         },
         qb::Expr::Scalar(call) => match call.function {
-            qb::ScalarFunction::ParseCapacityMb => parse_capacity_mb_sql(call.args[0], ctx),
+            qb::ScalarFunction::CheckedParse(kind) => checked_parse_sql(kind, call.args[0], ctx),
             qb::ScalarFunction::UtcDaysAgo => utc_days_ago_sql(call.args, ctx),
             qb::ScalarFunction::UtcTimeBucket(spec) => utc_bucket_sql(spec, call.args[0], ctx),
             qb::ScalarFunction::EpochMillisToUtc => epoch_millis_to_utc_sql(call.args, ctx),

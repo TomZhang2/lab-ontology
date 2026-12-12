@@ -1,3 +1,4 @@
+use std::type_property as property;
 use ontology::semantic as s;
 use ontology::ontology as edsl;
 use ontology::preparation;
@@ -434,6 +435,7 @@ pub def cast_target_nullability_changes_contract_identity: test::Test = verify(
     }
 );
 
+@quantity::unit("MB", "data_size", 1000000.0)
 type DerivedCapacity = struct(Int);
 type DerivedFrequency = struct(Int);
 
@@ -441,7 +443,7 @@ type DerivedFrequency = struct(Int);
 type DerivedReading = struct {
     @g::exact("id")
     id: String,
-    @g::capacity_mb_view("capacity_mb", quantity::TextMegabytes.type, DerivedCapacity.type)
+    @g::non_negative_int_view("capacity_mb", quantity::TextMegabytes.type, DerivedCapacity.type)
     capacity: Option(quantity::TextMegabytes),
     @g::null_if_view("usable_frequency", DerivedFrequency.type, DerivedFrequency(-1))
     frequency: Option(DerivedFrequency)
@@ -451,7 +453,7 @@ pub def derived_dimensions_publish_nominal_integer_outputs: test::Test = verify(
     fn() {
         let derived_profile = profile <~ {
             allowed_scalars: array::concat([profile.allowed_scalars, [
-                q::ScalarFunction::ParseCapacityMb,
+                q::ScalarFunction::CheckedParse(q::CheckedParseKind::NonNegativeInt),
                 q::ScalarFunction::Lt,
                 q::ScalarFunction::Le,
                 q::ScalarFunction::Gt,
@@ -473,3 +475,33 @@ pub def derived_dimensions_publish_nominal_integer_outputs: test::Test = verify(
         })
     }
 );
+
+pub def checked_parse_requires_text: test::Test = test::should_fail_with(
+    fn() { g::non_negative_int_view("parsed", Int.type, Int.type) },
+    "Checked parse requires String input and Int output"
+);
+pub def checked_parse_requires_integer: test::Test = test::should_fail_with(
+    fn() { g::non_negative_int_view("parsed", String.type, Float.type) },
+    "Checked parse requires String input and Int output"
+);
+pub def checked_parse_rejects_unit_loss: test::Test = test::should_fail_with(
+    fn() { g::non_negative_int_view("parsed", quantity::TextMegabytes.type, Int.type) },
+    "Checked parse must preserve the input unit"
+);
+pub def checked_parse_rejects_unit_change: test::Test = test::should_fail_with(
+    fn() { g::non_negative_int_view("parsed", quantity::TextDays.type, DerivedCapacity.type) },
+    "Checked parse must preserve the input unit"
+);
+pub def checked_parse_requires_matching_field: test::Test = test::should_fail_with(
+    fn() {
+        let apply = g::non_negative_int_view("parsed", String.type, Int.type);
+        apply({owner:DerivedReading.type,index:1,name:"capacity",ty:Option(quantity::TextMegabytes).type}.ty!(property::FieldPropertyCtx), None)
+    },
+    "Checked parse input type must match the field type"
+);
+pub def checked_parse_requires_explicit_permission: test::Test = verify(fn() {
+    let parse = q::ScalarFunction::CheckedParse(q::CheckedParseKind::NonNegativeInt);
+    let required = q::expression_requirements(q::scalar(parse, [q::Expr::Parameter(0)]));
+    !q::requirements_accepted(required, required <~ {allowed_scalars: []}) &&
+        q::requirements_accepted(required, required <~ {allowed_scalars: [parse]})
+});

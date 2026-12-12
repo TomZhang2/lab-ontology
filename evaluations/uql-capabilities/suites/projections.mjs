@@ -4,6 +4,18 @@ export default {
     id: 'projections',
     surface: 'build_query_projected non-null wrapper and typed_projection renaming',
     capabilities: {
+        checked_parse_unsigned_text: {
+            profile: 'onequery_native',
+            comparison: 'bag',
+            evaluate(rows) {
+                return { columns: ['padded', 'over_limit', 'malformed'], rows: rows.map(() => [42, null, null]) };
+            },
+            rule: {
+                stage: 'ast_lowering',
+                sqlite: 'ASCII digits and binary range comparison',
+                uql: 'guarded BIGINT cast and occurrence-order bindings'
+            }
+        },
         nonnull_wrapper_with_selection: {
             evaluate(rows) {
                 const filtered = rows

@@ -695,6 +695,133 @@
       }
     },
     {
+      "name": "checked_parse_unsigned_text",
+      "profile": "onequery_native",
+      "comparison": "bag",
+      "uql": {
+        "bindings": [
+          "00042",
+          "00042",
+          "00042",
+          "00042",
+          "00042",
+          "00042",
+          "00042",
+          "00042",
+          "00042",
+          "00042",
+          "00042",
+          "00042",
+          "00042",
+          "00042",
+          "00042",
+          "00042",
+          "00042",
+          "00042",
+          "00042",
+          "00042",
+          "00042",
+          "00042",
+          "00042",
+          "00042",
+          "00042",
+          "00042",
+          "9223372036854775808",
+          "9223372036854775808",
+          "9223372036854775808",
+          "9223372036854775808",
+          "9223372036854775808",
+          "9223372036854775808",
+          "9223372036854775808",
+          "9223372036854775808",
+          "9223372036854775808",
+          "9223372036854775808",
+          "9223372036854775808",
+          "9223372036854775808",
+          "9223372036854775808",
+          "9223372036854775808",
+          "9223372036854775808",
+          "9223372036854775808",
+          "9223372036854775808",
+          "9223372036854775808",
+          "9223372036854775808",
+          "9223372036854775808",
+          "9223372036854775808",
+          "9223372036854775808",
+          "9223372036854775808",
+          "9223372036854775808",
+          "9223372036854775808",
+          "9223372036854775808",
+          "1x",
+          "1x",
+          "1x",
+          "1x",
+          "1x",
+          "1x",
+          "1x",
+          "1x",
+          "1x",
+          "1x",
+          "1x",
+          "1x",
+          "1x",
+          "1x",
+          "1x",
+          "1x",
+          "1x",
+          "1x",
+          "1x",
+          "1x",
+          "1x",
+          "1x",
+          "1x",
+          "1x",
+          "1x",
+          "1x"
+        ],
+        "sql": "SELECT CAST(CASE WHEN char_length(?) BETWEEN 1 AND 19 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 1, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 2, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 3, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 4, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 5, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 6, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 7, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 8, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 9, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 10, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 11, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 12, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 13, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 14, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 15, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 16, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 17, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 18, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 19, 1)) > 0 THEN CASE WHEN char_length(?) < 19 THEN ? WHEN CAST(substr(?, 1, 18) AS BIGINT) < 922337203685477580 OR (CAST(substr(?, 1, 18) AS BIGINT) = 922337203685477580 AND instr('01234567', substr(?, 19, 1)) > 0) THEN ? END END AS BIGINT) AS `padded`, CAST(CASE WHEN char_length(?) BETWEEN 1 AND 19 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 1, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 2, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 3, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 4, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 5, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 6, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 7, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 8, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 9, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 10, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 11, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 12, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 13, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 14, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 15, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 16, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 17, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 18, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 19, 1)) > 0 THEN CASE WHEN char_length(?) < 19 THEN ? WHEN CAST(substr(?, 1, 18) AS BIGINT) < 922337203685477580 OR (CAST(substr(?, 1, 18) AS BIGINT) = 922337203685477580 AND instr('01234567', substr(?, 19, 1)) > 0) THEN ? END END AS BIGINT) AS `over_limit`, CAST(CASE WHEN char_length(?) BETWEEN 1 AND 19 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 1, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 2, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 3, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 4, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 5, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 6, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 7, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 8, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 9, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 10, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 11, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 12, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 13, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 14, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 15, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 16, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 17, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 18, 1)) > 0 AND instr('0123456789', substr(concat(?, '0000000000000000000'), 19, 1)) > 0 THEN CASE WHEN char_length(?) < 19 THEN ? WHEN CAST(substr(?, 1, 18) AS BIGINT) < 922337203685477580 OR (CAST(substr(?, 1, 18) AS BIGINT) = 922337203685477580 AND instr('01234567', substr(?, 19, 1)) > 0) THEN ? END END AS BIGINT) AS `malformed` FROM `probe_events` AS `e`"
+      },
+      "expected": {
+        "columns": [
+          "padded",
+          "over_limit",
+          "malformed"
+        ],
+        "rows": [
+          [
+            42,
+            null,
+            null
+          ],
+          [
+            42,
+            null,
+            null
+          ],
+          [
+            42,
+            null,
+            null
+          ],
+          [
+            42,
+            null,
+            null
+          ],
+          [
+            42,
+            null,
+            null
+          ],
+          [
+            42,
+            null,
+            null
+          ]
+        ]
+      }
+    },
+    {
       "name": "nonnull_wrapper_with_selection",
       "profile": "portable",
       "comparison": "ordered",
@@ -899,6 +1026,16 @@
       "uql": "__latest_stage + CASE WHEN p THEN v ELSE NULL END",
       "prerequisites": [],
       "composition": "latest_with_filtered_aggregate"
+    },
+    {
+      "name": "checked_parse_unsigned_text",
+      "stage": "ast_lowering",
+      "profile": "onequery_native",
+      "semantics": "executable_model",
+      "sqlite": "ASCII digits and binary range comparison",
+      "uql": "guarded BIGINT cast and occurrence-order bindings",
+      "prerequisites": [],
+      "composition": "checked_parse_unsigned_text"
     },
     {
       "name": "nonnull_wrapper_with_selection",

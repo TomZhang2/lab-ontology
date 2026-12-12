@@ -47,3 +47,7 @@ RFC 0010 把 UQL 渲染器移植到本仓库，但只到渲染层：`typed_query
 - 2026-12-10：`ZonedTimeBucket` 在 UQL 方言下渲染为三参 `date_trunc`（[#187](https://github.com/hh9527/lab-ontology/issues/187)），类型化协议的 `calendar_bucket` 投影随渲染放行；本 RFC 拒绝场景中地区桶随 RFC 0010 修订移出 fail-closed 清单
 - 2026-12-09：`BinaryText` 从 fail-closed 清单移除，UQL 渲染为 `(expr COLLATE binary)`，见 [#179](https://github.com/hh9527/lab-ontology/issues/179)
 - 2026-12-09：`EpochMillisToUtc` 在 UQL 方言下渲染（[#174](https://github.com/hh9527/lab-ontology/issues/174)），类型化协议的 `to_datetime_utc(EpochMillis)` 直投影与 `utc_bucket` 内层转换随渲染放行；本 RFC 拒绝场景中该词汇随 RFC 0010 修订移出 fail-closed 清单
+
+## 受检解析的授权边界
+
+`ScalarFunction::CheckedParse(kind)` 只表达编码和值域。单位守恒在模型准备期校验，查询计划按具体 kind 授权。参见[方言契约](../ontology/docs/DIALECT-CONTRACT.md)。
