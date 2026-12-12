@@ -93,6 +93,7 @@ type SysStorageDisk = struct {
     @g::filterable("logical_type")
     logical_type: Option(StorageStorageDiskLogicalType),
     @m::column("diskType")
+    @edsl::dimension_description("disk_type", "存储盘类型", "来源分类同时包含接口和介质类别。SAS、SATA 和 M.2 等值不足以确定机械或固态介质。")
     @g::filterable("disk_type")
     disk_type: Option(StorageStorageDiskType),
 };

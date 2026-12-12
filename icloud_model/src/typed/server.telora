@@ -71,6 +71,7 @@ type PhysicalServer = struct {
     @g::filterable("service_duration")
     service_duration: Option(Int),
     @m::column("serviceStartTime")
+    @edsl::dimension_description("service_start_time", "服务启动时间", "源契约为整数时间戳，单位尚未声明，无法据此确定设备投运日期。")
     @g::filterable("service_start_time")
     service_start_time: Option(Int),
     @m::column("assetManager")
