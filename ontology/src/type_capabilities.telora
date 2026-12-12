@@ -1,4 +1,6 @@
 # Scalar contracts are independent of the phase in which a value is consumed.
+use crate::enum_values as ev;
+use crate::type_catalog as types;
 use crate::groups as groups;
 use crate::scalars as scalars;
 use crate::quantity::{Calculation};
@@ -50,4 +52,37 @@ fn(logical, storage, published) {
 
 pub def permits: Fn(TypeCapabilities, Calculation) -> Bool = fn(capability, operation) {
     array::any(capability.calculations, fn(op) { op == operation })
+};
+
+pub type OrderStrategy = enum {
+    Direct,
+    EnumCase(Array(String)),
+    MissingCompare,
+    UnorderedEnum,
+    Unsupported
+};
+
+# A stable sort for text labels is weaker than permission to use range predicates.
+pub def order_strategy_for: Fn(String, ResultType, Array(typed::TypeRef)) -> OrderStrategy =
+fn(logical, storage, published) {
+    let caps = infer(logical, storage, published);
+    if caps.ordered || logical == "String" && storage == ResultType::String {
+        OrderStrategy::Direct
+    } else {
+        match array::find(published, fn(t) { t.logical == logical && t.storage == storage }) {
+            None => OrderStrategy::Unsupported,
+            Some(t) => if types::describe(t.ty).variants != [] {
+                let ranks = ev::itag_order(t.ty);
+                if ranks == [] { OrderStrategy::UnorderedEnum }
+                else if storage == ResultType::Int { OrderStrategy::Direct }
+                else { OrderStrategy::EnumCase(ranks) }
+            } else if caps.numeric {
+                OrderStrategy::MissingCompare
+            } else if storage == ResultType::String && t.ty != scalars::Ipv4.type {
+                OrderStrategy::Direct
+            } else {
+                OrderStrategy::Unsupported
+            }
+        }
+    }
 };
