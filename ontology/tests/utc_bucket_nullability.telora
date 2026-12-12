@@ -106,7 +106,7 @@ type CheckedColumn = struct {
     name: String,
     type: intent::ResultType,
     logical: String,
-    nullable: Bool
+    nullable: Bool, wire_encoding: Option(String)
 };
 
 def parse: Fn(String) -> Value = fn(text) {
@@ -177,7 +177,7 @@ def expect_column: Fn(
     String,
     Bool
 ) -> Bool = fn(columns, storage, logical, nullable) {
-    columns == [{name: "value", type: storage, logical, nullable}.ty!(CheckedColumn)]
+    columns == [{name: "value", type: storage, logical, nullable, wire_encoding: None}.ty!(CheckedColumn)]
 };
 
 # (a) 根表非空 DateTimeUtc 的 utc_bucket_view：Contract 与 transform 均为 non-null
@@ -185,7 +185,7 @@ pub def root_nonnull_datetime_utc_bucket_stays_nonnull: test::Test = verify(
     fn() {
         let member = contract_member("samples", "ts_day");
         let columns = transform(
-            `{"intent":{"root":"s","nodes":[{"id":"s","dataset":"lab::samples"}],"steps":[{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"value","value":{"kind":"member","node":"s","member":"\{member.symbol}"}}]}},{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"value"}}]}},{"id":"t","kind":"take","body":{"count":5}}]}}`
+            `{"intent":{"source":{"kind":"scan","root":"s","nodes":[{"id":"s","dataset":"lab::samples"}]},"steps":[{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"value","value":{"kind":"member","node":"s","member":"\{member.symbol}"}}]}},{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"value"}}]}},{"id":"t","kind":"take","body":{"count":5}}]}}`
         );
         !member.nullable && member.storage == intent::ResultType::DateTimeUtc && member.logical == "DateTimeUtc" && expect_column(
             columns,
@@ -201,11 +201,11 @@ pub def root_nonnull_datetime_utc_bucket_rejects_is_some: test::Test = test::sho
     fn() {
         let member = contract_member("samples", "ts_day");
         transform(
-            `{"intent":{"root":"s","nodes":[{"id":"s","dataset":"lab::samples"}],"steps":[{"id":"f","kind":"filter","body":{"kind":"call","name":"is_some","args":[{"kind":"member","node":"s","member":"\{member.symbol}"}]}},{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"value","value":{"kind":"member","node":"s","member":"\{member.symbol}"}}]}},{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"value"}}]}},{"id":"t","kind":"take","body":{"count":5}}]}}`
+            `{"intent":{"source":{"kind":"scan","root":"s","nodes":[{"id":"s","dataset":"lab::samples"}]},"steps":[{"id":"f","kind":"filter","body":{"kind":"call","name":"is_some","args":[{"kind":"member","node":"s","member":"\{member.symbol}"}]}},{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"value","value":{"kind":"member","node":"s","member":"\{member.symbol}"}}]}},{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"value"}}]}},{"id":"t","kind":"take","body":{"count":5}}]}}`
         );
         ()
     },
-    "null filter requires an optional dimension member"
+    "null test requires Option(T)"
 );
 
 # (b) INNER JOIN（Many0/One 非可选路径）上的非空 DateTimeUtc utc_bucket_view 保持 nullable: false
@@ -214,7 +214,7 @@ pub def inner_join_nonnull_datetime_utc_bucket_stays_nonnull: test::Test = verif
         let rel = relation_symbol("inner_device");
         let member = contract_member("devices", "created_day");
         let columns = transform(
-            `{"intent":{"root":"s","nodes":[{"id":"s","dataset":"lab::samples"},{"id":"d","dataset":"lab::devices"}],"steps":[{"id":"c","kind":"connect","body":{"relation":"\{rel}","from":"s","to":"d"}},{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"value","value":{"kind":"member","node":"d","member":"\{member.symbol}"}}]}},{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"value"}}]}},{"id":"t","kind":"take","body":{"count":5}}]}}`
+            `{"intent":{"source":{"kind":"scan","root":"s","nodes":[{"id":"s","dataset":"lab::samples"},{"id":"d","dataset":"lab::devices"}]},"steps":[{"id":"c","kind":"connect","body":{"relation":"\{rel}","from":"s","to":"d"}},{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"value","value":{"kind":"member","node":"d","member":"\{member.symbol}"}}]}},{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"value"}}]}},{"id":"t","kind":"take","body":{"count":5}}]}}`
         );
         !member.nullable && expect_column(
             columns,
@@ -231,7 +231,7 @@ pub def left_join_datetime_utc_bucket_elevates_nullable_and_allows_is_some: test
         let rel = relation_symbol("left_device");
         let member = contract_member("devices", "created_day");
         let columns = transform(
-            `{"intent":{"root":"s","nodes":[{"id":"s","dataset":"lab::samples"},{"id":"d","dataset":"lab::devices"}],"steps":[{"id":"c","kind":"connect","body":{"relation":"\{rel}","from":"s","to":"d"}},{"id":"f","kind":"filter","body":{"kind":"call","name":"is_some","args":[{"kind":"member","node":"d","member":"\{member.symbol}"}]}},{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"value","value":{"kind":"member","node":"d","member":"\{member.symbol}"}}]}},{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"value"}}]}},{"id":"t","kind":"take","body":{"count":5}}]}}`
+            `{"intent":{"source":{"kind":"scan","root":"s","nodes":[{"id":"s","dataset":"lab::samples"},{"id":"d","dataset":"lab::devices"}]},"steps":[{"id":"c","kind":"connect","body":{"relation":"\{rel}","from":"s","to":"d"}},{"id":"f","kind":"filter","body":{"kind":"call","name":"is_some","args":[{"kind":"member","node":"d","member":"\{member.symbol}"}]}},{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"value","value":{"kind":"member","node":"d","member":"\{member.symbol}"}}]}},{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"value"}}]}},{"id":"t","kind":"take","body":{"count":5}}]}}`
         );
         !member.nullable && expect_column(
             columns,
@@ -247,7 +247,7 @@ pub def optional_datetime_utc_bucket_is_nullable: test::Test = verify(
     fn() {
         let member = contract_member("samples", "opt_ts_day");
         let columns = transform(
-            `{"intent":{"root":"s","nodes":[{"id":"s","dataset":"lab::samples"}],"steps":[{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"value","value":{"kind":"member","node":"s","member":"\{member.symbol}"}}]}},{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"value"}}]}},{"id":"t","kind":"take","body":{"count":5}}]}}`
+            `{"intent":{"source":{"kind":"scan","root":"s","nodes":[{"id":"s","dataset":"lab::samples"}]},"steps":[{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"value","value":{"kind":"member","node":"s","member":"\{member.symbol}"}}]}},{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"value"}}]}},{"id":"t","kind":"take","body":{"count":5}}]}}`
         );
         member.nullable && expect_column(
             columns,
@@ -263,7 +263,7 @@ pub def epoch_millis_utc_bucket_is_nullable: test::Test = verify(
     fn() {
         let member = contract_member("samples", "epoch_day");
         let columns = transform(
-            `{"intent":{"root":"s","nodes":[{"id":"s","dataset":"lab::samples"}],"steps":[{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"value","value":{"kind":"member","node":"s","member":"\{member.symbol}"}}]}},{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"value"}}]}},{"id":"t","kind":"take","body":{"count":5}}]}}`
+            `{"intent":{"source":{"kind":"scan","root":"s","nodes":[{"id":"s","dataset":"lab::samples"}]},"steps":[{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"value","value":{"kind":"member","node":"s","member":"\{member.symbol}"}}]}},{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"value"}}]}},{"id":"t","kind":"take","body":{"count":5}}]}}`
         );
         member.nullable && expect_column(
             columns,

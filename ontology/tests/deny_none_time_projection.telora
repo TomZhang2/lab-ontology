@@ -35,6 +35,8 @@ type Kind = struct {
 type Device = struct {
     @g::exact("id")
     id: String,
+    @g::exact("active")
+    active: Bool,
     @g::exact("direct_opt")
     direct_opt: Option(String),
     @g::field_view(
@@ -205,11 +207,11 @@ def verify_both_dialects: Fn(String, String, Bool, intent::ResultType, String, O
 };
 
 def single_node_intent: Fn(String, String) -> String = fn(col_name, expr_json) {
-    `{"root":"d","nodes":[{"id":"d","dataset":"lab::device"}],"steps":[{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"id","value":{"kind":"member","node":"d","member":"id"}},{"name":"\{col_name}","value":\{expr_json}}]}},{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"id"}}]}},{"id":"t","kind":"take","body":{"count":10}}]}`
+    `{"source":{"kind":"scan","root":"d","nodes":[{"id":"d","dataset":"lab::device"}]},"steps":[{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"id","value":{"kind":"member","node":"d","member":"id"}},{"name":"\{col_name}","value":\{expr_json}}]}},{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"id"}}]}},{"id":"t","kind":"take","body":{"count":10}}]}`
 };
 
 def joined_kind_intent: Fn(String, String) -> String = fn(col_name, expr_json) {
-    `{"root":"d","nodes":[{"id":"d","dataset":"lab::device"},{"id":"k","dataset":"lab::kind"}],"steps":[{"id":"c","kind":"connect","body":{"relation":"lab::relations::device_kind","from":"d","to":"k"}},{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"id","value":{"kind":"member","node":"d","member":"id"}},{"name":"\{col_name}","value":\{expr_json}}]}},{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"id"}}]}},{"id":"t","kind":"take","body":{"count":10}}]}`
+    `{"source":{"kind":"scan","root":"d","nodes":[{"id":"d","dataset":"lab::device"},{"id":"k","dataset":"lab::kind"}]},"steps":[{"id":"c","kind":"connect","body":{"relation":"lab::relations::device_kind","from":"d","to":"k"}},{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"id","value":{"kind":"member","node":"d","member":"id"}},{"name":"\{col_name}","value":\{expr_json}}]}},{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"id"}}]}},{"id":"t","kind":"take","body":{"count":10}}]}`
 };
 
 def expr_calendar_epoch: String = r#"{"kind":"calendar_bucket","value":{"kind":"to_datetime_utc","value":{"kind":"member","node":"d","member":"epoch_opt"}},"unit":"Day","timeZone":{"kind":"parameter","index":0,"input_type":"String","nullable":false,"logical":"TimeZone"}}"#;
@@ -337,14 +339,22 @@ pub def plain_time_projections_without_deny_none_preserve_nullable: test::Test =
     }
 );
 
+pub def truncate_per_rejects_unbounded_partition_keys: test::Test = test::should_fail_with(
+    fn() {
+        transform_with("Sqlite", r#"{"source":{"kind":"scan","root":"d","nodes":[{"id":"d","dataset":"lab::device"}]},"steps":[{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"id","value":{"kind":"member","node":"d","member":"id"}},{"name":"ts","value":{"kind":"member","node":"d","member":"ts_opt"}}]}},{"id":"r","kind":"top_per","body":{"keys":["id"],"terms":[{"direction":"Desc","column":"ts"}],"count":1,"count_rows":true}},{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Desc","value":{"kind":"output","name":"ts"}}]}},{"id":"t","kind":"take","body":{"count":50}}]}"#);
+        ()
+    }, "truncate_per requires a proven partition count bound"
+);
+
 pub def remote_top_per_accepts_ungrouped_time_projection: test::Test = test::should_ok(fn() {
-    let request = r#"{"root":"d","nodes":[{"id":"d","dataset":"lab::device"}],"steps":[{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"id","value":{"kind":"member","node":"d","member":"id"}},{"name":"ts","value":{"kind":"member","node":"d","member":"ts_opt"}}]}},{"id":"r","kind":"top_per","body":{"keys":["id"],"terms":[{"direction":"Desc","column":"ts"}],"count":1}},{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Desc","value":{"kind":"output","name":"ts"}}]}},{"id":"t","kind":"take","body":{"count":50}}]}"#;
+    let request = r#"{"source":{"kind":"scan","root":"d","nodes":[{"id":"d","dataset":"lab::device"}]},"steps":[{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"id","value":{"kind":"member","node":"d","member":"id"}},{"name":"ts","value":{"kind":"member","node":"d","member":"ts_opt"}}]}},{"id":"r","kind":"top_per","body":{"keys":["id"],"terms":[{"direction":"Desc","column":"ts"}],"count":1}},{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Desc","value":{"kind":"output","name":"ts"}}]}},{"id":"t","kind":"take","body":{"count":50}}]}"#;
     array::fold(["Sqlite", "Postgres", "Uql"], (), fn(state, dialect) {
         let sql = sql_of(transform_with(dialect, request));
         assert_true(string::contains(sql, "row_number() OVER (PARTITION BY"), sql);
         assert_true(!string::contains(sql, "GROUP BY"), sql);
         let counted = string::replace(request, `"count":1`, `"count":1,"count_rows":true`);
-        let result = transform_with(dialect, counted);
+        let bounded = string::replace(counted, `"member":"id"`, `"member":"active"`);
+        let result = transform_with(dialect, bounded);
         let sql = sql_of(result);
         assert_true(string::contains(sql, "count(*) OVER (PARTITION BY"), sql);
         assert_true(string::contains(sql, "partition_total_count"), sql);

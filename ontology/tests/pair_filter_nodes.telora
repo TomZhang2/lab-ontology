@@ -162,7 +162,7 @@ def verify: Fn(Fn() -> Bool) -> test::Test = fn(check) {
 };
 
 def pair_intent: Fn(String, String) -> String = fn(filters_json, order_json) {
-    `{"root":"l","pair":{"left":"l","right":"r"},"nodes":[{"id":"l","dataset":"lab::reading"},{"id":"r","dataset":"lab::reading"}],"steps":[
+    `{"source":{"kind":"scan","root":"l","pair":{"left":"l","right":"r"},"nodes":[{"id":"l","dataset":"lab::reading"},{"id":"r","dataset":"lab::reading"}]},"steps":[
         {"id":"gl","kind":"group_by_identity","body":{"node":"l"}},
         {"id":"gr","kind":"group_by_identity","body":{"node":"r"}},
         \{filters_json}

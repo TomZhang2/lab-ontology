@@ -255,10 +255,10 @@ def verify: Fn(Fn() -> Bool) -> test::Test = fn(check) {
 };
 def cast_union_query: Fn(String, String) -> Value = fn(target, order_terms) {
     let branch = fn(dataset: String) {
-        `{"root":"a","nodes":[{"id":"a","dataset":"\{dataset}"}],"steps":[{"id":"cast","kind":"cast_as","body":{"target":"\{target}"}},{"id":"project","kind":"project","body":{"kind":"record","fields":[{"name":"id","value":{"kind":"output","name":"device_id"}},{"name":"name","value":{"kind":"output","name":"name"}},{"name":"ip","value":{"kind":"output","name":"ip"}},{"name":"kind","value":{"kind":"output","name":"_kind"}}]}}]} `
+        `{"source":{"kind":"scan","root":"a","nodes":[{"id":"a","dataset":"\{dataset}"}]},"steps":[{"id":"cast","kind":"cast_as","body":{"target":"\{target}"}},{"id":"project","kind":"project","body":{"kind":"record","fields":[{"name":"id","value":{"kind":"output","name":"device_id"}},{"name":"name","value":{"kind":"output","name":"name"}},{"name":"ip","value":{"kind":"output","name":"ip"}},{"name":"kind","value":{"kind":"output","name":"_kind"}}]}}]} `
     };
     parse(
-        `{"intent":{"root":"a","nodes":[],"branches":[\{branch("lab::device_alpha")},\{branch("lab::device_beta")}],"steps":[{"id":"order","kind":"order_by","body":{"terms":[\{order_terms}]}},{"id":"take","kind":"take","body":{"count":5}}]}}`
+        `{"intent":{"source":{"kind":"union_all","inputs":[\{branch("lab::device_alpha")},\{branch("lab::device_beta")}]},"steps":[{"id":"order","kind":"order_by","body":{"terms":[\{order_terms}]}},{"id":"take","kind":"take","body":{"count":5}}]}}`
     )
 };
 def plain_member: Fn(String) -> String = fn(id) {
@@ -269,9 +269,9 @@ def plain_member: Fn(String) -> String = fn(id) {
     }
 };
 def plain_union_query: Fn(String, String) -> Value = fn(member, output_name) {
-    let branch = `{"root":"r","nodes":[{"id":"r","dataset":"lab::plain_item"}],"steps":[{"id":"project","kind":"project","body":{"kind":"record","fields":[{"name":"\{output_name}","value":{"kind":"member","node":"r","member":"\{member}"}}]}}]}`;
+    let branch = `{"source":{"kind":"scan","root":"r","nodes":[{"id":"r","dataset":"lab::plain_item"}]},"steps":[{"id":"project","kind":"project","body":{"kind":"record","fields":[{"name":"\{output_name}","value":{"kind":"member","node":"r","member":"\{member}"}}]}}]}`;
     parse(
-        `{"intent":{"root":"r","nodes":[],"branches":[\{branch},\{branch}],"steps":[{"id":"order","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"\{output_name}"}}]}},{"id":"take","kind":"take","body":{"count":5}}]}}`
+        `{"intent":{"source":{"kind":"union_all","inputs":[\{branch},\{branch}]},"steps":[{"id":"order","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"\{output_name}"}}]}},{"id":"take","kind":"take","body":{"count":5}}]}}`
     )
 };
 
@@ -428,9 +428,9 @@ def metric_member: Fn(String) -> String = fn(id) {
     }
 };
 def metric_union_sum_query: Fn(String, String) -> Value = fn(member, dialect) {
-    let branch = `{"root":"m","nodes":[{"id":"m","dataset":"lab::metric_item"}],"steps":[{"id":"project","kind":"project","body":{"kind":"record","fields":[{"name":"val","value":{"kind":"member","node":"m","member":"\{member}"}}]}}]}`;
+    let branch = `{"source":{"kind":"scan","root":"m","nodes":[{"id":"m","dataset":"lab::metric_item"}]},"steps":[{"id":"project","kind":"project","body":{"kind":"record","fields":[{"name":"val","value":{"kind":"member","node":"m","member":"\{member}"}}]}}]}`;
     parse(
-        `{"dialect":"\{dialect}","intent":{"root":"m","nodes":[],"branches":[\{branch},\{branch}],"steps":[{"id":"g","kind":"group_by","body":{"kind":"record","fields":[]}},{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"total","value":{"kind":"call","name":"sum","args":[{"kind":"output","name":"val"}]}}]}}]}}`
+        `{"dialect":"\{dialect}","intent":{"source":{"kind":"union_all","inputs":[\{branch},\{branch}]},"steps":[{"id":"g","kind":"group_by","body":{"kind":"record","fields":[]}},{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"total","value":{"kind":"call","name":"sum","args":[{"kind":"output","name":"val"}]}}]}}]}}`
     )
 };
 def first_column_nullable: Fn(Value) -> Bool = fn(checked) {
@@ -511,7 +511,7 @@ pub def quantity_without_compare_publishes_unorderable: test::Test = verify(
 pub def quantity_without_compare_rejects_single_table_order: test::Test = test::should_fail_with(
     fn() {
         let single_intent = parse(
-            `{"intent":{"root":"m","nodes":[{"id":"m","dataset":"lab::metric_item"}],"steps":[{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"v","value":{"kind":"member","node":"m","member":"\{sum_only_symbol}"}}]}},{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"v"}}]}},{"id":"t","kind":"take","body":{"count":5}}]}}`
+            `{"intent":{"source":{"kind":"scan","root":"m","nodes":[{"id":"m","dataset":"lab::metric_item"}]},"steps":[{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"v","value":{"kind":"member","node":"m","member":"\{sum_only_symbol}"}}]}},{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"v"}}]}},{"id":"t","kind":"take","body":{"count":5}}]}}`
         );
         p::dispatch(metric_program, request("transform", single_intent))
     },
@@ -519,9 +519,9 @@ pub def quantity_without_compare_rejects_single_table_order: test::Test = test::
 );
 pub def quantity_without_compare_rejects_union_order: test::Test = test::should_fail_with(
     fn() {
-        let branch = `{"root":"m","nodes":[{"id":"m","dataset":"lab::metric_item"}],"steps":[{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"v","value":{"kind":"member","node":"m","member":"\{sum_only_symbol}"}}]}}]}`;
+        let branch = `{"source":{"kind":"scan","root":"m","nodes":[{"id":"m","dataset":"lab::metric_item"}]},"steps":[{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"v","value":{"kind":"member","node":"m","member":"\{sum_only_symbol}"}}]}}]}`;
         let union_intent = parse(
-            `{"intent":{"root":"m","nodes":[],"branches":[\{branch},\{branch}],"steps":[{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"v"}}]}},{"id":"t","kind":"take","body":{"count":5}}]}}`
+            `{"intent":{"source":{"kind":"union_all","inputs":[\{branch},\{branch}]},"steps":[{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"v"}}]}},{"id":"t","kind":"take","body":{"count":5}}]}}`
         );
         p::dispatch(metric_program, request("transform", union_intent))
     },
@@ -529,7 +529,7 @@ pub def quantity_without_compare_rejects_union_order: test::Test = test::should_
 );
 
 def grouped_union: Fn(String, String) -> Value = fn(first, second) {
-    parse(`{"intent":{"root":"a","nodes":[],"branches":[\{first},\{second}],"steps":[{"id":"g","kind":"group_by","body":{"kind":"record","fields":[{"name":"kind","value":{"kind":"output","name":"kind"}}]}},{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"kind","value":{"kind":"output","name":"kind"}}]}}]}}`)
+    parse(`{"intent":{"source":{"kind":"union_all","inputs":[\{first},\{second}]},"steps":[{"id":"g","kind":"group_by","body":{"kind":"record","fields":[{"name":"kind","value":{"kind":"output","name":"kind"}}]}},{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"kind","value":{"kind":"output","name":"kind"}}]}}]}}`)
 };
 
 def has_group_bound: Fn(Value, Int) -> Bool = fn(result, bound) {
@@ -542,7 +542,7 @@ def has_group_bound: Fn(Value, Int) -> Bool = fn(result, bound) {
 pub def plain_union_groups_on_closed_enum_without_limit: test::Test = verify(fn() {
     let member = plain_member("kind");
     let branch = fn(value: String) {
-        `{"root":"a","nodes":[{"id":"a","dataset":"lab::plain_item"}],"steps":[{"id":"project","kind":"project","body":{"kind":"record","fields":[{"name":"kind","value":\{value}}]}}]}`
+        `{"source":{"kind":"scan","root":"a","nodes":[{"id":"a","dataset":"lab::plain_item"}]},"steps":[{"id":"project","kind":"project","body":{"kind":"record","fields":[{"name":"kind","value":\{value}}]}}]}`
     };
     let value = `{"kind":"member","node":"a","member":"\{member}"}`;
     let required = branch(`{"kind":"call","name":"deny_none","args":[\{value}]}`);
@@ -553,6 +553,6 @@ pub def plain_union_groups_on_closed_enum_without_limit: test::Test = verify(fn(
 });
 
 pub def cast_union_counts_repeated_variant_once: test::Test = verify(fn() {
-    let branch = r#"{"root":"a","nodes":[{"id":"a","dataset":"lab::device_alpha"}],"steps":[{"id":"cast","kind":"cast_as","body":{"target":"lab::OrderedDeviceBase"}},{"id":"project","kind":"project","body":{"kind":"record","fields":[{"name":"kind","value":{"kind":"output","name":"_kind"}}]}}]}"#;
+    let branch = r#"{"source":{"kind":"scan","root":"a","nodes":[{"id":"a","dataset":"lab::device_alpha"}]},"steps":[{"id":"cast","kind":"cast_as","body":{"target":"lab::OrderedDeviceBase"}},{"id":"project","kind":"project","body":{"kind":"record","fields":[{"name":"kind","value":{"kind":"output","name":"_kind"}}]}}]}"#;
     has_group_bound(p::dispatch(ordered_program, request("transform", grouped_union(branch, branch))), 1)
 });

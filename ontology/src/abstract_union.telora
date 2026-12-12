@@ -1,0 +1,83 @@
+use std::array as array;
+use std::codec as codec;
+use std::value::{Value};
+
+pub type AbstractDatasetUnionMember = struct {
+    dataset: String,
+    fields: Array((String, String)),
+    constants: Array((String, String))
+};
+pub type AbstractDatasetUnionRelationMember = struct { dataset: String, relation: Option(String), absent: Option(Bool) };
+pub type AbstractDatasetUnionRelation = struct {
+    symbol: String,
+    peer: String,
+    members: Array(AbstractDatasetUnionRelationMember)
+};
+pub type AbstractDatasetUnion = struct {
+    id: String,
+    all: String,
+    rowType: String,
+    description: String,
+    names: Array(String),
+    datasets: Array(String),
+    members: Array(AbstractDatasetUnionMember),
+    relations: Array(AbstractDatasetUnionRelation)
+};
+# The host binds source names and numbers predicates in postorder. Decisions
+# refer to those indices so a residual expression keeps its original location.
+type Test = struct { op: String, field: String, choices: Array(String), lhs: Int, rhs: Int };
+type Edge = struct { symbol: String, retain_absent: Bool };
+type Request = struct { id: String, datasets: Array(String), tests: Array(Test), roots: Array(Int), edges: Array(Edge) };
+type Decision = struct { index: Int, literal: Option(Bool) };
+type Branch = struct {
+    dataset: String, decisions: Array(Decision), empty: Bool,
+    edges: Array(Option(AbstractDatasetUnionRelationMember)), retain: Bool
+};
+
+def specialize: Fn(AbstractDatasetUnionMember, Array(Test)) -> Array(Decision) = fn(member, tests) {
+    array::fold(array::enumerate(tests), [].ty!(Array(Decision)), fn(done, entry) {
+        let test = entry.1;
+        let residual = {index: entry.0, literal: None}.ty!(Decision);
+        let decision = if test.op == "&&" || test.op == "||" {
+            let left = done[test.lhs];
+            let right = done[test.rhs];
+            let neutral = Some(test.op == "&&");
+            if left.literal == neutral { right }
+            else if right.literal == neutral { left }
+            else if left.literal != None && right.literal != None { left }
+            else { residual }
+        } else if test.op == "==" || test.op == "!=" || test.op == "in" {
+            match array::find(member.constants, fn(pair) { pair.0 == test.field }) {
+                None => residual,
+                Some(pair) => {
+                    let matched = array::any(test.choices, fn(choice) { choice == pair.1 });
+                    residual <~ {literal: Some(matched != (test.op == "!="))}
+                }
+            }
+        } else { residual };
+        array::push(done, decision)
+    })
+};
+
+pub def expand: Fn(Array(AbstractDatasetUnion), Value) -> Value = fn(unions, input) {
+    let request = codec::decode@[Request](input).unwrap!();
+    let union = match array::find(unions, fn(u) { u.id == request.id }) { Some(x) => x, None => fail!("unpublished abstract union member or relation", input) };
+    let relations = array::map(request.edges, fn(edge) {
+        match array::find(union.relations, fn(r) { r.symbol == edge.symbol }) { Some(x) => x, None => fail!("unpublished abstract union member or relation", input) }
+    });
+    codec::encode(array::map(request.datasets, fn(dataset) {
+        let member = match array::find(union.members, fn(m) { m.dataset == dataset }) { Some(x) => x, None => fail!("unpublished abstract union member or relation", input) };
+        let decisions = specialize(member, request.tests);
+        let empty = array::any(request.roots, fn(root) { decisions[root].literal == Some(False) });
+        let edges = array::map(relations, fn(r) {
+            array::find(r.members, fn(mapping) { mapping.dataset == dataset })
+        });
+        let excluded = array::any(array::enumerate(edges), fn(pair) {
+            match pair.1 {
+                None => False,
+                Some(mapping) => mapping.absent == Some(True) && !request.edges[pair.0].retain_absent
+            }
+        });
+        {dataset, decisions, empty, edges, retain: !empty && !excluded}.ty!(Branch)
+    }))
+};

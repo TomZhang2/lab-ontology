@@ -207,27 +207,7 @@ def input_declarations: Array((String, typed_query::TypeRef)) = [
     )
 ];
 
-type AbstractDatasetUnionMember = struct {
-    dataset: String,
-    fields: Array((String, String)),
-    constants: Array((String, String))
-};
-type AbstractDatasetUnionRelationMember = struct { dataset: String, relation: Option(String), absent: Option(Bool) };
-type AbstractDatasetUnionRelation = struct {
-    symbol: String,
-    peer: String,
-    members: Array(AbstractDatasetUnionRelationMember)
-};
-type AbstractDatasetUnion = struct {
-    id: String,
-    all: String,
-    rowType: String,
-    description: String,
-    names: Array(String),
-    datasets: Array(String),
-    members: Array(AbstractDatasetUnionMember),
-    relations: Array(AbstractDatasetUnionRelation)
-};
+use ontology::abstract_union::{AbstractDatasetUnion, AbstractDatasetUnionMember, AbstractDatasetUnionRelationMember, expand};
 def device_all: AbstractDatasetUnion = {
     id: "ic::DeviceBase::ALL",
     all: "ic::DeviceBase::ALL",
@@ -481,6 +461,7 @@ def program: publication::Program = publication::stage_with_knowledge(
     ],
     virtual_subdatasets
 );
+type ModelRequest = struct { method: String, input: Value };
 type ModelService = struct {
     program: publication::Program
 };
@@ -489,7 +470,10 @@ impl service::TransformService for ModelService {
         {program}.ty!(Self)
     },
     transform: fn(self, input) {
-        publication::dispatch(self.program, input)
+        let request = codec::decode@[ModelRequest](input).unwrap!();
+        if request.method == "expand_union" {
+            expand([device_all, cpu_all], request.input)
+        } else { publication::dispatch(self.program, input) }
     },
 };
 @service::collection

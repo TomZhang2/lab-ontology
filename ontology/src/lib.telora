@@ -15,6 +15,7 @@ pub mod knowledge_policy;
 pub mod preparation;
 pub mod publication;
 pub mod virtual_subdatasets;
+pub mod abstract_union;
 pub mod field_type_info;
 pub mod js_codec;
 pub mod typed_query;
