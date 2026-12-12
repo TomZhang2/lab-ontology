@@ -3522,7 +3522,21 @@ def check_plan_internal: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(
             fail!("query step identities must be nonempty and unique", step.body)
         } else { array::push(ids, step.id) }
     });
-    let request = authored;
+    # Select the requested one-based position on the ordered relation. The
+    # physical limit is one, independent of how many earlier rows are skipped.
+    let ordinal = array::find(authored.steps, fn(s) { s.kind == "nth" });
+    let request = match ordinal {
+        None => authored,
+        Some(op) => {
+            let n = array::length(authored.steps);
+            if n < 2 || authored.steps[n - 1].id != op.id || authored.steps[n - 2].kind != "order_by" {
+                fail!("nth requires an immediately preceding order_by and must end the relation", op.body)
+            } else { () };
+            authored <~ {steps: array::map(authored.steps, fn(s) {
+                if s.id == op.id { s <~ {kind: "take", body: codec::encode({count: 1}.ty!(Take))} } else { s }
+            })}
+        }
+    };
     let dialect = match envelope.dialect { Some(d) => d, None => typed::Dialect::Sqlite };
     let postgres = envelope.dialect == Some(typed::Dialect::Postgres);
     let uql = envelope.dialect == Some(typed::Dialect::Uql);
@@ -3531,7 +3545,7 @@ def check_plan_internal: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(
     } else {
         fn(name) { `"\{name}"` }
     };
-    match request.branches {
+    let checked_plan = match request.branches {
         None => {
             let size = array::length(request.steps);
             let count_step = match array::get(request.steps, size - 1) {
@@ -3947,6 +3961,18 @@ def check_plan_internal: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(
             let planned = finish_projected(union_plan, request.steps, regroup, payload.profile, dialect, published_types, quote, catalog);
             finish(planned)
             }
+            }
+        }
+    };
+    match ordinal {
+        None => checked_plan,
+        Some(op) => {
+            let position = codec::decode@[Take](op.body).unwrap!().count;
+            if position < 1 { fail!("nth requires a positive position", op.body) } else { () };
+            let skip = position - 1;
+            match checked_plan {
+                CheckedPlan::Leaf(c) => CheckedPlan::Leaf(c <~ {leaf: c.leaf <~ {sql: `\{c.leaf.sql} OFFSET \{skip}`}}),
+                CheckedPlan::Composed(c) => CheckedPlan::Composed(c <~ {template: c.template <~ {sql: `\{c.template.sql} OFFSET \{skip}`}})
             }
         }
     }
