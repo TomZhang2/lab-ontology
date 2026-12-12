@@ -18,7 +18,7 @@ test('portable capability pack replays on pure sqlite without shims', async () =
     assert.equal(portableReport.passed, true);
     assert.deepEqual(
         portableReport.skippedRules,
-        ['null_safe_group_alignment', 'joined_groups_ranked_ratio', 'temporal_restatement_bindings']
+        ['null_safe_group_alignment', 'joined_groups_ranked_ratio', 'temporal_restatement_bindings', 'checked_parse_unsigned_text']
     );
     assert.equal(portableReport.invariants.ok, true);
     assert.equal((await replay(load('filtered-count.json'), sqlite)).passed, true);
@@ -31,22 +31,22 @@ test('full capability pack replays on explicit sqlite-uql-shim adapter without T
     assert.equal(report.invariants.ok, true);
 });
 
-test('verification matrix and audit registry summarize 8 domains and 16 executable rules', () => {
+test('verification matrix and audit registry summarize 8 domains and 17 executable rules', () => {
     assert.deepEqual(summarizeMatrix(pack), {
         version: 4,
-        totalProbes: 23,
-        totalRules: 16,
-        byProfile: { portable: 13, onequery_native: 3 },
-        byStage: { dialect_rewrite: 6, ast_lowering: 3, engine_primitive: 7 },
-        bySemantics: { executable_model: 16 }
+        totalProbes: 24,
+        totalRules: 17,
+        byProfile: { portable: 13, onequery_native: 4 },
+        byStage: { dialect_rewrite: 6, ast_lowering: 4, engine_primitive: 7 },
+        bySemantics: { executable_model: 17 }
     });
 
     const audit = buildAuditMatrix();
     assert.deepEqual(audit.totals, {
         domains: 8,
-        capabilityProbes: 23,
-        capabilityRules: 16,
-        executableSemanticRules: 16,
+        capabilityProbes: 24,
+        capabilityRules: 17,
+        executableSemanticRules: 17,
         counterexampleDefects: 6,
         rejectionParityChecks: 1,
         totalDefects: 7

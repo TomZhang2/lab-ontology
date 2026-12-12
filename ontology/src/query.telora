@@ -32,6 +32,7 @@ type UtcBucketSpec = struct {
     encoding: UtcBucketEncoding
 };
 
+type CheckedParseKind = enum { NonNegativeInt };
 type ScalarFunction = enum {
     Substr,
     Instr,
@@ -40,7 +41,7 @@ type ScalarFunction = enum {
     # Case-sensitive matching; portable callers use the documented common subset.
     # SQLite executors must register regexp(pattern, value), preserving NULL.
     RegexMatch,
-    ParseCapacityMb,
+    CheckedParse(CheckedParseKind),
     If,
     Add,
     Sub,
@@ -1184,7 +1185,7 @@ def scalar_arity_ok: Fn(ScalarFunction, Array(Expr)) -> Bool = fn(function, args
         ScalarFunction::Instr => len == 2,
         ScalarFunction::BinaryText => len == 1,
         ScalarFunction::RegexMatch => len == 2,
-        ScalarFunction::ParseCapacityMb => len == 1,
+        ScalarFunction::CheckedParse(_) => len == 1,
         ScalarFunction::If => len == 3,
         ScalarFunction::Add => len == 2,
         ScalarFunction::Sub => len == 2,
@@ -4874,6 +4875,7 @@ pub use self::{
     ScalarFunction,
     UtcBucketUnit,
     UtcBucketEncoding,
+    CheckedParseKind,
     UtcBucketSpec,
     ScalarCall,
     Expr,

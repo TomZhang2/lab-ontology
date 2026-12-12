@@ -30,11 +30,12 @@ type BucketInput = struct {
     unit: qb::UtcBucketUnit,
     encoding: qb::UtcBucketEncoding
 };
+type CheckedParseInput = struct { input: Node, kind: qb::CheckedParseKind };
 type Node = enum {
     Column(Column),
     Seconds(Node),
     Ipv4(Node),
-    ParseCapacityMb(Node),
+    CheckedParse(CheckedParseInput),
     NullIf((Node, qb::Val)),
     UtcBucket(BucketInput),
     Rate(RateInputs),
@@ -819,9 +820,9 @@ def lower: Fn(qb::BuildCtx, qb::Source, Node) -> (qb::BuildCtx, qb::Expr) = fn(c
             let lowered = lower(ctx, source, input);
             edsl::canonical_ipv4_view(lowered.0, lowered.1)
         },
-        Node::ParseCapacityMb(input) => {
-            let lowered = lower(ctx, source, input);
-            (lowered.0, qb::scalar(qb::ScalarFunction::ParseCapacityMb, [lowered.1]))
+        Node::CheckedParse(parse) => {
+            let lowered = lower(ctx, source, parse.input);
+            (lowered.0, qb::scalar(qb::ScalarFunction::CheckedParse(parse.kind), [lowered.1]))
         },
         Node::NullIf((input, sentinel)) => {
             let lowered = lower(ctx, source, input);
@@ -897,6 +898,7 @@ def lower: Fn(qb::BuildCtx, qb::Source, Node) -> (qb::BuildCtx, qb::Expr) = fn(c
 pub use self::{
     Column,
     Node,
+    CheckedParseInput,
     Expr,
     input,
     seconds,
@@ -1315,7 +1317,7 @@ pub use self::{field_view, view};
 # 派生视图也在源字段上声明；局部准备时才绑定实际字段索引。
 type FieldExpressionKind = enum {
     Ipv4,
-    ParseCapacityMb,
+    CheckedParse(qb::CheckedParseKind),
     NullIf(qb::Val),
     UtcBucket((qb::UtcBucketUnit, qb::UtcBucketEncoding))
 };
@@ -1407,25 +1409,33 @@ def null_if_view: for(T) Fn(
     }
 };
 
-def capacity_mb_view: for(Input, Output) Fn(
-    String, TypeOf(Input), TypeOf(Output)
-) -> Fn(property::FieldPropertyCtx, Option(FieldExpressions)) -> FieldExpressions = fn(id, input, value) {
+def checked_parse_view: for(Input, Output) Fn(
+    String, TypeOf(Input), TypeOf(Output), qb::CheckedParseKind
+) -> Fn(property::FieldPropertyCtx, Option(FieldExpressions)) -> FieldExpressions = fn(id, input, value, kind) {
     property_contract::publish_name(id);
-    if representation(input) != String.type || representation(value) != Int.type {
-        fail!("Capacity view requires text input and integer output", id)
+    if representation(input) != String.type || representation(value) != match kind { qb::CheckedParseKind::NonNegativeInt => Int.type } {
+        fail!("Checked parse requires String input and Int output", id)
+    } else if quantity::unit_of(input) != quantity::unit_of(value) {
+        fail!("Checked parse must preserve the input unit", id)
     } else { () };
     fn(ctx, previous) {
         if ctx.ty != input && ctx.ty != Option(Input).type {
-            fail!("Capacity view input type must match the field type", ctx.name)
+            fail!("Checked parse input type must match the field type", ctx.name)
         } else { () };
         let before = match previous { Some(spec) => spec.items, None => [] };
         {
             items: array::push(before, {
                 id, input, value, input_nullable: ctx.ty != input,
-                kind: FieldExpressionKind::ParseCapacityMb, filters: type_filters(value)
+                kind: FieldExpressionKind::CheckedParse(kind), filters: type_filters(value)
             }.ty!(FieldExpression))
         }
     }
+};
+
+def non_negative_int_view: for(Input, Output) Fn(
+    String, TypeOf(Input), TypeOf(Output)
+) -> Fn(property::FieldPropertyCtx, Option(FieldExpressions)) -> FieldExpressions = fn(id, input, value) {
+    checked_parse_view(id, input, value, qb::CheckedParseKind::NonNegativeInt)
 };
 
 def utc_bucket_view: Fn(
@@ -1491,7 +1501,7 @@ def field_expressions_for: Fn(model::PreparedDataset) -> Array(BindingFacts) = f
                         );
                         let node = match view.kind {
                             FieldExpressionKind::Ipv4 => Node::Ipv4(input),
-                            FieldExpressionKind::ParseCapacityMb => Node::ParseCapacityMb(input),
+                            FieldExpressionKind::CheckedParse(kind) => Node::CheckedParse({input, kind}),
                             FieldExpressionKind::NullIf(sentinel) => Node::NullIf((input, sentinel)),
                             FieldExpressionKind::UtcBucket(bucket) => Node::UtcBucket(
                                 {input, unit: bucket.0, encoding: bucket.1}
@@ -1504,7 +1514,7 @@ def field_expressions_for: Fn(model::PreparedDataset) -> Array(BindingFacts) = f
                                 True
                             },
                             FieldExpressionKind::Ipv4 => True,
-                            FieldExpressionKind::ParseCapacityMb => True,
+                            FieldExpressionKind::CheckedParse(_) => True,
                             FieldExpressionKind::NullIf(_) => True,
                         };
                         {
@@ -1542,7 +1552,7 @@ def field_expressions_for: Fn(model::PreparedDataset) -> Array(BindingFacts) = f
         }
     )
 };
-pub use self::{ipv4_view, capacity_mb_view, null_if_view, utc_bucket_view, FieldExpressions, field_expressions_for};
+pub use self::{ipv4_view, checked_parse_view, non_negative_int_view, null_if_view, utc_bucket_view, FieldExpressions, field_expressions_for};
 
 type FieldStatistic = struct {
     group: NumericGroupFacts,

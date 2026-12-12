@@ -111,7 +111,37 @@ type Parameter = struct {
     logical: Option(String),
     literal_false: Option(Bool)
 };
+# Look up only published, authorized, same-source views at the point of failure.
+def subnet_hint: Fn(edsl::PreparedPayload, typed::Dataset, typed::Member, edsl::FilterOp) -> String =
+fn(payload, dataset, member, op) {
+    let source = match array::find(payload.entities, fn(e) { e.id == dataset.id }) {
+        None => None,
+        Some(e) => array::find(payload.dimensions, fn(d) {
+            d.entity == e.index && d.id == member.id && !d.computed
+        })
+    };
+    match source {
+        None => "",
+        Some(origin) => {
+            let candidates = array::filter(dataset.members, fn(candidate) {
+                candidate.kind == "dimension" && candidate.id != member.id &&
+                    typed::supports_filter_operation(candidate.filters, op) &&
+                    array::any(payload.dimensions, fn(d) {
+                        d.entity == origin.entity && d.field == origin.field && d.id == candidate.id &&
+                            d.computed && d.ty == "Ipv4" && d.authorized && d.filterable &&
+                            typed::supports_filter_operation(d.ops, op)
+                    })
+            });
+            if array::length(candidates) == 1 {
+                let view = candidates[0].symbol;
+                `. Same-source IPv4 view: \{view}`
+            } else { "" }
+        }
+    }
+};
+
 type BoundMember = struct {
+    hint: Fn(edsl::FilterOp) -> String,
     filters: Array(edsl::FilterOp),
     node: String,
     id: String,
@@ -201,7 +231,8 @@ def check_parameter: Fn(BoundMember, Parameter, Value) -> () = fn(field, paramet
 def check_operation: Fn(BoundMember, edsl::FilterOp, String, Value) -> () = fn(field, op, name, subject) {
     if field.kind != "dimension" || !typed::supports_filter_operation(field.filters, op) {
         if op == edsl::FilterOp::InSubnet || op == edsl::FilterOp::NotInSubnet {
-            fail!(`\{name} requires an IPv4 dimension supporting subnet filters; got \{field.symbol} (\{field.logical})`, subject)
+            let hint = field.hint(op);
+            fail!(`\{name} requires an IPv4 dimension supporting subnet filters; got \{field.symbol} (\{field.logical})\{hint}`, subject)
         } else {
             fail!(`\{field.symbol} (\{field.logical}) does not support filter \{name}`, subject)
         }
@@ -214,14 +245,14 @@ def aggregate_threshold: Fn(BoundMember, edsl::FilterOp, Value) -> typed::Thresh
     right
 ) {
     if wire_kind(right) != "parameter" {
-        fail!("aggregate threshold requires a parameter on the right")
+        fail!("aggregate threshold requires a parameter on the right", right)
     } else {
         ()
     };
     let parameter = codec::decode@[Parameter](right).unwrap!();
     if parameter.kind != "parameter" || parameter.nullable || parameter.index < 0 {
         fail!(
-            "Nullable filter parameter requires explicit (comparison) |> unwrap_or(False) or True; aggregate thresholds require a nonnullable typed parameter"
+            "aggregate thresholds require a nonnullable typed parameter", right
         )
     } else {
         ()
@@ -239,28 +270,27 @@ def unwrap_or_threshold: Fn(
     Call,
     Binary,
     BoundMember,
-    edsl::FilterOp,
-    Value
-) -> typed::Threshold = fn(call, inner, field, op, body) {
+    edsl::FilterOp
+) -> typed::Threshold = fn(call, inner, field, op) {
     if wire_kind(call.args[1]) != "parameter" {
-        fail!("unwrap_or requires a nullable predicate and a nonnullable Bool fallback")
+        fail!("unwrap_or requires a nullable predicate and a nonnullable Bool fallback", call.args[1])
     } else {
         ()
     };
     let fallback = codec::decode@[Parameter](call.args[1]).unwrap!();
     if fallback.nullable || fallback.input_type != intent::ResultType::Bool || fallback.index < 0 {
-        fail!("unwrap_or predicate fallback must be a nonnullable Bool")
+        fail!("unwrap_or predicate fallback must be a nonnullable Bool", call.args[1])
     } else {
         ()
     };
     # SQL HAVING 会丢弃 UNKNOWN 行，只有字面量 False fallback 与之语义等价。
     if fallback.literal_false != Some(True) {
-        fail!("aggregate threshold unwrap_or requires False fallback", body)
+        fail!("aggregate threshold unwrap_or requires False fallback", call.args[1])
     } else {
         ()
     };
     if !field.nullable {
-        fail!("unwrap_or requires Option(Bool); this predicate is already Bool")
+        fail!("unwrap_or requires Option(Bool); this predicate is already Bool", call.args[0])
     } else {
         ()
     };
@@ -284,7 +314,7 @@ def threshold_expression: Fn(Value, Fn(Value) -> BoundMember, Option(Call)) -> O
                     let field = member(expr.left);
                     if field.kind == "measure" {
                         Some(match wrapper {
-                            Some(call) => unwrap_or_threshold(call, expr, field, op, codec::encode(call)),
+                            Some(call) => unwrap_or_threshold(call, expr, field, op),
                             None => aggregate_threshold(field, op, expr.right)
                         })
                     } else {
@@ -1214,6 +1244,7 @@ def check_leaf: Fn(
                 node: expr.node,
                 id: m.id,
                 symbol: m.symbol,
+                hint: fn(op) { subnet_hint(payload, source_dataset, m, op) },
                 filters: m.filters,
                 kind: m.kind,
                 logical: m.logical,

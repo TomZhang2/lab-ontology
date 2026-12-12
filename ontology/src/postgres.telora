@@ -56,15 +56,18 @@ def utc_bucket_sql: Fn(qb::UtcBucketSpec, String) -> String = fn(spec, value) {
     }
 };
 
+def checked_parse_sql: Fn(qb::CheckedParseKind, String) -> String = fn(kind, value) {
+    match kind {
+        qb::CheckedParseKind::NonNegativeInt => `CASE WHEN \{value} ~ '^[0123456789]{1,19}$' THEN CASE WHEN \{value}::numeric <= 9223372036854775807 THEN \{value}::bigint END END`
+    }
+};
+
 def scalar_sql: Fn(qb::ScalarFunction, Array(String)) -> String = fn(function, parts) {
     match function {
         qb::ScalarFunction::Substr => `substr(\{string::join(parts, ", ")})`,
         qb::ScalarFunction::Instr => `strpos(\{parts[0]}, \{parts[1]})`,
         qb::ScalarFunction::BinaryText => `(\{parts[0]} COLLATE "C")`,
-        qb::ScalarFunction::ParseCapacityMb => do {
-            let value = parts[0];
-            `CASE WHEN \{value} ~ '^[0123456789]{1,19}$' THEN CASE WHEN \{value}::numeric <= 9223372036854775807 THEN \{value}::bigint END END`
-        },
+        qb::ScalarFunction::CheckedParse(kind) => checked_parse_sql(kind, parts[0]),
         qb::ScalarFunction::RegexMatch => `\{parts[0]} ~ \{parts[1]}`,
         qb::ScalarFunction::If => `CASE WHEN \{parts[0]} THEN \{parts[1]} ELSE \{parts[2]} END`,
         qb::ScalarFunction::Add => `(\{parts[0]} + \{parts[1]})`,

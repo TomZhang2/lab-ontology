@@ -1,3 +1,4 @@
+use crate::postgres as postgres;
 use crate::query as qb;
 use crate::uql as uql;
 use crate::ontology as edsl;
@@ -1375,10 +1376,10 @@ def zoned_epoch_case: Case = do {
     );
     {name: "zoned_epoch_day", query: {...rendered, sql: `SELECT \{rendered.sql}`}}.ty!(Case)
 };
-def capacity_sql: qb::Query = scalar_query(qb::ScalarFunction::ParseCapacityMb, [qb::column(source.1, "capacity")]);
+def capacity_sql: qb::Query = scalar_query(qb::ScalarFunction::CheckedParse(qb::CheckedParseKind::NonNegativeInt), [qb::column(source.1, "capacity")]);
 
 pub def capacity_parser_emits_every_input_binding_in_sql_order: test::Test = test::should_ok(fn() {
-    let query = scalar_query(qb::ScalarFunction::ParseCapacityMb, [needle.1]);
+    let query = scalar_query(qb::ScalarFunction::CheckedParse(qb::CheckedParseKind::NonNegativeInt), [needle.1]);
     if placeholder_count(query.sql) == 26 && array::all(query.bindings, fn(value) { value == qb::Val::String("active") }) &&
         array::length(query.bindings) == 26 { () }
     else { fail!("capacity parsing lost an input occurrence", query) }
@@ -1386,7 +1387,7 @@ pub def capacity_parser_emits_every_input_binding_in_sql_order: test::Test = tes
 
 pub def restated_mixed_params_follow_sql_occurrence_order: test::Test = test::should_ok(fn() {
     let text = qb::scalar(qb::ScalarFunction::Substr, [needle.1, qb::Expr::Parameter(4), take.1]);
-    let query = scalar_query(qb::ScalarFunction::ParseCapacityMb, [text]);
+    let query = scalar_query(qb::ScalarFunction::CheckedParse(qb::CheckedParseKind::NonNegativeInt), [text]);
     let expected = array::concat(array::map(edsl::int_range(26), fn(index) {
         [qb::Val::String("active"), qb::Val::Int(2)]
     }));
@@ -1545,4 +1546,13 @@ pub def uql_folds_concrete_ipv4_equality_in_where: test::Test = test::should_ok(
     if !string::contains(query.sql, "REGEXP") {
         fail!("negative comparison must validate the address column", query)
     } else { () }
+});
+
+pub def checked_parse_postgres_guards_numeric_and_bigint_casts: test::Test = test::should_ok(fn() {
+    let parse = qb::ScalarFunction::CheckedParse(qb::CheckedParseKind::NonNegativeInt);
+    let sql = postgres::render_expr_with_context(qb::scalar(parse, [needle.1]), needle.0).sql;
+    if array::length(string::split(sql, " ~ '^[0123456789]{1,19}$' THEN CASE WHEN ")) == 2 &&
+        array::length(string::split(sql, "::numeric <= 9223372036854775807 THEN ")) == 2 &&
+        array::length(string::split(sql, "::bigint END END")) == 2 { () }
+    else { fail!("unguarded checked integer parse", sql) }
 });

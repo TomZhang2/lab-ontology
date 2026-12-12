@@ -55,3 +55,7 @@ SQLite 与 PostgreSQL 消费相同的结构校验 AST。不能用 PG 强制转�
 
 部分项目可能要求先收紧共享语义或修改 SQLite 渲染器，才能准入 PostgreSQL。
 在这些检查可执行且通过前，不得宣称 PostgreSQL 渲染器支持整个公共 AST。本文是验收清单，不是 PG 已获支持的证据。
+
+## CheckedParse(NonNegativeInt)
+
+仅接受 1 至 19 位 ASCII 数字，含前导零，值不超过 9223372036854775807。其他输入与 NULL 一律返回 NULL。SQLite 检查内嵌空字符、GLOB 和二进制字典序，PostgreSQL 在正则检查后按 numeric 比较，UQL 分开检查前 18 位与末位。引入新种类时须分别验证三方言并显式授权。

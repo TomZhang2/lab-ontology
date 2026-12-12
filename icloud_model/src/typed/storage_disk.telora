@@ -65,7 +65,7 @@ type SysStorageDisk = struct {
     role: Option(StorageStorageDiskRole),
     @m::column("totalCapacity")
     @g::filterable("total_capacity")
-    @g::capacity_mb_view("total_capacity_mb", quantity::TextMegabytes.type, DiskCapacity.type)
+    @g::non_negative_int_view("total_capacity_mb", quantity::TextMegabytes.type, DiskCapacity.type)
     @edsl::dimension_description("total_capacity_mb", "存储硬盘容量", "容量以 MB 计，缺失或无法解析为非负整数的值为空。")
     total_capacity: Option(quantity::TextMegabytes),
     @m::column("remainLife")

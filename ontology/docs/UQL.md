@@ -67,3 +67,7 @@ node scripts/check-uql.mjs "$TELORA"
 `uql` 覆盖渲染契约、位置绑定和类型化协议的方言路由；`publication` 覆盖 transform 信封接受 `Uql`。默认请求燃料会在用例跑完前耗尽并给出 `all fuel consumed by WebAssembly`，验证时显式给出 `--request-fuel`。
 Node.js 参考测试在 SQLite 内执行生成的 UQL，核对结果及日期边界。OneQuery 执行需要对应引擎的集成测试。
 SQLite 参考执行属本地验证工具，不随仓库交付；真实 UQL 引擎的日历／格式化函数和引擎专有正则行为仍需引擎集成检查。
+
+## 受检整数解析
+
+`checked_parse_unsigned_text` 探针覆盖前导零、越界与非数字。每次解析通过 `emit_n` 重述输入 26 次，按出现顺序绑定参数。可在目标引擎上按 [能力包回放说明](../../evaluations/uql-capabilities/README.md) 复核 CASE、char_length、instr 与 BIGINT 行为。

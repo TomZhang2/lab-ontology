@@ -1,10 +1,6 @@
 # 远端查询协议的乘积抽象域与封闭算子摘要传播。
 use crate::typed_query as typed;
 use crate::intent as intent;
-use crate::quantity as quantity;
-use crate::scalars as scalars;
-use crate::enum_values as ev;
-use crate::type_catalog as types;
 use std::array as array;
 use std::value::{Value};
 
@@ -226,49 +222,7 @@ pub def key_proof_covers: Fn(KeyProof, RowBound, Array(String)) -> Bool = fn(pro
     }
 };
 
-pub type OrderStrategy = enum {
-    Direct,
-    EnumCase(Array(String)),
-    MissingCompare,
-    UnorderedEnum,
-    Unsupported
-};
-
-pub def order_strategy_for: Fn(String, intent::ResultType, Array(typed::TypeRef)) -> OrderStrategy =
-fn(logical, storage, published_types) {
-    if typed::primary(logical) && logical != "Bool" {
-        OrderStrategy::Direct
-    } else {
-        match array::find(published_types, fn(t) { t.logical == logical }) {
-            None => OrderStrategy::Unsupported,
-            Some(t) => if scalars::time_role(t.ty) != None {
-                OrderStrategy::Direct
-            } else if types::describe(t.ty).variants != [] {
-                let ranks = ev::itag_order(t.ty);
-                if ranks == [] {
-                    OrderStrategy::UnorderedEnum
-                } else if t.storage == intent::ResultType::Int {
-                    OrderStrategy::Direct
-                } else {
-                    OrderStrategy::EnumCase(ranks)
-                }
-            } else {
-                match quantity::calculation_policy(t.ty) {
-                    Some(ops) => if array::any(ops, fn(op) { op == quantity::Calculation::Compare }) {
-                        OrderStrategy::Direct
-                    } else {
-                        OrderStrategy::MissingCompare
-                    },
-                    None => if t.ty != scalars::Ipv4.type && storage != intent::ResultType::Bool && t.storage != intent::ResultType::Bool {
-                        OrderStrategy::Direct
-                    } else {
-                        OrderStrategy::Unsupported
-                    }
-                }
-            }
-        }
-    }
-};
+pub use crate::type_capabilities::{OrderStrategy, order_strategy_for};
 
 pub def order_strategy_meet: Fn(OrderStrategy, OrderStrategy) -> OrderStrategy = fn(left, right) {
     if left == right { left } else { OrderStrategy::Unsupported }
