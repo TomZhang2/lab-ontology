@@ -15,6 +15,7 @@ use ontology::samples as samples;
 use ontology::query as qb;
 use ontology::quantity::{EffectiveCount};
 @domain::bind(slot::NetworkSlotByNativeId.type, "raw_res_id")
+@edsl::dataset_description("网络设备单板 KPI 采样", "每行对应单板一个采样时刻。整机 CPU 利用率见 ic::NETWORK_DEVICE_KPI。")
 @domain::dataset(
     "source_NetworkDeviceBoardKPI",
     "NetworkDeviceBoardKPI",

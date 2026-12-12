@@ -47,6 +47,7 @@ type AlarmOperator = struct(String);
 @r::sources("alarm_belongs_to_tenant", ["source_X_TENANT_VIEW_T_CURRENT_ALARM"])
 @r::sources("server_current_alarm", ["source_PhysicalServerView_T_CURRENT_ALARM"])
 @r::sources("alarm_on_network_device", ["source_EntNetworkElementView_T_CURRENT_ALARM"])
+@edsl::dataset_description("告警记录", "含已清除与未清除的告警。清除状态由 cleared 表示，确认状态由 acked 表示，两者相互独立。")
 @domain::dataset("current_alarm", "T_CURRENT_ALARM", ["csn"])
 @domain::event("occur_utc")
 @domain::relations(relations)

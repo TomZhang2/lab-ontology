@@ -179,6 +179,7 @@ type AbstractDatasetUnion = struct {
     id: String,
     all: String,
     rowType: String,
+    description: String,
     names: Array(String),
     datasets: Array(String),
     members: Array(AbstractDatasetUnionMember),
@@ -188,7 +189,8 @@ def device_all: AbstractDatasetUnion = {
     id: "ic::DeviceBase::ALL",
     all: "ic::DeviceBase::ALL",
     rowType: device_base_symbol,
-    names: ["device", "managed device"],
+    description: "受管设备台账。网络、服务器、存储、光纤交换、光接入和协作共六域。光接入域包含 OLT 和 ONU 两个子集。接入终端和无源分光器在此集合外。跨域身份由 resource_kind 与 device_id 共同确定。",
+    names: ["device", "managed device", "受管设备"],
     datasets: array::map(casts, fn(cast) { cast.dataset }),
     members: array::map(casts, fn(cast) {
         let attributes = array::flat_map(cast.attributes, fn(attribute) {
