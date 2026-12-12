@@ -892,30 +892,39 @@ pub def resolved_identity_of: Fn(Type, String) -> Option(ResolvedIdentity) = fn(
     }
 };
 
+pub type ReferenceResolution = enum {
+    Missing,
+    Unmatched,
+    Ambiguous,
+    Resolved
+};
+
 # 多个外键目标共享一个来源键时，仅唯一匹配携带目标域和身份。
 @prelude::property(PropertyTarget::Type)
 type UniqueReference = struct {
-    identity: String, key_type: Type, discriminator: String, kind: Type, targets: Array((String, String))
+    identity: String, key_type: Type, discriminator: String, kind: Type, resolution: String, targets: Array((String, String))
 };
-pub def unique_reference: Fn(String, Type, String, Type, Array((String, String))) -> Fn(Type, Option(UniqueReference)) -> UniqueReference =
-    fn(identity, key_type, discriminator, kind, targets) {
+pub def unique_reference: Fn(String, Type, String, Type, String, Array((String, String))) -> Fn(Type, Option(UniqueReference)) -> UniqueReference =
+    fn(identity, key_type, discriminator, kind, resolution, targets) {
         fn(ctx, previous) {
             if targets == [] || !array::all(targets, fn(item) {
                 array::any(td::variants(kind), fn(v) { v.name == item.1 }) &&
                 array::length(array::filter(targets, fn(other) { item.1 == other.1 || item.0 == other.0 })) == 1
             }) { fail!("reference targets require distinct relations and declared variants", identity) } else { () };
-            {identity, key_type, discriminator, kind, targets}.ty!(UniqueReference)
+            {identity, key_type, discriminator, kind, resolution, targets}.ty!(UniqueReference)
         }
     };
 def unique_reference_of: Fn(Type, String) -> Option(UniqueReference) = fn(owner, dimension) {
     match property::get_type_prop(owner, UniqueReference.type) {
-        Some(spec) => if dimension == spec.identity || dimension == spec.discriminator { Some(spec) } else { None },
+        Some(spec) => if dimension == spec.identity || dimension == spec.discriminator || dimension == spec.resolution { Some(spec) } else { None },
         None => None,
     }
 };
 pub def resolved_type: Fn(Type, String) -> Option(Type) = fn(owner, dimension) {
     match unique_reference_of(owner, dimension) {
-        Some(spec) => if spec.discriminator == dimension { Some(spec.kind) } else { Some(spec.key_type) },
+        Some(spec) => if spec.discriminator == dimension { Some(spec.kind) }
+            else if spec.resolution == dimension { Some(ReferenceResolution.type) }
+            else { Some(spec.key_type) },
         None => if resolved_identity_of(owner, dimension) != None { Some(String.type) } else { None },
     }
 };
@@ -3002,12 +3011,22 @@ fn(ctx, payload, dimension, source, spec) {
         let join = qb::join_on(qb::JoinKind::Left, peer.1, on.1);
         (on.0, array::push(state.1, value), array::push(state.2, join))
     });
-    let result = array::fold(array::enumerate(joined.1), (joined.0, empty.1), fn(state, item) {
-        let output = if dimension.id == spec.discriminator {
+    let diagnostic = dimension.id == spec.resolution;
+    let fallback = if diagnostic {
+        let missing = qb::bind(joined.0, qb::Val::String("Missing"));
+        let unmatched = qb::bind(missing.0, qb::Val::String("Unmatched"));
+        let ambiguous = qb::bind(unmatched.0, qb::Val::String("Ambiguous"));
+        let key = prepared_column(source, payload.entities[dimension.entity].fields[dimension.field].column);
+        (ambiguous.0, qb::scalar_if(qb::is_not_null(key), unmatched.1, missing.1), ambiguous.1)
+    } else { (joined.0, empty.1, empty.1) };
+    let result = array::fold(array::enumerate(joined.1), (fallback.0, fallback.1), fn(state, item) {
+        let output = if diagnostic {
+            qb::bind(state.0, qb::Val::String("Resolved"))
+        } else if dimension.id == spec.discriminator {
             qb::bind(state.0, qb::Val::String(spec.targets[item.0].1))
         } else { (state.0, item.1) };
         let unique = array::fold(array::enumerate(joined.1), output.1, fn(value, other) {
-            if item.0 == other.0 { value } else { qb::scalar_if(qb::is_not_null(other.1), empty.1, value) }
+            if item.0 == other.0 { value } else { qb::scalar_if(qb::is_not_null(other.1), fallback.2, value) }
         });
         (output.0, qb::scalar_if(qb::is_not_null(item.1), unique, state.1))
     });

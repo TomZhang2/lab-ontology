@@ -13,7 +13,7 @@ use ontology::ontology as edsl;
 type TerminalId = struct(String);
 @domain::entity_by("Terminal")
 type TerminalById = struct(TerminalId);
-@edsl::unique_reference("access_target_id", classes::DeviceById.type, "access_resource_kind", classes::ResourceKind.type, [
+@edsl::unique_reference("access_target_id", classes::DeviceById.type, "access_resource_kind", classes::ResourceKind.type, "access_resolution", [
     ("source_EntTerminalElement_EntNetworkElement", "NetworkDevice"),
     ("source_EntTerminalElement_EntPonElement", "PonElement")
 ])
@@ -21,6 +21,7 @@ type TerminalById = struct(TerminalId);
 @domain::subject("Terminal", "raw_res_id")
 @g::dimensions(
     [
+        "access_resolution",
         "block_status",
         "priority",
         "source",
@@ -85,6 +86,8 @@ type EntTerminalElement = struct {
     @m::column("accessDeviceId")
     @g::exact("access_device_id")
     @g::view("access_target_id", True, [])
+    @g::view("access_resolution", True, [])
+    @edsl::dimension_description("access_resolution", "接入设备匹配情况", "Missing 表示原始引用为空，Unmatched 表示无匹配，Ambiguous 表示多重匹配，Resolved 表示唯一命中。")
     @g::view("access_resource_kind", True, [])
     @edsl::dimension_description("access_device_id", "接入设备原始引用", "可能指向网络或 PON 设备。完整接入身份由 access_resource_kind 与 access_target_id 共同确定。")
     @domain::targets(
