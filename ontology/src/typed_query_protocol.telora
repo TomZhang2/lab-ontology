@@ -1206,8 +1206,9 @@ def check_leaf: Fn(
     Envelope,
     Intent,
     Bool,
-    Option(String)
-) -> CheckedLeaf = fn(payload, catalog, relations, contract_id, published_types, envelope, raw, encode_result, distinct_column) {
+    Option(String),
+    Bool
+) -> CheckedLeaf = fn(payload, catalog, relations, contract_id, published_types, envelope, raw, encode_result, distinct_column, deduplicated) {
     let dialect = match envelope.dialect { Some(value) => value, None => typed::Dialect::Sqlite };
     let prepared = prepare_time_projections(payload, catalog, raw);
     let payload = prepared.0;
@@ -1787,7 +1788,7 @@ def check_leaf: Fn(
         identity: state.identity
     }.ty!(typed::Request);
     let lowered = match request.pair {
-        None => typed::check_type_with_result_encoding(payload, catalog, lowered_request, dialect, encode_result, distinct_column),
+        None => typed::check_type_with_result_encoding(payload, catalog, lowered_request, dialect, encode_result, distinct_column, deduplicated),
         Some(roots) => pair::check_type(
             payload,
             catalog,
@@ -2670,7 +2671,7 @@ fn(payload, catalog, relations, envelope, step, ranked, receipt, published_types
             nodes: [{id: "target", dataset: peer.symbol}.ty!(Node)],
             steps: [{id: "snapshot", kind: "project", body: codec::encode(record)}.ty!(Step)]}.ty!(Intent);
         let checked = check_leaf(payload, catalog, relations, receipt.contractId, published_types,
-            {intent: codec::encode(plan), dialect: envelope.dialect}.ty!(Envelope), plan, True, None);
+            {intent: codec::encode(plan), dialect: envelope.dialect}.ty!(Envelope), plan, True, None, False);
         (tag, checked.leaf)
     });
     let cases = array::map(array::enumerate(targets), fn(entry) {
@@ -3516,6 +3517,34 @@ fn(left, right, step, receipt, dialect, quote) {
     }
 };
 
+# A multiplying path can feed a grouped distinct count when each counted
+# column carries the complete source grain. Other aggregates remain guarded.
+def deduplicates_root: Fn(Array(typed::Dataset), Intent, Record, Array(Step)) -> Bool = fn(catalog, plan, fields, steps) {
+    if array::length(steps) < 2 || steps[0].kind != "group_by" || steps[1].kind != "project" ||
+        !array::any(plan.steps, fn(step) { step.kind == "connect" }) { False } else {
+        let keys = array::flat_map(catalog, fn(dataset) {
+            if !array::any(plan.nodes, fn(n) { n.id == plan.root && n.dataset == dataset.symbol }) { [] }
+            else { match dataset.grain_keys { Some(found) => found, None => [] } }
+        });
+        let outputs = codec::decode@[Record](steps[1].body).unwrap!().fields;
+        let aggregates = array::filter(outputs, fn(field) { wire_kind(field.value) != "output" });
+        array::length(keys) == 1 && aggregates != [] && array::all(aggregates, fn(field) {
+            if wire_kind(field.value) != "call" { False } else {
+                let call = codec::decode@[Call](field.value).unwrap!();
+                call.name == "count_distinct" && array::length(call.args) == 1 && wire_kind(call.args[0]) == "output" && do {
+                    let column = codec::decode@[Output](call.args[0]).unwrap!().name;
+                    array::any(fields.fields, fn(f) {
+                        if f.name != column || wire_kind(f.value) != "member" { False } else {
+                            let member = codec::decode@[Member](f.value).unwrap!();
+                            member.node == plan.root && member.member == keys[0]
+                        }
+                    })
+                }
+            }
+        })
+    }
+};
+
 def check_plan_internal: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(typed::Relation), String, Array(DeviceCast), Array(ProjectionAlignment), Array(typed::TypeRef), Envelope, Intent) -> CheckedPlan = fn(payload, catalog, relations, contract_id, casts, alignments, published_types, envelope, authored) {
     array::fold(authored.steps, [].ty!(Array(String)), fn(ids, step) {
         if step.id == "" || array::any(ids, fn(id) { id == step.id }) {
@@ -3557,7 +3586,7 @@ def check_plan_internal: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(
             };
             let leaf_envelope = if mapping == None && count_step == None { envelope }
                 else { envelope <~ {intent: codec::encode(lowered_source)} };
-            let checked = check_leaf(payload, catalog, relations, contract_id, published_types, leaf_envelope, lowered_source, count_step == None, counted_column);
+            let checked = check_leaf(payload, catalog, relations, contract_id, published_types, leaf_envelope, lowered_source, count_step == None, counted_column, False);
             if mapping == None && count_step == None {
                 CheckedPlan::Leaf(checked)
             } else {
@@ -3764,7 +3793,8 @@ def check_plan_internal: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(
                     let narrowed_intent = plan <~ {steps};
                     let leaf_checked = check_leaf(
                         payload, catalog, relations, contract_id, published_types,
-                        envelope <~ {intent: codec::encode(narrowed_intent)}, narrowed_intent, !distinct, None
+                        envelope <~ {intent: codec::encode(narrowed_intent)}, narrowed_intent, !distinct, None,
+                        deduplicates_root(catalog, plan, record, request.steps)
                     );
                     let columns = array::map(record.fields, fn(field) {
                         if !qb::is_sql_identifier(field.name) || array::length(array::filter(record.fields, fn(f) { f.name == field.name })) != 1 {

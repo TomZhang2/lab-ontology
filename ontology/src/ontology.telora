@@ -4179,18 +4179,18 @@ def graph_existence: Fn(
 # Counting a subject is safe only if every joined instance is functionally
 # determined by it. Walk the declared tree from the subject, independently of
 # the root-first order used to construct the SQL joins.
-def graph_unsafe_edges: Fn(
+pub def unsafe_edges: Fn(
     PreparedPayload,
-    GraphRequest,
+    Array(GraphNode), Array(GraphEdge),
     String
-) -> (Array(String), Array(GraphEdge)) = fn(payload, request, subject_id) {
+) -> (Array(String), Array(GraphEdge)) = fn(payload, nodes, edges, subject_id) {
     let initial: (Array(String), Array(GraphEdge)) = ([subject_id], []);
     let proved = array::fold(
-        request.nodes,
+        nodes,
         initial,
         fn(state, node) {
             array::fold(
-                request.edges,
+                edges,
                 state,
                 fn(step, edge) {
                     let from_known = array::any(
@@ -4241,6 +4241,10 @@ def graph_unsafe_edges: Fn(
         }
     );
     proved
+};
+
+def graph_unsafe_edges: Fn(PreparedPayload, GraphRequest, String) -> (Array(String), Array(GraphEdge)) = fn(payload, request, subject_id) {
+    unsafe_edges(payload, request.nodes, request.edges, subject_id)
 };
 
 # A coarse business identity determines only its declared keys/attributes.
@@ -4489,7 +4493,7 @@ def graph_multiplying_projection: Fn(GraphRequest, GraphEdge) -> Bool = fn(reque
     array::any(
         request.select,
         fn(item) {
-            item.node == multiplying_node
+            array::any(graph_count_ancestors(request, item.node), fn(id) { id == multiplying_node })
         }
     )
 };
