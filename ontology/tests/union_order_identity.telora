@@ -490,7 +490,7 @@ pub def union_sum_rejects_quantity_without_sum_capability: test::Test = test::sh
             request("transform", metric_union_sum_query(metric_member("pct_val"), "Sqlite"))
         )
     },
-    "union_all sum requires Sum"
+    "sum requires Sum, got"
 );
 
 # 未声明 Calculation::Compare 的数量类型在单表契约、单表排序与 union_all 排序中均被拒绝。
