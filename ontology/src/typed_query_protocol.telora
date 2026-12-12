@@ -6,7 +6,7 @@ use crate::ontology as edsl;
 use crate::intent as intent;
 use crate::query as qb;
 use crate::quantity as quantity;
-use crate::groups as groups;
+use crate::type_capabilities as capabilities;
 use crate::scalars as scalars;
 use crate::enum_values as ev;
 use crate::type_catalog as types;
@@ -374,14 +374,7 @@ fn(op, logical, storage, published_types, subject) {
     if op == edsl::FilterOp::Eq || op == edsl::FilterOp::Ne {
         ()
     } else {
-        let ordered = match array::find(published_types, fn(t) {
-            t.logical == logical && t.storage == storage
-        }) {
-            Some(t) => array::any(groups::type_filters(t.ty), fn(filter) { filter == groups::Filter::Gt }),
-            None => primitive_number(logical, storage) ||
-                storage == intent::ResultType::EpochMillis || storage == intent::ResultType::DateTimeUtc ||
-                storage == intent::ResultType::DateTime
-        };
+        let ordered = capabilities::infer(logical, storage, published_types).ordered;
         if !ordered { fail!("ordered comparison requires Compare", subject) } else { () }
     }
 };
@@ -973,23 +966,13 @@ def prepare_pair_projection: Fn(BucketFields, Array(Node), Field) -> BucketField
                     Some(dimension) => dimension, None => fail!("pair aggregate requires a direct sample or attribute", call.args[0])
                 };
                 let ty = typed::declared_type(entity, dimension.field);
-                let primitive = member.logical == "Int" || member.logical == "Float";
-                if (member.storage != intent::ResultType::Int && member.storage != intent::ResultType::Float) ||
-                    (!primitive && !match quantity::calculation_policy(ty) {
-                        Some(operations) => array::any(operations, fn(op) { op == capability }),
-                        None => False
-                    }) {
+                let caps = capabilities::infer(member.logical, member.storage, [typed::type_ref(ty, member.storage)]);
+                if !caps.numeric || !capabilities::permits(caps, capability) {
                     fail!("pair aggregate exceeds the source type's calculation capabilities", field.value)
                 } else { () };
                 let storage = if aggregate == qb::AggregateFunction::Avg { intent::ResultType::Float } else { member.storage };
                 let logical = if aggregate == qb::AggregateFunction::Avg {
-                    if primitive { "Float" } else {
-                        match quantity::mean_result_type(ty) {
-                            Some(result) => typed::type_ref(result, storage).logical,
-                            None => if member.storage == intent::ResultType::Float { member.logical }
-                                else { fail!("pair avg requires a declared mean result type", field.value) },
-                        }
-                    }
+                    match caps.mean { Some(value) => value, None => fail!("pair avg requires a declared mean result type", field.value) }
                 } else { member.logical };
                 let id = `dari_pair_\{hash::sha256(json::stringify(codec::encode((dataset.id, dimension.field, call.name))))}`;
                 let measure = {
@@ -2797,13 +2780,8 @@ fn(input, body, profile, dialect, published_types, quote) {
     };
     let a = column(left);
     let b = column(right);
-    let allowed = if b.logical == "Float" || b.logical == "Int" { True } else {
-        match array::find(published_types, fn(t) { t.logical == b.logical }) {
-            None => False,
-            Some(t) => has_calculation(t.ty, quantity::Calculation::Mean) &&
-                has_calculation(t.ty, quantity::Calculation::Compare),
-        }
-    };
+    let caps = capabilities::infer(b.logical, b.storage, published_types);
+    let allowed = caps.ordered && capabilities::permits(caps, quantity::Calculation::Mean);
     if !allowed || a.logical != b.logical {
         fail!("relative filter requires comparable columns of the same numeric business type with Mean", body)
     } else { () };
@@ -2988,25 +2966,10 @@ def project_group: Fn(
                 (`COUNT(DISTINCT \{quote(column.name)})`, result)
             } else if sum && array::any(profile.allowed_aggregates, fn(op) { op == qb::AggregateFunction::Sum }) {
                 let column = source(agg.args[0]);
-                let storage = if column.logical == "Int" {
-                    intent::ResultType::Int
-                } else if column.logical == "Float" {
-                    intent::ResultType::Float
-                } else {
-                    let declared = match array::find(published_types, fn(t) { t.logical == column.logical }) {
-                        Some(t) => t,
-                        None => fail!("union_all sum requires a published numeric type", value)
-                    };
-                    match quantity::calculation_policy(declared.ty) {
-                        Some(ops) => if array::any(ops, fn(op) { op == quantity::Calculation::Sum }) { () }
-                            else { fail!("union_all sum requires Sum", value) },
-                        None => fail!("union_all sum requires Sum", value)
-                    };
-                    if !(declared.storage == intent::ResultType::Int) && !(declared.storage == intent::ResultType::Float) {
-                        fail!("union_all sum requires numeric storage", value)
-                    } else { () };
-                    declared.storage
-                };
+                let storage = column.storage;
+                if !capabilities::permits(capabilities::infer(column.logical, storage, published_types), quantity::Calculation::Sum) {
+                    fail!(`sum requires Sum, got \{column.logical}`, agg.args[0])
+                } else { () };
                 let total = `SUM(\{quote(column.name)})`;
                 let expression = if dialect == typed::Dialect::Postgres {
                     match storage {
@@ -3018,24 +2981,9 @@ def project_group: Fn(
             } else if agg.kind == "call" && agg.name == "avg" && array::length(agg.args) == 1 &&
                 array::any(profile.allowed_aggregates, fn(op) { op == qb::AggregateFunction::Avg }) {
                 let column = source(agg.args[0]);
-                let logical = if column.logical == "Int" || column.logical == "Float" { "Float" } else {
-                    let declared = match array::find(published_types, fn(t) { t.logical == column.logical }) {
-                        Some(t) => t,
-                        None => fail!("union_all avg requires a published numeric type", value)
-                    };
-                    match quantity::calculation_policy(declared.ty) {
-                        Some(ops) => if array::any(ops, fn(op) { op == quantity::Calculation::Mean }) { () }
-                            else { fail!("union_all avg requires Mean", value) },
-                        None => fail!("union_all avg requires Mean", value)
-                    };
-                    if !(declared.storage == intent::ResultType::Int) && !(declared.storage == intent::ResultType::Float) {
-                        fail!("union_all avg requires numeric storage", value)
-                    } else { () };
-                    match quantity::mean_result_type(declared.ty) {
-                        Some(ty) => typed::type_ref(ty, intent::ResultType::Float).logical,
-                        None => if declared.storage == intent::ResultType::Float { column.logical }
-                            else { fail!("union_all avg requires a declared mean result type", value) },
-                    }
+                let logical = match capabilities::infer(column.logical, column.storage, published_types).mean {
+                    Some(result) => result,
+                    None => fail!(`avg requires Mean and a declared result type, got \{column.logical}`, agg.args[0])
                 };
                 let average = `AVG(\{quote(column.name)})`;
                 let expression = if dialect == typed::Dialect::Postgres { `CAST(\{average} AS DOUBLE PRECISION)` } else { average };
@@ -3053,14 +3001,8 @@ def project_group: Fn(
                 let column = source(agg.args[0]);
                 let policy = if agg.name == "min" { quantity::Calculation::Min } else { quantity::Calculation::Max };
                 let capability = if agg.name == "min" { qb::AggregateFunction::Min } else { qb::AggregateFunction::Max };
-                let allowed = column.logical == "Int" || column.logical == "Float" || array::any(published_types, fn(t) {
-                    t.logical == column.logical && (t.storage == intent::ResultType::Int || t.storage == intent::ResultType::Float) && match quantity::calculation_policy(t.ty) {
-                        Some(ops) => array::any(ops, fn(op) { op == policy }),
-                        None => False
-                    }
-                });
-                if !allowed {
-                    fail!(`\{agg.name} requires a numeric input type supporting \{if agg.name == "min" { "Min" } else { "Max" }}, got \{column.logical}`, value)
+                if !capabilities::permits(capabilities::infer(column.logical, column.storage, published_types), policy) {
+                    fail!(`\{agg.name} requires \{if agg.name == "min" { "Min" } else { "Max" }}, got \{column.logical}`, agg.args[0])
                 } else if !array::any(profile.allowed_aggregates, fn(op) { op == capability }) {
                     fail!(`the model query profile does not allow \{agg.name}`, value)
                 } else { () };

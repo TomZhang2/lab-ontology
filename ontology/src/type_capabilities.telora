@@ -1,0 +1,53 @@
+# Scalar contracts are independent of the phase in which a value is consumed.
+use crate::groups as groups;
+use crate::scalars as scalars;
+use crate::quantity::{Calculation};
+use crate::quantity as quantity;
+use crate::typed_query as typed;
+use crate::intent::{ResultType};
+use std::array as array;
+
+pub type TypeCapabilities = struct {
+    numeric: Bool,
+    ordered: Bool,
+    calculations: Array(Calculation),
+    mean: Option(String)
+};
+
+pub def infer: Fn(String, ResultType, Array(typed::TypeRef)) -> TypeCapabilities =
+fn(logical, storage, published) {
+    let numeric = storage == ResultType::Int || storage == ResultType::Float;
+    let primitive = numeric && logical == typed::storage_name(storage);
+    let temporal = logical == typed::storage_name(storage) && (
+        storage == ResultType::EpochMillis || storage == ResultType::DateTimeUtc || storage == ResultType::DateTime
+    );
+    let time_ops = [Calculation::Compare, Calculation::Min, Calculation::Max];
+    if primitive {
+        {numeric, ordered: True, mean: Some("Float"), calculations: array::concat([
+            time_ops, [Calculation::Add, Calculation::Subtract, Calculation::Multiply, Calculation::Mean, Calculation::Sum]
+        ])}
+    } else if temporal {
+        {numeric: False, ordered: True, mean: None, calculations: time_ops}
+    } else {
+        match array::find(published, fn(t) { t.logical == logical && t.storage == storage }) {
+            None => {numeric: False, ordered: False, mean: None, calculations: []},
+            Some(t) => {
+                let ordered = array::any(groups::type_filters(t.ty), fn(op) { op == groups::Filter::Gt });
+                let calculations = if scalars::time_role(t.ty) != None && ordered { time_ops }
+                    else if numeric { match quantity::calculation_policy(t.ty) {
+                        Some(ops) => ops, None => []
+                    }} else { [] };
+                let mean = if !array::any(calculations, fn(op) { op == Calculation::Mean }) { None }
+                    else { match quantity::mean_result_type(t.ty) {
+                        Some(result) => Some(typed::type_ref(result, ResultType::Float).logical),
+                        None => if storage == ResultType::Float { Some(logical) } else { None }
+                    }};
+                {numeric, ordered, calculations, mean}
+            }
+        }
+    }
+};
+
+pub def permits: Fn(TypeCapabilities, Calculation) -> Bool = fn(capability, operation) {
+    array::any(capability.calculations, fn(op) { op == operation })
+};

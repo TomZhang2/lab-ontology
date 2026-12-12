@@ -18,6 +18,7 @@ pub mod virtual_subdatasets;
 pub mod field_type_info;
 pub mod js_codec;
 pub mod typed_query;
+pub mod type_capabilities;
 pub mod plan_summary;
 pub mod typed_query_protocol;
 pub mod typed_query_pair;

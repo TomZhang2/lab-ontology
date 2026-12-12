@@ -1422,7 +1422,7 @@ def capacity_mb_view: for(Input, Output) Fn(
         {
             items: array::push(before, {
                 id, input, value, input_nullable: ctx.ty != input,
-                kind: FieldExpressionKind::ParseCapacityMb, filters: numeric_filters
+                kind: FieldExpressionKind::ParseCapacityMb, filters: type_filters(value)
             }.ty!(FieldExpression))
         }
     }
