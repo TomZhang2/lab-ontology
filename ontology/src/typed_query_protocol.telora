@@ -7,6 +7,10 @@ use crate::intent as intent;
 use crate::query as qb;
 use crate::quantity as quantity;
 use crate::type_capabilities as capabilities;
+use crate::typed_expression::{
+    Binary, Call, Unary, wire_kind, comparison_filter_op, filter_sql_operator, CheckedExpression,
+    ExpressionOperator, Phase, check_expression, check_filter, boolean_expression, operator_expression, scalar_sql
+};
 use crate::scalars as scalars;
 use crate::enum_values as ev;
 use crate::type_catalog as types;
@@ -60,12 +64,6 @@ type Record = struct {
     kind: String,
     fields: Array(Field)
 };
-type Binary = struct {
-    kind: String,
-    op: String,
-    left: Value,
-    right: Value
-};
 type Parameter = struct {
     kind: String,
     index: Int,
@@ -113,11 +111,6 @@ type Pivot = struct {
 type Take = struct {
     count: Int
 };
-type Call = struct {
-    kind: String,
-    name: String,
-    args: Array(Value)
-};
 type Connect = struct {
     required: Option(Bool),
     allow_missing: Option(Bool),
@@ -153,15 +146,6 @@ type Receipt = struct {
 };
 
 
-def wire_kind: Fn(Value) -> String = fn(value) {
-    match value {
-        Value::Object(fields) => match dict::get(fields, "kind") {
-            Some(Value::String(kind)) => kind,
-            _ => fail!("model expression requires a kind", value),
-        },
-        _ => fail!("model expression requires an object", value),
-    }
-};
 def check_parameter: Fn(BoundMember, Parameter, Value) -> () = fn(field, parameter, subject) {
     let actual = match parameter.logical {
         Some(logical) => logical, None => typed::storage_name(parameter.input_type)
@@ -183,41 +167,6 @@ def check_operation: Fn(BoundMember, edsl::FilterOp, String, Value) -> () = fn(f
             fail!(`\{field.symbol} (\{field.logical}) does not support filter \{name}`, subject)
         }
     } else { () }
-};
-
-def comparison_filter_op: Fn(String) -> Option(edsl::FilterOp) = fn(op) {
-    match op {
-        "==" => Some(edsl::FilterOp::Eq),
-        "!=" => Some(edsl::FilterOp::Ne),
-        ">" => Some(edsl::FilterOp::Gt),
-        ">=" => Some(edsl::FilterOp::Ge),
-        "<" => Some(edsl::FilterOp::Lt),
-        "<=" => Some(edsl::FilterOp::Le),
-        _ => None,
-    }
-};
-def filter_sql_operator: Fn(edsl::FilterOp, Value) -> String = fn(op, subject) {
-    match op {
-        edsl::FilterOp::Eq => "=",
-        edsl::FilterOp::Ne => "<>",
-        edsl::FilterOp::Lt => "<",
-        edsl::FilterOp::Le => "<=",
-        edsl::FilterOp::Gt => ">",
-        edsl::FilterOp::Ge => ">=",
-        _ => fail!("unsupported comparison", subject),
-    }
-};
-
-def primitive_number: Fn(String, intent::ResultType) -> Bool = fn(logical, storage) {
-    logical == "Int" && storage == intent::ResultType::Int ||
-    logical == "Float" && storage == intent::ResultType::Float
-};
-
-def has_calculation: Fn(Type, quantity::Calculation) -> Bool = fn(ty, requested) {
-    match quantity::calculation_policy(ty) {
-        Some(ops) => array::any(ops, fn(op) { op == requested }),
-        None => False,
-    }
 };
 
 def aggregate_threshold: Fn(BoundMember, edsl::FilterOp, Value) -> typed::Threshold = fn(
@@ -312,140 +261,6 @@ def threshold_expression: Fn(Value, Fn(Value) -> BoundMember, Option(Call)) -> O
     }
 };
 
-type Unary = struct { kind: String, op: String, value: Value };
-
-type CheckedExpression(Plan) = struct {
-    plan: Plan,
-    logical: String,
-    storage: intent::ResultType,
-    nullable: Bool
-};
-type ExpressionOperator = enum {
-    Not, And, Or, Default, NullTest(Bool), Compare(edsl::FilterOp), Arithmetic(String)
-};
-type OperatorExpression = struct {
-    operator: ExpressionOperator,
-    operands: Array(Value)
-};
-
-def operator_expression: Fn(Value) -> Option(OperatorExpression) = fn(value) {
-    match wire_kind(value) {
-        "unary" => {
-            let expr = codec::decode@[Unary](value).unwrap!();
-            if expr.op != "!" { fail!("unsupported unary operator", value) } else { () };
-            Some({operator: ExpressionOperator::Not, operands: [expr.value]})
-        },
-        "binary" => {
-            let expr = codec::decode@[Binary](value).unwrap!();
-            match expr.op {
-                "&&" => Some({operator: ExpressionOperator::And, operands: [expr.left, expr.right]}),
-                "||" => Some({operator: ExpressionOperator::Or, operands: [expr.left, expr.right]}),
-                _ => if expr.op == "+" || expr.op == "-" || expr.op == "*" {
-                    Some({operator: ExpressionOperator::Arithmetic(expr.op), operands: [expr.left, expr.right]})
-                } else { match comparison_filter_op(expr.op) {
-                    Some(op) => Some({operator: ExpressionOperator::Compare(op), operands: [expr.left, expr.right]}),
-                    None => fail!("unsupported binary operator", value),
-                }}
-            }
-        },
-        "call" => {
-            let call = codec::decode@[Call](value).unwrap!();
-            match call.name {
-                "unwrap_or" => if array::length(call.args) == 2 {
-                    Some({operator: ExpressionOperator::Default, operands: call.args})
-                } else { fail!("unwrap_or requires two arguments", value) },
-                _ => if call.name == "is_some" || call.name == "is_none" {
-                    if array::length(call.args) == 1 {
-                        Some({operator: ExpressionOperator::NullTest(call.name == "is_some"), operands: call.args})
-                    } else { fail!("null test requires one operand", value) }
-                } else { None }
-            }
-        },
-        _ => None
-    }
-};
-
-def boolean_expression: for(Plan) Fn(Plan, Bool) -> CheckedExpression(Plan) = fn(plan, nullable) {
-    {plan, logical: "Bool", storage: intent::ResultType::Bool, nullable}
-};
-
-def check_ordered_comparison: Fn(edsl::FilterOp, String, intent::ResultType, Array(typed::TypeRef), Value) -> () =
-fn(op, logical, storage, published_types, subject) {
-    if op == edsl::FilterOp::Eq || op == edsl::FilterOp::Ne {
-        ()
-    } else {
-        let ordered = capabilities::infer(logical, storage, published_types).ordered;
-        if !ordered { fail!("ordered comparison requires Compare", subject) } else { () }
-    }
-};
-
-def check_expression: for(Plan) Fn(
-    Value,
-    Bool,
-    Array(typed::TypeRef),
-    Fn(Value) -> CheckedExpression(Plan),
-    Fn(ExpressionOperator, Array(CheckedExpression(Plan)), Value, Bool) -> Plan
-) -> CheckedExpression(Plan) = fn(value, null_as_false, published_types, atom, lower) {
-    match operator_expression(value) {
-        None => atom(value),
-        Some(expression) => {
-            let operator = expression.operator;
-            # Only AND and OR preserve the equivalence of NULL and FALSE in a filter.
-            let positive = null_as_false &&
-                (operator == ExpressionOperator::And || operator == ExpressionOperator::Or);
-            let operands = array::map(expression.operands, fn(child) {
-                check_expression(child, positive, published_types, atom, lower)
-            });
-            let nullable = array::any(operands, fn(operand) { operand.nullable });
-            match operator {
-                ExpressionOperator::Compare(op) => {
-                    let left = operands[0];
-                    check_ordered_comparison(op, left.logical, left.storage, published_types, value);
-                    boolean_expression(lower(operator, operands, value, null_as_false), nullable)
-                },
-                ExpressionOperator::Arithmetic(_) => {
-                    let left = operands[0];
-                    let right = operands[1];
-                    if !primitive_number(left.logical, left.storage) || !primitive_number(right.logical, right.storage) {
-                        fail!("projected arithmetic requires Int or Float operands", value)
-                    } else { () };
-                    let storage = if left.storage == intent::ResultType::Float || right.storage == intent::ResultType::Float {
-                        intent::ResultType::Float
-                    } else { intent::ResultType::Int };
-                    {plan: lower(operator, operands, value, null_as_false), logical: typed::storage_name(storage), storage, nullable}
-                },
-                ExpressionOperator::NullTest(_) => {
-                    if !operands[0].nullable { fail!("null test requires Option(T)", expression.operands[0]) } else { () };
-                    boolean_expression(lower(operator, operands, value, null_as_false), False)
-                },
-                _ => {
-                    array::fold(array::enumerate(operands), (), fn(state, entry) {
-                        if entry.1.logical != "Bool" || entry.1.storage != intent::ResultType::Bool {
-                            fail!("logical operator requires Bool or Option(Bool)", expression.operands[entry.0])
-                        } else { () }
-                    });
-                    let nullable = if operator == ExpressionOperator::Default {
-                        if !operands[0].nullable || operands[1].nullable {
-                            fail!("unwrap_or requires a nullable predicate and a nonnullable Bool fallback", value)
-                        } else { False }
-                    } else { nullable };
-                    boolean_expression(lower(operator, operands, value, null_as_false), nullable)
-                }
-            }
-        }
-    }
-};
-
-def check_filter: for(Plan) Fn(CheckedExpression(Plan), Value) -> Plan = fn(expression, subject) {
-    if expression.logical != "Bool" { fail!("filter requires Bool", subject) }
-    else if expression.nullable {
-        fail!(
-            "Predicate requires Bool; got Option(Bool). Use (condition) |> unwrap_or(False) when null means no match, or True when unknown is accepted",
-            subject
-        )
-    } else { expression.plan }
-};
-
 type RowOperand = enum {
     Parameter(Parameter),
     Dimension(BoundMember),
@@ -468,14 +283,14 @@ def row_atom: Fn(Value, Fn(Value) -> BoundMember) -> CheckedExpression(RowOperan
     let kind = wire_kind(value);
     if kind == "parameter" {
         let parameter = read_parameter(value);
-        {plan: RowOperand::Parameter(parameter), logical: parameter_logical(parameter),
+        {plan: RowOperand::Parameter(parameter), encoding: None, logical: parameter_logical(parameter),
             storage: parameter.input_type, nullable: parameter.nullable}
     } else if kind == "member" {
         let field = member(value);
         if field.kind != "dimension" {
             fail!("row filter requires dimensions; use an aggregate filter for measures", value)
         } else {
-            {plan: RowOperand::Dimension(field), logical: field.logical, storage: field.storage, nullable: field.nullable}
+            {plan: RowOperand::Dimension(field), encoding: None, logical: field.logical, storage: field.storage, nullable: field.nullable}
         }
     } else if kind == "mapped_comparison" {
         let predicate = codec::decode@[Membership](value).unwrap!();
@@ -557,7 +372,7 @@ def row_predicate: Fn(RowOperand, Value) -> typed::RowPredicate = fn(operand, su
 };
 
 def row_expression: Fn(Value, Fn(Value) -> BoundMember, Array(typed::TypeRef)) -> typed::RowPredicate = fn(value, member, published_types) {
-    let expression = check_expression(value, True, published_types, fn(body) { row_atom(body, member) },
+    let expression = check_expression(Phase::Source, value, True, published_types, fn(body) { row_atom(body, member) },
         fn(operator, operands, subject, null_as_false) {
             let predicate = fn(operand: Int) { row_predicate(operands[operand].plan, subject) };
             let result = match operator {
@@ -597,7 +412,7 @@ def row_expression: Fn(Value, Fn(Value) -> BoundMember, Array(typed::TypeRef)) -
                     },
                     _ => fail!("row comparison requires a dimension and a dimension or parameter", subject)
                 },
-                ExpressionOperator::Arithmetic(_) => fail!("model row arithmetic requires projected columns", subject),
+                _ => fail!("row scalar expression requires projected columns", subject),
             };
             RowOperand::Predicate(result)
         });
@@ -2369,21 +2184,55 @@ fn(body, columns, quote) {
         "output" => {
             let output = codec::decode@[Output](body).unwrap!();
             match array::find(columns, fn(column) { column.name == output.name }) {
-                Some(column) => {plan: quote(column.name), logical: column.logical,
+                Some(column) => {plan: quote(column.name), encoding: column.wire_encoding, logical: column.logical,
                     storage: column.storage, nullable: column.nullable},
                 None => fail!("projected expression references an unknown column", body)
             }
         },
         "parameter" => {
             let parameter = read_parameter(body);
-            {plan: `:__dari_\{parameter.index}`, logical: parameter_logical(parameter),
+            {plan: `:__dari_\{parameter.index}`, encoding: None, logical: parameter_logical(parameter),
                 storage: parameter.input_type, nullable: parameter.nullable}
         },
         _ => fail!("unsupported projected expression", body)
     }
 };
 
-def coalesce_sql: Fn(String, String) -> String = fn(left, right) { `COALESCE(\{left}, \{right})` };
+def projected_expression: Fn(Value, Array(ps::ColumnSummary), Array(typed::TypeRef), Fn(String) -> String) -> CheckedExpression(String) =
+fn(body, columns, published_types, quote) {
+    check_expression(Phase::Row, body, False, published_types, fn(value) { projected_atom(value, columns, quote) }, scalar_sql)
+};
+
+def projected_filter_sql: Fn(Value, Array(ps::ColumnSummary), Array(typed::TypeRef), Fn(String) -> String) -> String =
+fn(body, columns, published_types, quote) {
+    check_filter(check_expression(Phase::Predicate, body, False, published_types,
+        fn(value) { projected_atom(value, columns, quote) }, scalar_sql), body)
+};
+
+def expression_column: Fn(String, CheckedExpression(String), Array(typed::TypeRef)) -> ps::ColumnSummary =
+fn(name, checked, published_types) {
+    let domain = if checked.logical == "Bool" { ps::value_domain_finite(["True","False"]) } else {
+        match array::find(published_types, fn(t) { t.logical == checked.logical }) {
+            Some(t) => {
+                let variants = types::describe(t.ty).variants;
+                if variants != [] && array::all(variants, fn(v) { v.payload == None }) {
+                    ps::value_domain_finite(array::map(variants, fn(v) { v.name }))
+                } else { ps::ValueDomain::Infinite }
+            },
+            None => ps::ValueDomain::Infinite
+        }
+    };
+    {
+        name,
+        storage: checked.storage,
+        logical: checked.logical,
+        wire_encoding: checked.encoding,
+        nullable: checked.nullable,
+        domain,
+        order_strategy: ps::order_strategy_for(checked.logical, checked.storage, published_types),
+        origin: ps::ColumnOrigin::None
+    }
+};
 
 def project_rows: Fn(CheckedTemplate, Step, qb::PlanProfile, Array(typed::TypeRef), Fn(String) -> String) -> CheckedTemplate =
 fn(input, step, profile, published_types, quote) {
@@ -2398,73 +2247,6 @@ fn(input, step, profile, published_types, quote) {
             None => fail!("projected expression references an unknown column", value)
         }
     };
-    def row_value: Fn(Value) -> (String, ps::ColumnSummary) = fn(value) {
-        if wire_kind(value) == "output" {
-            let column = source(value);
-            (quote(column.name), column)
-        } else if wire_kind(value) == "binary" {
-            let binary = codec::decode@[Binary](value).unwrap!();
-            let calculation = match binary.op {
-                "+" => quantity::Calculation::Add,
-                "-" => quantity::Calculation::Subtract,
-                "*" => quantity::Calculation::Multiply,
-                _ => fail!("row arithmetic supports +, - and *", value)
-            };
-            let (left, a) = row_value(binary.left);
-            let (right, b) = row_value(binary.right);
-            if a.nullable || b.nullable {
-                fail!("row arithmetic requires nonnullable operands", if a.nullable { binary.left } else { binary.right })
-            } else if a.logical != b.logical || a.storage != b.storage {
-                fail!("row arithmetic requires the same business type and storage", value)
-            } else if !primitive_number(a.logical, a.storage) && !array::any(published_types, fn(t) {
-                t.logical == a.logical && t.storage == a.storage &&
-                (t.storage == intent::ResultType::Int || t.storage == intent::ResultType::Float) &&
-                has_calculation(t.ty, calculation)
-            }) {
-                fail!(`\{a.logical} does not support \{binary.op} in row arithmetic`, value)
-            } else { () };
-            (`(\{left} \{binary.op} \{right})`, a <~ {
-                domain: ps::ValueDomain::Infinite, origin: ps::ColumnOrigin::None, wire_encoding: None
-            })
-        } else if wire_kind(value) == "parameter" {
-            let param = projected_atom(value, input.summary.columns, quote);
-            (param.plan, {
-                name: "operand", logical: param.logical, storage: param.storage,
-                nullable: param.nullable, wire_encoding: None, domain: ps::ValueDomain::Infinite,
-                origin: ps::ColumnOrigin::None,
-                order_strategy: ps::order_strategy_for(param.logical, param.storage, published_types)
-            }.ty!(ps::ColumnSummary))
-        } else if wire_kind(value) != "call" {
-            fail!("expected a projected column or a scalar operand", value)
-        } else {
-            let call = codec::decode@[Call](value).unwrap!();
-            if call.name == "or" && array::length(call.args) == 2 {
-                let (left, a) = row_value(call.args[0]);
-                let (right, b) = row_value(call.args[1]);
-                if !a.nullable { fail!("or requires a nullable left column", call.args[0]) } else { () };
-                if !b.nullable || a.logical != b.logical || a.storage != b.storage ||
-                    a.wire_encoding != b.wire_encoding {
-                    fail!("or fallback requires a nullable column of the same business type and encoding", call.args[1])
-                } else { () };
-                (coalesce_sql(left, right), a <~ {domain: ps::ValueDomain::Infinite, origin: ps::ColumnOrigin::None})
-            } else if call.name == "unwrap_or" && array::length(call.args) == 2 {
-                let (left, column) = row_value(call.args[0]);
-                if wire_kind(call.args[1]) != "parameter" {
-                    fail!("row projection unwrap_or requires a scalar parameter fallback", call.args[1])
-                } else { () };
-                let fallback = projected_atom(call.args[1], input.summary.columns, quote);
-                if !column.nullable || fallback.nullable || column.logical != fallback.logical ||
-                    column.storage != fallback.storage || column.wire_encoding != None {
-                    fail!("row projection unwrap_or requires an optional column and a nonnullable default of the same business type and storage", value)
-                } else { () };
-                (coalesce_sql(left, fallback.plan), column <~ {
-                    nullable: False, domain: ps::ValueDomain::Infinite, origin: ps::ColumnOrigin::None
-                })
-            } else {
-                fail!("row projection requires a column, or, or unwrap_or", value)
-            }
-        }
-    };
     let projected = array::map(fields, fn(field) {
         if !qb::is_sql_identifier(field.name) || array::length(array::filter(fields, fn(other) { other.name == field.name })) != 1 {
             fail!("row projection names must be unique identifiers", field.value)
@@ -2473,11 +2255,8 @@ fn(input, step, profile, published_types, quote) {
             let column = source(field.value);
             (quote(column.name), column <~ {name: field.name}, Some(column.name))
         } else {
-            if wire_kind(field.value) != "call" && wire_kind(field.value) != "binary" {
-                fail!("row projection requires a column, optional fallback or arithmetic", field.value)
-            } else { () };
-            let (sql, column) = row_value(field.value);
-            (sql, column <~ {name: field.name}, None)
+            let checked = projected_expression(field.value, input.summary.columns, published_types, quote);
+            (checked.plan, expression_column(field.name, checked, published_types), None)
         }
     });
     let columns = array::map(projected, fn(item) { item.1 });
@@ -2508,33 +2287,6 @@ fn(input, step, profile, published_types, quote) {
     }
 };
 
-def projected_filter_sql: Fn(Value, Array(ps::ColumnSummary), Array(typed::TypeRef), Fn(String) -> String) -> String =
-fn(body, columns, published_types, quote) {
-    let expression = check_expression(body, False, published_types,
-        fn(value) { projected_atom(value, columns, quote) },
-        fn(operator, operands, subject, null_as_false) {
-            let left = operands[0];
-            match operator {
-                ExpressionOperator::Not => `(NOT \{left.plan})`,
-                ExpressionOperator::And => `(\{left.plan} AND \{operands[1].plan})`,
-                ExpressionOperator::Or => `(\{left.plan} OR \{operands[1].plan})`,
-                ExpressionOperator::Default => coalesce_sql(left.plan, operands[1].plan),
-                ExpressionOperator::NullTest(present) => if present { `(\{left.plan} IS NOT NULL)` }
-                    else { `(\{left.plan} IS NULL)` },
-                ExpressionOperator::Arithmetic(op) => `(\{left.plan} \{op} \{operands[1].plan})`,
-                ExpressionOperator::Compare(op) => {
-                    let right = operands[1];
-                    let primitives = primitive_number(left.logical, left.storage) && primitive_number(right.logical, right.storage);
-                    if !primitives && (left.logical != right.logical || left.storage != right.storage) {
-                        fail!("projected comparison requires operands of the same business type", subject)
-                    } else { () };
-                    let sql_op = filter_sql_operator(op, subject);
-                    `(\{left.plan} \{sql_op} \{right.plan})`
-                }
-            }
-        });
-    check_filter(expression, body)
-};
 type IdentityLookup = struct { identity: String, domain: String, label: String };
 
 def identity_lookup: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(typed::Relation),
@@ -2875,27 +2627,6 @@ def project_group: Fn(
             (quote(column.name), column, {column: column.name, normalized: False}.ty!(ps::GroupKeyRef))
         } else {
             let call = codec::decode@[Call](value).unwrap!();
-            if call.name == "case_when" && array::length(call.args) == 3 {
-                let condition = codec::decode@[Binary](call.args[0]).unwrap!();
-                let column = source(call.args[2]);
-                let compared = source(condition.left);
-                let match_value = codec::decode@[Parameter](condition.right).unwrap!();
-                let replacement = codec::decode@[Parameter](call.args[1]).unwrap!();
-                let enumeration = array::any(published_types, fn(item) {
-                    item.logical == column.logical && types::describe(item.ty).variants != []
-                });
-                if condition.op != "==" || compared.name != column.name || !enumeration ||
-                    column.nullable || match_value.nullable || replacement.nullable ||
-                    match_value.logical != Some(column.logical) || replacement.logical != Some(column.logical) ||
-                    column.storage != intent::ResultType::String || match_value.input_type != intent::ResultType::String || replacement.input_type != intent::ResultType::String ||
-                    match_value.index < 0 || replacement.index < 0 {
-                    fail!("remote case_when group key requires a nonnullable enum column and two values of its type", value)
-                } else { () };
-                let field = quote(column.name);
-                (`CASE WHEN \{field} = :__dari_\{match_value.index} THEN :__dari_\{replacement.index} ELSE \{field} END`,
-                    column <~ {origin: ps::ColumnOrigin::None},
-                    {column: column.name, normalized: False}.ty!(ps::GroupKeyRef))
-            } else {
             if !regroup || call.name != "dimension_null_key" || array::length(call.args) < 2 {
                 fail!("invalid nullable dimension grouping key", value)
             } else { () };
@@ -2912,7 +2643,6 @@ def project_group: Fn(
             (`CASE WHEN \{condition} THEN NULL ELSE \{quote(column.name)} END`,
                 column <~ {nullable: True, origin: ps::ColumnOrigin::None},
                 {column: column.name, normalized: True}.ty!(ps::GroupKeyRef))
-            }
         }
     };
     let resolved_groups = array::map(groups, fn(field) { group_key(field.value) });
@@ -3020,37 +2750,27 @@ def project_group: Fn(
         }
     };
     let render = fn(value: Value, name: String) {
-        if wire_kind(value) != "binary" { aggregate_atom(value, name) } else {
-            let checked = check_expression(value, False, published_types,
+        if operator_expression(value) == None { aggregate_atom(value, name) } else {
+            let checked = check_expression(Phase::Group, value, False, published_types,
                 fn(operand) {
                     let (sql, column) = aggregate_atom(operand, name);
-                    {plan: sql, logical: column.logical, storage: column.storage, nullable: column.nullable}.ty!(CheckedExpression(String))
-                },
-                fn(operator, operands, subject, null_as_false) {
-                    match operator {
-                        ExpressionOperator::Arithmetic(op) => `(\{operands[0].plan} \{op} \{operands[1].plan})`,
-                        _ => fail!("grouped arithmetic supports +, - and *", subject),
-                    }
-                });
-            (checked.plan, {
-                name,
-                storage: checked.storage,
-                logical: checked.logical,
-                wire_encoding: None,
-                nullable: checked.nullable,
-                domain: ps::ValueDomain::Infinite,
-                order_strategy: ps::order_strategy_for(checked.logical, checked.storage, published_types),
-                origin: ps::ColumnOrigin::None
-            }.ty!(ps::ColumnSummary))
+                    {plan: sql, logical: column.logical, storage: column.storage, encoding: column.wire_encoding,
+                        nullable: column.nullable}.ty!(CheckedExpression(String))
+                }, scalar_sql);
+            (checked.plan, expression_column(name, checked, published_types))
         }
     };
     def contains_aggregate: Fn(Value) -> Bool = fn(value) {
         match wire_kind(value) {
-            "call" => True,
+            "call" => {
+                let call = codec::decode@[Call](value).unwrap!();
+                operator_expression(value) == None || array::any(call.args, contains_aggregate)
+            },
             "binary" => {
                 let binary = codec::decode@[Binary](value).unwrap!();
                 contains_aggregate(binary.left) || contains_aggregate(binary.right)
             },
+            "unary" => contains_aggregate(codec::decode@[Unary](value).unwrap!().value),
             _ => False
         }
     };
@@ -3115,6 +2835,53 @@ fn(sql, columns, step, profile, quote) {
 
 # A key policy applies to the input column. A projection policy applies to the
 # named output, including aggregate results. Keep the unwrapped key for proofs.
+# Materialize computed keys once. Grouping and projection share the same
+# column, including on drivers which allocate a distinct slot per parameter.
+def prepare_keys: Fn(CheckedTemplate, Step, Array(typed::TypeRef), Fn(String) -> String) -> (CheckedTemplate, Step) =
+fn(input, step, published_types, quote) {
+    let record = codec::decode@[Record](step.body).unwrap!();
+    let columns = input.summary.columns;
+    let computed = array::flat_map(array::enumerate(record.fields), fn(entry) {
+        let field = entry.1;
+        let policy = if wire_kind(field.value) == "call" {
+            let call = codec::decode@[Call](field.value).unwrap!();
+            if call.name == "deny_none" && array::length(call.args) == 1 { Some(call) } else { None }
+        } else { None };
+        let value = match policy { Some(call) => call.args[0], None => field.value };
+        if operator_expression(value) == None { [] } else {
+            let checked = projected_expression(value, columns, published_types, quote);
+            def available: Fn(Int) -> String = fn(n) {
+                let alias = `__dari_key_\{entry.0}_\{n}`;
+                if array::any(columns, fn(c) { c.name == alias }) { available(n + 1) } else { alias }
+            };
+            let alias = available(0);
+            let key = codec::encode({kind: "output", name: alias}.ty!(Output));
+            let body = match policy {
+                Some(call) => codec::encode(call <~ {args: [key]}),
+                None => key
+            };
+            [(entry.0, expression_column(alias, checked, published_types), `\{checked.plan} AS \{quote(alias)}`, body)]
+        }
+    });
+    if computed == [] { (input, step) } else {
+        let fields = array::map(array::enumerate(record.fields), fn(entry) {
+            match array::find(computed, fn(item) { item.0 == entry.0 }) {
+                Some(item) => entry.1 <~ {value: item.3}, None => entry.1
+            }
+        });
+        let extended = array::concat([columns, array::map(computed, fn(item) { item.1 })]);
+        let additions = string::join(array::map(computed, fn(item) { item.2 }), ", ");
+        let result = input <~ {
+            summary: input.summary <~ {columns: extended, branch_domains: None},
+            template: input.template <~ {
+                columns: array::map(extended, to_wire_column),
+                sql: `SELECT *, \{additions} FROM (\{input.template.sql}) AS __dari_keys`
+            }
+        };
+        (result, step <~ {body: codec::encode(record <~ {fields})})
+    }
+};
+
 def required_columns: Fn(Step) -> (Step, Array((String, Value))) = fn(step) {
     let record = codec::decode@[Record](step.body).unwrap!();
     let result = array::fold(record.fields, ([], []), fn(state, field) {
@@ -3244,8 +3011,9 @@ def finish_projected: Fn(
                         if stage.partition != None {
                             fail!("partition ranking requires a final order_by and top or truncate", group_step.body)
                         } else {
-                            let (group, required) = required_columns(group_step);
-                            stage <~ {pending_group: Some(group), result: require_present(result, required, quote)}
+                            let (prepared, prepared_group) = prepare_keys(result, group_step, published_types, quote);
+                            let (group, required) = required_columns(prepared_group);
+                            stage <~ {pending_group: Some(group), result: require_present(prepared, required, quote)}
                         }
                     },
                     ProjectedOp::OrderBy(order_step) => {
