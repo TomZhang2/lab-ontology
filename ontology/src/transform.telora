@@ -559,7 +559,7 @@ def dimension_entry: Fn(edsl::EntityEntry, g::Member) -> edsl::DimensionEntry = 
             g::Node::Column(_) => False,
             _ => True
         },
-        nullable: member.nullable,
+        nullable: member.nullable && edsl::resolved_type(entity.entity_type, member.id) != Some(edsl::ReferenceResolution.type),
         comparable: match quantity::calculation_policy(member.value) {
             Some(ops) => array::any(ops, fn(op) { op == quantity::Calculation::Compare }),
             None => True,
