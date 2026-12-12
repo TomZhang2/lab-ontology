@@ -11,9 +11,8 @@ use std::array as array;
 use typed::classifications as classes;
 def resource_kind_ref: typed_query::TypeRef = typed_query::type_ref(classes::ResourceKind.type, intent::ResultType::String);
 def resource_class_ref: typed_query::TypeRef = typed_query::type_ref(classes::ResourceClass.type, intent::ResultType::String);
-type DeviceById = struct(String);
 type DeviceBase = struct {
-    device_id: DeviceById,
+    device_id: classes::DeviceById,
     name: String,
     ip: Option(String),
     resource_kind: classes::ResourceKind,
@@ -22,7 +21,7 @@ type DeviceBase = struct {
     model: Option(String),
     unified_status: Option(typed::inventory::DeviceStatus)
 };
-def identity_ref: typed_query::TypeRef = typed_query::type_ref(DeviceById.type, intent::ResultType::String);
+def identity_ref: typed_query::TypeRef = typed_query::type_ref(classes::DeviceById.type, intent::ResultType::String);
 def device_base_symbol: String = "ic::DeviceBase";
 def enum_name: Fn(Value) -> String = fn(value) {
     match value {
@@ -246,6 +245,21 @@ def virtual_subdatasets: Array(virtual::Subset) = [
     }
 ];
 
+type Target = struct { relation: String, dataset: String, identity: String, kind: String };
+type Reference = struct {
+    datasetId: String, dataset: String, member: String, discriminator: String,
+    resolved: String, description: String, targets: Array(Target)
+};
+def references: Array(Reference) = [{
+    datasetId: "source_EntTerminalElement", dataset: "ic::TERMINAL_DEVICE", member: "access_device_id",
+    discriminator: "access_resource_kind", resolved: "access_target_id",
+    description: "仅唯一命中确定接入设备。原始引用为空、无匹配或跨域歧义时，解析域与身份均为空。",
+    targets: [
+        {relation: "ic::TERMINAL_DEVICE_ACCESSED_THROUGH_NETWORK_DEVICE", dataset: "ic::NETWORK_DEVICE", identity: "device_id", kind: "ic::ResourceKind::NetworkDevice"},
+        {relation: "ic::TERMINAL_DEVICE_ACCESSED_THROUGH_PON_DEVICE", dataset: "ic::PON_DEVICE", identity: "pon_id", kind: "ic::ResourceKind::PonElement"}
+    ]
+}];
+
 def program: publication::Program = publication::stage_with_knowledge(
     typed::revision,
     typed::roots,
@@ -387,6 +401,7 @@ def program: publication::Program = publication::stage_with_knowledge(
         ]
     }.ty!(protocol::ProjectionAlignment)],
     [
+        ("ontology.polymorphic_references", codec::encode(references)),
         ("ontology.abstract_dataset_unions", codec::encode([device_all])),
         ("ontology.virtual_subdatasets", codec::encode(virtual_subdatasets))
     ],

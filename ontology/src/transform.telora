@@ -522,8 +522,8 @@ def dimension_entry: Fn(edsl::EntityEntry, g::Member) -> edsl::DimensionEntry = 
                 }
             )
         },
-        value_type: if edsl::resolved_identity_of(entity.entity_type, member.id) != None {
-            Some(String.type)
+        value_type: if let Some(ty) = edsl::resolved_type(entity.entity_type, member.id) {
+            Some(ty)
         } else {
             match member.node {
                 g::Node::ParseCapacityMb(_) => Some(member.value),
