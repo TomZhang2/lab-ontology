@@ -49,6 +49,43 @@ type Intent = struct {
     branches: Option(Array(Value)),
     regroup: Option(Bool)
 };
+# Recursive v4 sources retain located values through distribution and regrouping.
+type PlanNode = struct {source: Value, steps: Array(Step)};
+type Scan = struct {kind: String, root: String, nodes: Array(Node), pair: Option(PairRoots)};
+type Inputs = struct {kind: String, inputs: Array(Value)};
+def decode_plan: Fn(Value) -> Intent = fn(value) {
+    let source = match value {
+        Value::Object(fields) => dict::get(fields, "source"),
+        _ => None
+    };
+    match source {
+        None => codec::decode@[Intent](value).unwrap!(),
+        Some(body) => {
+            let plan = codec::decode@[PlanNode](value).unwrap!();
+            let kind = codec::decode@[String](match body {
+                Value::Object(fields) => match dict::get(fields, "kind") { Some(k) => k, None => fail!("missing source kind", body) },
+                _ => fail!("expected a relational source", body)
+            }).unwrap!();
+            if kind == "scan" {
+                let scan = codec::decode@[Scan](body).unwrap!();
+                {root: scan.root, pair: scan.pair, nodes: scan.nodes, steps: plan.steps,
+                 branches: None, regroup: None}.ty!(Intent)
+            } else {
+                let inputs = codec::decode@[Inputs](body).unwrap!().inputs;
+                let n = array::length(inputs);
+                let first = match array::get(plan.steps, 0) { Some(step) => step.kind, None => "" };
+                let expected = if first == "identity_join" || first == "lookup_identity" { first }
+                    else if n == 1 { "regroup" } else { "union_all" };
+                if kind != expected || n == 0 || kind == "identity_join" && n != 2 || kind == "lookup_identity" && n != 1 {
+                    fail!("source kind does not match its inputs and first operator", body)
+                } else { () };
+                {root: "", pair: None, nodes: [], steps: plan.steps, branches: Some(inputs),
+                 regroup: Some(kind != "union_all")}.ty!(Intent)
+            }
+        }
+    }
+};
+
 type Member = struct {
     kind: String,
     node: String,
@@ -871,7 +908,7 @@ type UnionColumn = struct {
 };
 type UnionTemplate = struct {
     container: String, receipt: Receipt, columns: Array(UnionColumn), max_rows: Option(Int),
-    union_branches: Array(UnionLeaf), sql: String, total_sql: Option(String),
+    prefix: Array(rel::Fragment), sql: String, total_sql: Option(String),
     key_columns: Option(Array(String)), order_clause: Option(String)
 };
 type UnionLeaf = struct {
@@ -885,8 +922,13 @@ type UnionLeaf = struct {
     bindings: Option(Value),
     columns: Array(UnionColumn),
     key_columns: Option(Array(String)),
-    union_branches: Option(Array(Value)),
+    prefix: Option(Array(rel::Fragment)),
     order_clause: Option(String)
+};
+def compose_inputs: Fn(Array(UnionLeaf)) -> Array(rel::Fragment) = fn(inputs) {
+    rel::inputs(array::map(inputs, fn(leaf) {
+        {prefix: leaf.prefix, statement: {sql: leaf.sql, bindings: leaf.bindings}.ty!(rel::Fragment)}.ty!(rel::Input)
+    }))
 };
 type CheckedLeaf = struct {
     leaf: UnionLeaf,
@@ -930,7 +972,7 @@ def to_union_leaf: Fn(CheckedPlan) -> CheckedLeaf = fn(plan) {
                 bindings: None,
                 columns: t.columns,
                 key_columns: t.key_columns,
-                union_branches: Some(array::map(t.union_branches, codec::encode)),
+                prefix: Some(t.prefix),
                 order_clause: t.order_clause
             };
             {leaf, pivot_rank: checked.pivot_rank, summary: checked.summary}
@@ -2558,7 +2600,7 @@ fn(payload, catalog, relations, envelope, step, ranked, receipt, published_types
     let summary = ps::infer_summary(ps::SummaryOp::LookupIdentity(label_col), [ranked.summary]);
     let order_clause = ranked.leaf.order_clause;
     let order = match order_clause { Some(clause) => ` ORDER BY \{clause}`, None => "" };
-    let enriched = rel::project("__dari_input_0__", `ranked.*, CASE ranked.\{domain_name} \{case_sql} ELSE NULL END AS \{result_name}`, "ranked");
+    let enriched = rel::project(rel::ranked_input, `ranked.*, CASE ranked.\{domain_name} \{case_sql} ELSE NULL END AS \{result_name}`, "ranked");
     {
         template: {
             container: "table",
@@ -2566,7 +2608,7 @@ fn(payload, catalog, relations, envelope, step, ranked, receipt, published_types
             columns: array::map(summary.columns, to_wire_column),
             max_rows: ps::row_bound_to_option(summary.row_bound),
             key_columns: ps::key_proof_columns(summary.key_proof),
-            union_branches: array::concat([[ranked.leaf], array::map(targets, fn(target) { target.1 })]),
+            prefix: compose_inputs(array::concat([[ranked.leaf], array::map(targets, fn(target) { target.1 })])),
             sql: `\{enriched}\{order}`,
             total_sql: None,
             order_clause
@@ -3376,7 +3418,7 @@ fn(left, right, step, receipt, dialect, quote) {
             receipt,
             columns: array::map(summary.columns, to_wire_column),
             max_rows: ps::row_bound_to_option(summary.row_bound),
-            union_branches: [left.leaf, right.leaf],
+            prefix: compose_inputs([left.leaf, right.leaf]),
             key_columns: ps::key_proof_columns(summary.key_proof),
             order_clause: None,
             total_sql: None,
@@ -3588,7 +3630,7 @@ def check_plan_internal: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(
                     fail!("identity operation requires independently projected inputs", step.body)
                 } else { () };
                 let inputs = array::map(branches, fn(branch) {
-                    let branch_intent = codec::decode@[Intent](branch).unwrap!();
+                    let branch_intent = decode_plan(branch);
                     to_union_leaf(check_plan_internal(payload, catalog, relations, contract_id,
                         casts, alignments, published_types, envelope <~ {intent: branch}, branch_intent))
                 });
@@ -3621,7 +3663,7 @@ def check_plan_internal: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(
             let distinct = size > 0 && request.steps[size - 1].kind == "count_distinct";
             let checked = array::map(array::enumerate(branches), fn(entry) {
                 let branch = entry.1;
-                let original = codec::decode@[Intent](branch).unwrap!();
+                let original = decode_plan(branch);
                 if !regroup && array::any(original.steps, fn(step) { step.kind == "group_by" }) {
                     fail!(`union_all branch \{entry.0 + 1} is grouped before union_all`, branch)
                 } else { () };
@@ -3842,15 +3884,15 @@ def check_plan_internal: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(
             };
             let receipt = {contractId: contract_id, inputDigest: hash::sha256(json::stringify(envelope.intent)),
                 consumedStepIds: array::map(authored.steps, fn(step) { step.id })}.ty!(Receipt);
-            let rows = quote("union_rows");
+            let indices = array::map(array::enumerate(checked), fn(entry) { entry.0 });
             let union_plan: CheckedTemplate = {
                 template: {
                     container: "table",
                     receipt,
                     columns: array::map(union_summary.columns, to_wire_column),
                     max_rows: ps::row_bound_to_option(union_summary.row_bound),
-                    union_branches: array::map(checked, fn(b) { b.leaf }),
-                    sql: rel::render("", RelPlan::Union(rows)),
+                    prefix: compose_inputs(array::map(checked, fn(b) { b.leaf })),
+                    sql: rel::render("", RelPlan::Union(indices)),
                     total_sql: None,
                     order_clause: None,
                     key_columns: ps::key_proof_columns(union_summary.key_proof)
@@ -3881,14 +3923,14 @@ def check_plan_internal: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(
 
 def check_plan: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(typed::Relation), String, Array(DeviceCast), Array(ProjectionAlignment), Array(typed::TypeRef), Value) -> Value = fn(payload, catalog, relations, contract_id, casts, alignments, published_types, input) {
     let envelope = codec::decode@[Envelope](input).unwrap!();
-    let authored = codec::decode@[Intent](envelope.intent).unwrap!();
+    let authored = decode_plan(envelope.intent);
     encode_checked_plan(check_plan_internal(payload, catalog, relations, contract_id, casts, alignments, published_types, envelope, authored))
 };
 
 pub def check_with_casts: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(typed::Relation), String, Array(DeviceCast), Array(ProjectionAlignment), Array(typed::TypeRef), Value) -> Value =
     fn(payload, catalog, relations, contract_id, casts, alignments, published_types, input) {
         let envelope = codec::decode@[Envelope](input).unwrap!();
-        let authored = codec::decode@[Intent](envelope.intent).unwrap!();
+        let authored = decode_plan(envelope.intent);
         let checked = check_plan_internal(payload, catalog, relations, contract_id, casts, alignments, published_types, envelope, authored);
         let summary = match checked {
             CheckedPlan::Leaf(leaf) => leaf.summary,

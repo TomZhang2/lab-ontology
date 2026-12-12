@@ -269,7 +269,7 @@ def prepare_with_alignments: Fn(edsl::PreparedPayload, String, Array((String, ty
         json::stringify(
             codec::encode(
                 {
-                    abi_version: "dari-model/v3",
+                    abi_version: "dari-model/v4",
                     supports_literal_false: True,
                     datasets: catalog,
                     relations,
@@ -288,7 +288,7 @@ def prepare_with_alignments: Fn(edsl::PreparedPayload, String, Array((String, ty
             {
                 contract_id,
                 cast_targets,
-                abi_version: "dari-model/v3",
+                abi_version: "dari-model/v4",
                 supports_literal_false: True,
                 datasets: catalog,
                 relations,

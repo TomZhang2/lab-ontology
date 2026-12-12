@@ -1,6 +1,6 @@
 # DARI 模型输入
 
-IC 的统一模型服务发布 `dari-model/v3` 契约，来源语义使用 Telora RFC 0322 的结构化输入。DARI 引擎公共端口、意图类型及回执规范见 [dari 模型证明契约](https://github.com/hh9527/dari/blob/main/docs/MODEL-ABI.md)。
+IC 的统一模型服务发布 `dari-model/v4` 契约，来源语义使用 Telora RFC 0322 的结构化输入。DARI 引擎公共端口、意图类型及回执规范见 [dari 模型证明契约](https://github.com/hh9527/dari/blob/main/docs/MODEL-ABI.md)。
 
 ## 服务请求
 

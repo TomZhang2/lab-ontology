@@ -133,7 +133,7 @@ def request: Fn(String, Value) -> Value = fn(method, input) {
 pub def contract_and_dispatch_share_published_identity: test::Test = verify(
     fn() {
         let contract = codec::decode@[p::Contract](program.contract).unwrap!();
-        contract.abi_version == "dari-model/v3" && contract.datasets[0].symbol == "lab::reading" && contract.types[
+        contract.abi_version == "dari-model/v4" && contract.datasets[0].symbol == "lab::reading" && contract.types[
             0
         ].name == "lab::Threshold" && p::dispatch(program, request("contract", parse("null"))) == program.contract && string::contains(
             contract.codec_module,
