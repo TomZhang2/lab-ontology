@@ -1384,6 +1384,17 @@ pub def capacity_parser_emits_every_input_binding_in_sql_order: test::Test = tes
     else { fail!("capacity parsing lost an input occurrence", query) }
 });
 
+pub def restated_mixed_params_follow_sql_occurrence_order: test::Test = test::should_ok(fn() {
+    let text = qb::scalar(qb::ScalarFunction::Substr, [needle.1, qb::Expr::Parameter(4), take.1]);
+    let query = scalar_query(qb::ScalarFunction::ParseCapacityMb, [text]);
+    let expected = array::concat(array::map(edsl::int_range(26), fn(index) {
+        [qb::Val::String("active"), qb::Val::Int(2)]
+    }));
+    if placeholder_count(query.sql) == 52 && query.bindings == expected &&
+        array::length(string::split(query.sql, "substr(?, :__dari_4, ?)")) == 27 { () }
+    else { fail!("nested expressions must preserve binding order and symbolic slots", query) }
+});
+
 def capacity_cases: Array(Case) = [
     {name: "capacity_projection", query: capacity_sql <~ {
         sql: `SELECT \{capacity_sql.sql} FROM capacity_cases AS \`select\` ORDER BY id`
