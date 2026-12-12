@@ -341,8 +341,28 @@ type Exists = struct {
     having: Array(Having),
     peer: Option(PeerCorr),
     negated: Bool,
+    any_group: Option(String),
     link: Option(ExistsLink),
     path: Array(Join),
+};
+
+# Preserve argument order; only adjacent alternatives of one existential form a disjunction.
+pub def existence_terms: Fn(Array(Exists), Array(String)) -> Array(String) = fn(items, terms) {
+    let state = array::fold(array::enumerate(items), ([], [], None), fn(state, pair) {
+        let group = pair.1.any_group;
+        let term = terms[pair.0];
+        if group != None && group == state.2 {
+            (state.0, array::push(state.1, term), group)
+        } else {
+            let done = if state.1 == [] { state.0 } else {
+                array::push(state.0, if array::length(state.1) == 1 { state.1[0] } else { `(\{string::join(state.1, " OR ")})` })
+            };
+            (done, [term], group)
+        }
+    });
+    if state.1 == [] { state.0 } else {
+        array::push(state.0, if array::length(state.1) == 1 { state.1[0] } else { `(\{string::join(state.1, " OR ")})` })
+    }
 };
 
 type ExistsLink = struct {
@@ -4473,6 +4493,7 @@ def exists: Fn(Source, Array(ColumnEq), Option(Expr)) -> Exists = fn(ex_source, 
         having: empty_having,
         peer: None,
         negated: False,
+        any_group: None,
         link: None,
         path: [],
     };
@@ -4495,6 +4516,7 @@ def exists_grouped: Fn(Source, Array(ColumnEq), Option(Expr), Array(Expr), Array
         having: having_list,
         peer: None,
         negated: False,
+        any_group: None,
         link: None,
         path: [],
     };
@@ -4518,6 +4540,7 @@ def exists_union: Fn(Source, Array(Array(ColumnEq)), Option(Expr)) -> Exists = f
         having: empty_having,
         peer: None,
         negated: False,
+        any_group: None,
         link: None,
         path: [],
     };
@@ -4617,6 +4640,7 @@ def exists_peer: Fn(PeerCorr) -> Exists = fn(corr) {
         having: empty_having,
         peer: Some(corr),
         negated: False,
+        any_group: None,
         link: None,
         path: [],
     };
@@ -4633,6 +4657,7 @@ def exists_not: Fn(Exists) -> Exists = fn(ex) {
         having: ex.having,
         peer: ex.peer,
         negated: True,
+        any_group: None,
         link: ex.link,
         path: ex.path,
     };
@@ -4664,6 +4689,7 @@ def exists_two_hop: Fn(Source, Array(ColumnEq), Source, Array(ColumnEq), Option(
         having: empty_having,
         peer: None,
         negated: False,
+        any_group: None,
         link: Some(link),
         path: [],
     };

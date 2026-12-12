@@ -91,55 +91,100 @@ pub use self::{AlarmOriginSystemKind};
 
 @knowledge::reverse_references(True)
 type ResourceKind = enum {
+    @ev::description("NetworkDevice", "网络设备")
     NetworkDevice,
+    @ev::description("Server", "服务器")
     Server,
+    @ev::description("Storage", "存储设备")
     Storage,
+    @ev::description("PonElement", "PON设备")
     PonElement,
+    @ev::description("FcSwitch", "FC交换机")
     FcSwitch,
+    @ev::description("Collaboration", "协作设备")
     Collaboration,
+    @ev::description("SystemService", "系统服务")
     SystemService,
+    @ev::description("Unknown", "未知")
     Unknown,
 };
 pub use self::{ResourceKind};
 
 @knowledge::reverse_references(True)
 type ResourceClass = enum {
+    @ev::description("NetworkWirelessController", "无线控制器")
     NetworkWirelessController,
+    @ev::description("NetworkSwitch", "网络交换机")
     NetworkSwitch,
+    @ev::description("NetworkRouter", "路由器")
     NetworkRouter,
+    @ev::description("NetworkFirewall", "防火墙")
     NetworkFirewall,
+    @ev::description("NetworkAccessPoint", "无线接入点")
     NetworkAccessPoint,
+    @ev::description("NetworkTianguan", "天关")
     NetworkTianguan,
+    @ev::description("NetworkPrinter", "打印机")
     NetworkPrinter,
+    @ev::description("NetworkUps", "不间断电源")
     NetworkUps,
+    @ev::description("NetworkLoadBalancer", "负载均衡器")
     NetworkLoadBalancer,
+    @ev::description("NetworkOther", "其他网络设备")
     NetworkOther,
+    @ev::description("ServerGeneral", "通用服务器")
     ServerGeneral,
+    @ev::description("ServerSubrack", "服务器子架")
     ServerSubrack,
+    @ev::description("ServerKunlun", "昆仑服务器")
     ServerKunlun,
+    @ev::description("ServerRack", "机架服务器")
     ServerRack,
+    @ev::description("ServerTaishan", "泰山服务器")
     ServerTaishan,
+    @ev::description("ServerHeterogeneous", "异构服务器")
     ServerHeterogeneous,
+    @ev::description("ServerEnclosure", "服务器机框")
     ServerEnclosure,
+    @ev::description("ServerChassis", "服务器机箱")
     ServerChassis,
+    @ev::description("ServerHighDensity", "高密度服务器")
     ServerHighDensity,
+    @ev::description("ServerLightChassis", "轻量机箱")
     ServerLightChassis,
+    @ev::description("ServerOther", "其他服务器")
     ServerOther,
+    @ev::description("ServerBlade", "刀片服务器")
     ServerBlade,
+    @ev::description("ServerSwitchBoard", "服务器交换板")
     ServerSwitchBoard,
+    @ev::description("ServerEdge", "边缘服务器")
     ServerEdge,
+    @ev::description("StorageEnterpriseFlash", "企业闪存存储")
     StorageEnterpriseFlash,
+    @ev::description("StorageDistributed", "分布式存储")
     StorageDistributed,
+    @ev::description("StorageLenovoSmis", "联想SMI-S存储")
     StorageLenovoSmis,
+    @ev::description("StorageHuaweiSmis", "华为SMI-S存储")
     StorageHuaweiSmis,
+    @ev::description("StorageDataProtection", "数据保护设备")
     StorageDataProtection,
+    @ev::description("StorageMobileDsmDfs", "移动DSM-DFS存储")
     StorageMobileDsmDfs,
+    @ev::description("StorageHpe", "HPE存储")
     StorageHpe,
+    @ev::description("StorageVsp", "VSP存储")
     StorageVsp,
+    @ev::description("StorageEthernetSwitch", "存储以太网交换机")
     StorageEthernetSwitch,
+    @ev::description("StorageFcSwitch", "存储FC交换机")
     StorageFcSwitch,
+    @ev::description("PonOlt", "光线路终端")
     PonOlt,
+    @ev::description("PonOnu", "光网络单元")
     PonOnu,
+    @ev::description("PonSplitter", "分光器")
     PonSplitter,
     @ev::description("CollaborationTerminal", "协作终端")
     CollaborationTerminal,

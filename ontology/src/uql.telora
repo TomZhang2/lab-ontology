@@ -902,7 +902,7 @@ def render_where: Fn(qb::Plan, RenderCtx) -> Emitted = fn(plan, ctx) {
     };
     let exists_terms = array::fold(
         plan.exists,
-        initial,
+        initial <~ {sql: []},
         fn(state, ex) {
             let value = render_exists(ex, state.ctx);
             {sql: array::push(state.sql, value.sql), ctx: value.ctx}
@@ -910,7 +910,7 @@ def render_where: Fn(qb::Plan, RenderCtx) -> Emitted = fn(plan, ctx) {
     );
     let scalar_terms = array::fold(
         plan.scalar_comparisons,
-        exists_terms,
+        exists_terms <~ {sql: array::concat([initial.sql, qb::existence_terms(plan.exists, exists_terms.sql)])},
         fn(state, cmp) {
             let value = render_scalar_comparison(cmp, state.ctx);
             {sql: array::push(state.sql, value.sql), ctx: value.ctx}

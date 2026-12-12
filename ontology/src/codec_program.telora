@@ -27,6 +27,8 @@ function makeCodec(d, primary) {
     throw new TypeError('expected closed enum variant');
   };
   return freeze({variants: freeze(d.cases.map(c => c.name)), order: freeze(d.order), parse,
+    variantLabels: freeze(Object.fromEntries(d.variant_labels.flatMap(([name, names]) =>
+      names.length ? [[name, names[names.length - 1]]] : []))),
     encode: value => byName.get(parse(value).tag),
     decode: value => {
       if (!(d.storage === 'Int' ? Number.isSafeInteger(value) : typeof value === 'string') || !byWire.has(value)) throw new TypeError('unknown closed enum value');

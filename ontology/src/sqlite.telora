@@ -658,7 +658,7 @@ def render_where_clause: Fn(
         where_body
     };
     let body_with_exists = if has_exists {
-        array::concat([body_parts, exists_parts])
+        array::concat([body_parts, qb::existence_terms(exists_list, exists_parts)])
     } else {
         body_parts
     };

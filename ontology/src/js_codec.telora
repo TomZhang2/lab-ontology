@@ -67,6 +67,7 @@ type EnumDescription = struct {
     kind: String,
     storage: intent::ResultType,
     cases: Array(EnumCase),
+    variant_labels: Array((String, Array(String))),
     tags: Array((String, Int)),
     order: Array(String)
 };
@@ -112,7 +113,9 @@ def enum_description: Fn(Type, intent::ResultType) -> Value = fn(ty, storage) {
         }
     );
     codec::encode(
-        {kind: "enum", storage, cases, tags, order: ev::itag_order(ty)}.ty!(EnumDescription)
+        {kind: "enum", storage, cases, tags, order: ev::itag_order(ty),
+         variant_labels: array::map(variants, fn(v) { (v.name, ev::variant_names(ty, v.index)) })
+        }.ty!(EnumDescription)
     )
 };
 type ScalarDescription = struct {

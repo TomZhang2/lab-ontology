@@ -138,7 +138,7 @@ type RowPredicate = enum {
     Or(BooleanPredicate),
     Not(RowPredicate),
 };
-type Existence = struct { anchor: String, peer: edsl::GraphNode, edge: edsl::GraphEdge, predicate: RowPredicate, min_count: Option(Int), negated: Bool };
+type Existence = struct { anchor: String, peer: edsl::GraphNode, edge: edsl::GraphEdge, predicate: RowPredicate, min_count: Option(Int), negated: Bool, any_group: Option(String) };
 type PartitionTerm = struct { direction: qb::Ordering, column: String };
 type Partition = struct { keys: Array(String), terms: Array(PartitionTerm), count: Int, count_rows: Option(Bool) };
 type Request = struct {
@@ -1090,7 +1090,7 @@ pub def check_type_with_result_encoding: Fn(edsl::PreparedPayload, Array(Dataset
                     Some(previous) => qb::scalar(qb::ScalarFunction::And, [previous, predicate.1]),
                     None => predicate.1
                 };
-                let filtered = item <~ {filter: Some(filter), negated: spec.negated};
+                let filtered = item <~ {filter: Some(filter), negated: spec.negated, any_group: spec.any_group};
                 let counted = match spec.min_count {
                     None => (predicate.0, filtered),
                     Some(minimum) => if minimum < 1 {
