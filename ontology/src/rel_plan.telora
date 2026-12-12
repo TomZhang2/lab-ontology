@@ -1,0 +1,71 @@
+# 组合计划只接收已检查的列、表达式和有界整数。物理输入由绑定器按索引替换。
+use crate::typed_query as typed;
+
+pub type Projection = struct { fields: String, alias: String };
+pub type Selection = struct { order: String, count: Int };
+pub type Series = struct {
+    columns: String, partition: String, ranking: String, rank: String,
+    counts: String, extra: String, count: Int
+};
+pub type Relative = struct { field: String, op: String, measure: String, partition: String };
+pub type Membership = struct { left: String, right: String, predicate: String, anti: Bool };
+pub type RelPlan = enum {
+    Project(Projection),
+    Filter(String),
+    Group((String, String)),
+    Distinct,
+    Count,
+    Order(String),
+    Limit(Selection),
+    Skip(Int),
+    Partition(Series),
+    RelativeFilter(Relative),
+    Join(String),
+    Membership(Membership),
+    Union(String)
+};
+
+# 叶查询由对应方言生成。组合时保持输入的占位符顺序，每个输入只出现一次。
+pub def render: Fn(String, RelPlan) -> String = fn(input, op) {
+    match op {
+        RelPlan::Project(p) => `SELECT \{p.fields} FROM (\{input}) AS \{p.alias}`,
+        RelPlan::Filter(predicate) => `SELECT * FROM (\{input}) AS __dari_filtered WHERE \{predicate}`,
+        RelPlan::Group(g) => `SELECT \{g.0} FROM (\{input}) AS __dari_union_input\{g.1}`,
+        RelPlan::Distinct => `SELECT DISTINCT * FROM (\{input}) AS __dari_distinct`,
+        RelPlan::Count => `SELECT COUNT(*) AS total FROM (\{input}) AS __dari_counted`,
+        RelPlan::Order(clause) => `SELECT * FROM (\{input}) AS __dari_ordered ORDER BY \{clause}`,
+        RelPlan::Limit(s) => `SELECT * FROM (\{input}) AS __dari_limited\{s.order} LIMIT \{s.count}`,
+        RelPlan::Skip(n) => `\{input} OFFSET \{n}`,
+        RelPlan::Partition(p) =>
+            `SELECT \{p.columns}\{p.extra} FROM (SELECT \{p.columns}, ROW_NUMBER() OVER (PARTITION BY \{p.partition} ORDER BY \{p.ranking}) AS \{p.rank}\{p.counts} FROM (\{input}) AS __dari_partition_input) AS __dari_partition WHERE \{p.rank} <= \{p.count}`,
+        RelPlan::RelativeFilter(r) =>
+            `WITH __dari_relative_input AS (\{input}) SELECT * FROM __dari_relative_input AS outer_rows WHERE outer_rows.\{r.field} \{r.op} (SELECT AVG(inner_rows.\{r.measure}) FROM __dari_relative_input AS inner_rows\{r.partition})`,
+        RelPlan::Join(predicate) => `SELECT l.*, r.* FROM (\{input}) AS l LEFT JOIN (__dari_input_1__) AS r ON \{predicate}`,
+        RelPlan::Membership(m) => if m.left != "" {
+            let operator = if m.anti { "NOT IN" } else { "IN" };
+            `SELECT l.* FROM (\{input}) AS l WHERE (\{m.left}) \{operator} (SELECT \{m.right} FROM (__dari_input_1__) AS r)`
+        } else {
+            let operator = if m.anti { "NOT EXISTS" } else { "EXISTS" };
+            `SELECT l.* FROM (\{input}) AS l WHERE \{operator} (SELECT 1 FROM (__dari_input_1__) AS r WHERE \{m.predicate})`
+        },
+        RelPlan::Union(alias) => `SELECT * FROM (__dari_union_branches__) AS \{alias}`
+    }
+};
+
+pub def project: Fn(String, String, String) -> String = fn(input, fields, alias) {
+    render(input, RelPlan::Project({fields, alias}.ty!(Projection)))
+};
+
+pub def lookup: Fn(String, Int, String) -> String = fn(tag, index, identity) {
+    `WHEN '\{tag}' THEN (SELECT peer.label FROM (__dari_input_\{index}__) AS peer WHERE peer.identity = ranked.\{identity})`
+};
+
+pub def join: Fn(typed::Dialect, Bool, Bool, String, String, String) -> String =
+fn(dialect, outer, anti, predicate, left, right) {
+    # SQLite 可对已证非空的等值键一次构造独立集合。
+    let op = if outer { RelPlan::Join(predicate) } else {
+        RelPlan::Membership({left: if dialect == typed::Dialect::Sqlite { left } else { "" },
+            right, predicate, anti}.ty!(Membership))
+    };
+    render("__dari_input_0__", op)
+};

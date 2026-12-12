@@ -21,6 +21,7 @@ pub mod typed_query;
 pub mod type_capabilities;
 mod typed_expression;
 pub mod plan_summary;
+pub mod rel_plan;
 pub mod typed_query_protocol;
 pub mod typed_query_pair;
 

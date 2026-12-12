@@ -2,6 +2,8 @@
 use crate::typed_query as typed;
 use crate::typed_query_pair as pair;
 use crate::plan_summary as ps;
+use crate::rel_plan as rel;
+use crate::rel_plan::{RelPlan};
 use crate::ontology as edsl;
 use crate::intent as intent;
 use crate::query as qb;
@@ -2047,7 +2049,7 @@ fn(checked, cast, dialect, published_types) {
     let columns = array::map(outputs, fn(item) { item.0 });
     let select = string::join(array::map(outputs, fn(item) { item.1 }), ", ");
     let guard = string::join(array::map(paths, fn(item) { `(\{matched(item.0)})` }), " OR ");
-    let sql = `SELECT \{select} FROM (\{checked.leaf.sql}) AS __observations WHERE \{guard}`;
+    let sql = rel::project(rel::render(checked.leaf.sql, RelPlan::Filter(guard)), select, "__observations");
     checked <~ {
         leaf:checked.leaf <~ {sql,columns:array::map(columns,to_wire_column)},
         summary:checked.summary <~ {columns,key_proof:ps::KeyProof::Unknown,cast_target:Some(cast.target)}
@@ -2159,7 +2161,7 @@ def cast_result: Fn(CheckedLeaf, Option(DeviceCast), typed::Dialect, Bool, Array
             {
                 leaf: leaf <~ {
                     columns: array::map(columns, to_wire_column),
-                    sql: `SELECT \{select} FROM (\{leaf.sql}) AS __device_cast`
+                    sql: rel::project(leaf.sql, select, "__device_cast")
                 },
                 pivot_rank: checked.pivot_rank,
                 summary: checked.summary <~ {
@@ -2250,7 +2252,7 @@ def project_cast: Fn(CheckedLeaf, Intent, typed::Dialect, Array(typed::Dataset),
             {
                 leaf: result <~ {
                     columns: array::map(next_cols, to_wire_column),
-                    sql: `SELECT \{projection} FROM (\{result.sql}) AS __cast_projection`,
+                    sql: rel::project(result.sql, projection, "__cast_projection"),
                     receipt: result.receipt <~ {consumedStepIds: array::map(plan.steps, fn(s) { s.id })}
                 },
                 pivot_rank: checked.pivot_rank,
@@ -2395,7 +2397,7 @@ fn(input, step, profile, published_types, quote) {
     input <~ {
         summary: input.summary <~ {columns, key_proof, ordered: False, branch_domains: None},
         template: input.template <~ {
-            sql: `SELECT \{select} FROM (\{input.template.sql}) AS __dari_projected`,
+            sql: rel::project(input.template.sql, select, "__dari_projected"),
             columns: array::map(columns, to_wire_column),
             key_columns: ps::key_proof_columns(key_proof),
             order_clause: None,
@@ -2526,7 +2528,7 @@ fn(payload, catalog, relations, envelope, step, ranked, receipt, published_types
         } else { () };
         let tag = string::replace(entry.1.0, "'", "''");
         let index = entry.0 + 1;
-        `WHEN '\{tag}' THEN (SELECT peer.label FROM (__dari_input_\{index}__) AS peer WHERE peer.identity = ranked.\{quote(spec.identity)})`
+        rel::lookup(tag, index, quote(spec.identity))
     });
     let result_name = quote(spec.label);
     let domain_name = quote(spec.domain);
@@ -2544,7 +2546,7 @@ fn(payload, catalog, relations, envelope, step, ranked, receipt, published_types
     let summary = ps::infer_summary(ps::SummaryOp::LookupIdentity(label_col), [ranked.summary]);
     let order_clause = ranked.leaf.order_clause;
     let order = match order_clause { Some(clause) => ` ORDER BY \{clause}`, None => "" };
-    let enriched = `SELECT ranked.*, CASE ranked.\{domain_name} \{case_sql} ELSE NULL END AS \{result_name} FROM (__dari_input_0__) AS ranked`;
+    let enriched = rel::project("__dari_input_0__", `ranked.*, CASE ranked.\{domain_name} \{case_sql} ELSE NULL END AS \{result_name}`, "ranked");
     {
         template: {
             container: "table",
@@ -2610,7 +2612,7 @@ fn(input, step, profile, dialect, quote) {
         ps::SummaryOp::TopPer({partition_keys: spec.keys, count, extra_columns}.ty!(ps::TopPerSummary)),
         [input.summary]
     );
-    let rows = `SELECT \{columns_sql}\{counted_projection} FROM (SELECT \{columns_sql}, ROW_NUMBER() OVER (PARTITION BY \{keys} ORDER BY \{ranking}) AS \{rank}\{counts_sql} FROM (\{input.template.sql}) AS __dari_partition_input) AS __dari_partition WHERE \{rank} <= \{count}`;
+    let rows = rel::render(input.template.sql, RelPlan::Partition({columns: columns_sql, partition: keys, ranking, rank, counts: counts_sql, extra: counted_projection, count}.ty!(rel::Series)));
     ({
         template: input.template <~ {
             sql: rows,
@@ -2674,7 +2676,7 @@ fn(input, body, profile, dialect, published_types, quote) {
     let next_summary = ps::infer_summary(ps::SummaryOp::Filter, [input.summary]);
     {
         template: input.template <~ {
-            sql: `WITH __dari_relative_input AS (\{input_sql}) SELECT * FROM __dari_relative_input AS outer_rows WHERE outer_rows.\{field} \{op} (SELECT AVG(inner_rows.\{measure}) FROM __dari_relative_input AS inner_rows\{partition})`,
+            sql: rel::render(input_sql, RelPlan::RelativeFilter({field, op, measure, partition}.ty!(rel::Relative))),
             order_clause: None,
             total_sql: None
         },
@@ -2905,7 +2907,7 @@ def project_group: Fn(
     });
     let projection = string::join(array::map(output, fn(item) { item.0 }), ", ");
     let grouping = if keys == [] { "" } else { ` GROUP BY \{string::join(keys, ", ")}` };
-    let sql = `SELECT \{projection} FROM (\{input_sql}) AS __dari_union_input\{grouping}`;
+    let sql = rel::render(input_sql, RelPlan::Group((projection, grouping)));
     let next_summary = ps::infer_summary(
         ps::SummaryOp::GroupProject({
             columns: array::map(output, fn(item) { item.1 }),
@@ -2947,7 +2949,7 @@ fn(sql, columns, step, profile, quote) {
         order_strategy: ps::OrderStrategy::Direct,
         origin: ps::ColumnOrigin::None
     };
-    (`SELECT COUNT(DISTINCT \{quote(selected.column)}) AS \{quote("count")} FROM (\{sql}) AS __dari_population`, output)
+    (rel::project(sql, `COUNT(DISTINCT \{quote(selected.column)}) AS \{quote("count")}`, "__dari_population"), output)
 };
 
 # A key policy applies to the input column. A projection policy applies to the
@@ -2992,7 +2994,7 @@ fn(input, step, published_types, quote) {
             summary: input.summary <~ {columns: extended, branch_domains: None},
             template: input.template <~ {
                 columns: array::map(extended, to_wire_column),
-                sql: `SELECT *, \{additions} FROM (\{input.template.sql}) AS __dari_keys`
+                sql: rel::project(input.template.sql, `*, \{additions}`, "__dari_keys")
             }
         };
         (result, step <~ {body: codec::encode(record <~ {fields})})
@@ -3040,7 +3042,7 @@ fn(input, required, quote) {
         input <~ {
             summary: input.summary <~ {columns},
             template: input.template <~ {
-                sql: `SELECT * FROM (\{input.template.sql}) AS __dari_present WHERE \{predicate}`,
+                sql: rel::render(input.template.sql, RelPlan::Filter(predicate)),
                 columns: array::map(columns, to_wire_column)
             }
         }
@@ -3140,7 +3142,7 @@ def finish_projected: Fn(
                         let next_summary = ps::infer_summary(ps::SummaryOp::OrderBy, [result.summary]);
                         stage <~ {result: result <~ {
                             template: result.template <~ {
-                                sql: `SELECT * FROM (\{result.template.sql}) AS __dari_ordered ORDER BY \{clause}`,
+                                sql: rel::render(result.template.sql, RelPlan::Order(clause)),
                                 order_clause: Some(clause)
                             },
                             summary: next_summary
@@ -3158,9 +3160,9 @@ def finish_projected: Fn(
                         stage <~ {terminal: True, result: result <~ {
                             template: result.template <~ {
                                 container: next_summary.container,
-                                sql: `SELECT * FROM (\{result.template.sql}) AS __dari_limited\{order} LIMIT \{limit}`,
+                                sql: rel::render(result.template.sql, RelPlan::Limit({order, count: limit}.ty!(rel::Selection))),
                                 max_rows: ps::row_bound_to_option(next_summary.row_bound),
-                                total_sql: Some(`SELECT COUNT(*) AS total FROM (\{result.template.sql}) AS __dari_counted`)
+                                total_sql: Some(rel::render(result.template.sql, RelPlan::Count))
                             },
                             summary: next_summary
                         }}
@@ -3176,7 +3178,7 @@ def finish_projected: Fn(
                         stage <~ {terminal: True, result: result <~ {
                             template: result.template <~ {
                                 container: next_summary.container,
-                                sql: `SELECT * FROM (\{result.template.sql}) AS __dari_limited\{order} LIMIT 1`,
+                                sql: rel::render(result.template.sql, RelPlan::Limit({order, count: 1}.ty!(rel::Selection))),
                                 max_rows: ps::row_bound_to_option(next_summary.row_bound),
                                 total_sql: None
                             },
@@ -3194,7 +3196,7 @@ def finish_projected: Fn(
                             let next_summary = ps::infer_summary(ps::SummaryOp::Filter, [result.summary]);
                             result <~ {
                                 template: result.template <~ {
-                                    sql: `SELECT * FROM (\{result.template.sql}) AS __dari_filtered WHERE \{predicate}`,
+                                    sql: rel::render(result.template.sql, RelPlan::Filter(predicate)),
                                     order_clause: None,
                                     total_sql: None
                                 },
@@ -3233,7 +3235,7 @@ def finish_projected: Fn(
                                 key_columns: ps::key_proof_columns(next_summary.key_proof),
                                 order_clause: None,
                                 total_sql: None,
-                                sql: `SELECT DISTINCT * FROM (\{result.template.sql}) AS __dari_distinct`
+                                sql: rel::render(result.template.sql, RelPlan::Distinct)
                             },
                             summary: next_summary
                         }}
@@ -3303,19 +3305,9 @@ fn(left, right, step, receipt, dialect, quote) {
     } else if spec.mode != "semi_join" && spec.mode != "anti_join" {
         fail!("unsupported identity join mode", step.body)
     } else { () };
-    let operator = if spec.mode == "anti_join" { "NOT EXISTS" } else { "EXISTS" };
-    let sql = if left_join {
-        `SELECT l.*, r.* FROM (__dari_input_0__) AS l LEFT JOIN (__dari_input_1__) AS r ON \{predicate}`
-    } else if dialect == typed::Dialect::Sqlite {
-        # Both key vectors were checked nonnullable above. An independent set
-        # builds the ranked input once and never multiplies matching left rows.
-        let lhs = string::join(array::map(spec.keys, fn(key) { `l.\{quote(key.left)}` }), ", ");
-        let rhs = string::join(array::map(spec.keys, fn(key) { `r.\{quote(key.right)}` }), ", ");
-        let membership = if spec.mode == "anti_join" { "NOT IN" } else { "IN" };
-        `SELECT l.* FROM (__dari_input_0__) AS l WHERE (\{lhs}) \{membership} (SELECT \{rhs} FROM (__dari_input_1__) AS r)`
-    } else {
-        `SELECT l.* FROM (__dari_input_0__) AS l WHERE \{operator} (SELECT 1 FROM (__dari_input_1__) AS r WHERE \{predicate})`
-    };
+    let lhs = string::join(array::map(spec.keys, fn(key) { `l.\{quote(key.left)}` }), ", ");
+    let rhs = string::join(array::map(spec.keys, fn(key) { `r.\{quote(key.right)}` }), ", ");
+    let sql = rel::join(dialect, left_join, spec.mode == "anti_join", predicate, lhs, rhs);
     let summary = ps::infer_summary(
         ps::SummaryOp::IdentityJoin({left_join, matched_keys: if spec.mode == "semi_join" { array::map(spec.keys, fn(key) { key.left }) } else { [] }, right_columns: right.summary.columns}.ty!(ps::IdentityJoinSummary)),
         [left.summary, right.summary]
@@ -3683,7 +3675,7 @@ def check_plan_internal: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(
                     let reselected: CheckedLeaf = {
                         leaf: leaf_checked.leaf <~ {
                             columns: array::map(columns, to_wire_column),
-                            sql: `SELECT \{select} FROM (\{leaf_checked.leaf.sql}) AS \{quote("union_branch")}`
+                            sql: rel::project(leaf_checked.leaf.sql, select, quote("union_branch"))
                         },
                         pivot_rank: leaf_checked.pivot_rank,
                         summary: leaf_checked.summary <~ {columns}
@@ -3800,7 +3792,7 @@ def check_plan_internal: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(
                     columns: array::map(union_summary.columns, to_wire_column),
                     max_rows: ps::row_bound_to_option(union_summary.row_bound),
                     union_branches: array::map(checked, fn(b) { b.leaf }),
-                    sql: `SELECT * FROM (__dari_union_branches__) AS \{rows}`,
+                    sql: rel::render("", RelPlan::Union(rows)),
                     total_sql: None,
                     order_clause: None,
                     key_columns: ps::key_proof_columns(union_summary.key_proof)
@@ -3822,8 +3814,8 @@ def check_plan_internal: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(
             if position < 1 { fail!("nth requires a positive position", op.body) } else { () };
             let skip = position - 1;
             match checked_plan {
-                CheckedPlan::Leaf(c) => CheckedPlan::Leaf(c <~ {leaf: c.leaf <~ {sql: `\{c.leaf.sql} OFFSET \{skip}`}}),
-                CheckedPlan::Composed(c) => CheckedPlan::Composed(c <~ {template: c.template <~ {sql: `\{c.template.sql} OFFSET \{skip}`}})
+                CheckedPlan::Leaf(c) => CheckedPlan::Leaf(c <~ {leaf: c.leaf <~ {sql: rel::render(c.leaf.sql, RelPlan::Skip(skip))}}),
+                CheckedPlan::Composed(c) => CheckedPlan::Composed(c <~ {template: c.template <~ {sql: rel::render(c.template.sql, RelPlan::Skip(skip))}})
             }
         }
     }
