@@ -289,6 +289,22 @@ def cpu_all: AbstractDatasetUnion = {
     }),
     relations:[]
 };
+# 两端的任一设备都可将同一条链路归入站点。保留站点与链路身份用于去重。
+type RelationPaths = struct {
+    symbol: String, from: String, to: String, description: String, paths: Array((String, String))
+};
+def link_sites: RelationPaths = {
+    symbol: "ic::PHYSICAL_LINK_ENDPOINT_SITE", from: "physical_link", to: "site",
+    description: "链路两端设备各自所属的站点。同一站点可以经多个端点到达同一条链路。",
+    paths: [
+        ("ic::PHYSICAL_LINK_ATTACHED_DEVICE", "ic::NETWORK_DEVICE_LOCATED_AT_SITE"),
+        ("ic::PHYSICAL_LINK_ATTACHED_SERVER", "ic::SERVER_LOCATED_AT_SITE"),
+        ("ic::STORAGE_DEVICE_ATTACHED_LINK", "ic::STORAGE_DEVICE_SITE"),
+        ("ic::PON_DEVICE_ATTACHED_LINK", "ic::PON_DEVICE_BELONGS_TO_SITE"),
+        ("ic::FC_SWITCH_ATTACHED_LINK", "ic::FC_SWITCH_BELONGS_TO_SITE")
+    ]
+};
+
 def virtual_subdatasets: Array(virtual::Subset) = [
     {
         dataset: "pon_olt_role",
@@ -460,6 +476,7 @@ def program: publication::Program = publication::stage_with_knowledge(
     [
         ("ontology.polymorphic_references", codec::encode(references)),
         ("ontology.abstract_dataset_unions", codec::encode([device_all,cpu_all])),
+        ("ontology.relation_paths", codec::encode([link_sites])),
         ("ontology.virtual_subdatasets", codec::encode(virtual_subdatasets))
     ],
     virtual_subdatasets

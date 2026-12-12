@@ -173,6 +173,7 @@ type ResultOrder = struct {
 };
 type GraphExistence = struct { anchor: String, nodes: Array(edsl::GraphNode), edges: Array(edsl::GraphEdge) };
 type BaseGraph = struct {
+    row_grain: String,
     required_edges: Array(edsl::GraphEdge),
     optional_edges: Array(edsl::GraphEdge),
     include_empty: Bool,
@@ -900,13 +901,14 @@ pub def build_query_projected: Fn(Dialect, qb::QueryAst, Array(String), Array((S
     }
 };
 
-pub def check_type_with_result_encoding: Fn(edsl::PreparedPayload, Array(Dataset), Request, Dialect, Bool, Option(String)) -> Value = fn(
+pub def check_type_with_result_encoding: Fn(edsl::PreparedPayload, Array(Dataset), Request, Dialect, Bool, Option(String), Bool) -> Value = fn(
     payload,
     catalog,
     request,
     dialect,
     encode_result,
-    distinct_column
+    distinct_column,
+    deduplicated
 ) {
     let existence = match request.existence { Some(value) => value, None => [] };
     let outer_nodes = array::filter(request.nodes, fn(node) {
@@ -1033,6 +1035,9 @@ pub def check_type_with_result_encoding: Fn(edsl::PreparedPayload, Array(Dataset
     # All these values are structural literals carried by the intent type.
     let graph = codec::encode(
         {
+            row_grain: if deduplicated && edsl::unsafe_edges(payload, outer_nodes, request.edges, request.node).1 != [] {
+                "Association"
+            } else { "Root" },
             op: "Graph",
             include_empty: request.include_empty,
             required_edges: request.required_edges,
@@ -1380,7 +1385,7 @@ pub def check_type_with_result_encoding: Fn(edsl::PreparedPayload, Array(Dataset
     )
 };
 def check_type: Fn(edsl::PreparedPayload, Array(Dataset), Request, Dialect) -> Value = fn(payload, catalog, request, dialect) {
-    check_type_with_result_encoding(payload, catalog, request, dialect, True, None)
+    check_type_with_result_encoding(payload, catalog, request, dialect, True, None, False)
 };
 
 pub use self::{
