@@ -286,3 +286,6 @@ def device_class_domain: v::Domain(DeviceClass, String) = v::mapping(
 pub use self::device_class_domain;
 
 pub use self::DeviceClass;
+
+# 资源标识只在资源域内唯一。
+pub type DeviceById = struct(String);

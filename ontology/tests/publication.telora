@@ -322,7 +322,7 @@ def test_device_cast: Fn(String, String, Type, String) -> protocol::DeviceCast =
         variant_type: test_device_kind_ref.logical,
         variant_enum: TestDeviceKind.type,
         variant,
-        attributes: []
+        paths: [], attributes: []
     }.ty!(protocol::DeviceCast)
 };
 def empty_symbols: p::PublicSymbols = {datasets: [], members: [], relations: []}.ty!(

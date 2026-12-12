@@ -892,6 +892,34 @@ pub def resolved_identity_of: Fn(Type, String) -> Option(ResolvedIdentity) = fn(
     }
 };
 
+# 多个外键目标共享一个来源键时，仅唯一匹配携带目标域和身份。
+@prelude::property(PropertyTarget::Type)
+type UniqueReference = struct {
+    identity: String, key_type: Type, discriminator: String, kind: Type, targets: Array((String, String))
+};
+pub def unique_reference: Fn(String, Type, String, Type, Array((String, String))) -> Fn(Type, Option(UniqueReference)) -> UniqueReference =
+    fn(identity, key_type, discriminator, kind, targets) {
+        fn(ctx, previous) {
+            if targets == [] || !array::all(targets, fn(item) {
+                array::any(td::variants(kind), fn(v) { v.name == item.1 }) &&
+                array::length(array::filter(targets, fn(other) { item.1 == other.1 || item.0 == other.0 })) == 1
+            }) { fail!("reference targets require distinct relations and declared variants", identity) } else { () };
+            {identity, key_type, discriminator, kind, targets}.ty!(UniqueReference)
+        }
+    };
+def unique_reference_of: Fn(Type, String) -> Option(UniqueReference) = fn(owner, dimension) {
+    match property::get_type_prop(owner, UniqueReference.type) {
+        Some(spec) => if dimension == spec.identity || dimension == spec.discriminator { Some(spec) } else { None },
+        None => None,
+    }
+};
+pub def resolved_type: Fn(Type, String) -> Option(Type) = fn(owner, dimension) {
+    match unique_reference_of(owner, dimension) {
+        Some(spec) => if spec.discriminator == dimension { Some(spec.kind) } else { Some(spec.key_type) },
+        None => if resolved_identity_of(owner, dimension) != None { Some(String.type) } else { None },
+    }
+};
+
 type PreparedPayload = struct {
     revision: String,
     entities: Array(EntityEntry),
@@ -1545,7 +1573,7 @@ def dimension_output_with_context: Fn(
     PreparedPayload,
     DimensionEntry
 ) -> (qb::BuildCtx, qb::Expr) = fn(ctx, payload, entry) {
-    if resolved_identity_of(payload.entities[entry.entity].entity_type, entry.id) != None {
+    if resolved_type(payload.entities[entry.entity].entity_type, entry.id) != None {
         fail!("resolved identity requires a graph projection", entry.id)
     } else { () };
     let physical = dimension_expr(ctx, payload, entry);
@@ -2953,6 +2981,37 @@ fn(ctx, payload, owner, source, spec) {
         let join = qb::join_on(qb::JoinKind::Left, peer.1, confirmed.1);
         (confirmed.0, qb::scalar_if(qb::is_not_null(value), value, state.1), array::push(state.2, join))
     })
+};
+
+def graph_unique_reference: Fn(qb::BuildCtx, PreparedPayload, DimensionEntry, qb::Source, UniqueReference) -> (qb::BuildCtx, qb::Expr, Array(qb::Join)) =
+fn(ctx, payload, dimension, source, spec) {
+    let empty = qb::bind(ctx, qb::Val::None);
+    let joined = array::fold(spec.targets, (empty.0, [], []), fn(state, item) {
+        let relation = request_relation(payload, item.0);
+        let target = payload.entities[relation.to];
+        let valid_key = match relation.key {
+            RelationKey::Eq(pair) => pair.from == dimension.field && target.grain_fields == [pair.to],
+            _ => False,
+        };
+        if relation.from != dimension.entity || relation.cardinality.to != Cardinality::Optional || !valid_key {
+            fail!("reference target requires an optional edge on the complete target key", item.0)
+        } else { () };
+        let peer = entity_source_at_with_context(state.0, payload, target, "candidate");
+        let on = graph_guarded_join(peer.0, payload, relation, source, peer.1);
+        let value = prepared_column(peer.1, target.fields[target.grain_fields[0]].column);
+        let join = qb::join_on(qb::JoinKind::Left, peer.1, on.1);
+        (on.0, array::push(state.1, value), array::push(state.2, join))
+    });
+    let result = array::fold(array::enumerate(joined.1), (joined.0, empty.1), fn(state, item) {
+        let output = if dimension.id == spec.discriminator {
+            qb::bind(state.0, qb::Val::String(spec.targets[item.0].1))
+        } else { (state.0, item.1) };
+        let unique = array::fold(array::enumerate(joined.1), output.1, fn(value, other) {
+            if item.0 == other.0 { value } else { qb::scalar_if(qb::is_not_null(other.1), empty.1, value) }
+        });
+        (output.0, qb::scalar_if(qb::is_not_null(item.1), unique, state.1))
+    });
+    (result.0, result.1, joined.2)
 };
 
 def graph_link_joins: Fn(
@@ -6170,9 +6229,12 @@ def lower_graph: Fn(qb::BuildCtx, PreparedPayload, GraphRequest) -> (qb::BuildCt
                         let entity = payload.entities[instance.entity];
                         let (next, output, joins) = match resolved_identity_of(entity.entity_type, dimension.id) {
                             Some(spec) => graph_resolved_identity(state.0, payload, instance.entity, instance.source, spec),
-                            None => {
-                                let value = dimension_output_with_context(state.0, payload, dimension);
-                                (value.0, retarget_inner_expr(value.1, entity.alias, instance.source.alias), [])
+                            None => match unique_reference_of(entity.entity_type, dimension.id) {
+                                Some(spec) => graph_unique_reference(state.0, payload, dimension, instance.source, spec),
+                                None => {
+                                    let value = dimension_output_with_context(state.0, payload, dimension);
+                                    (value.0, retarget_inner_expr(value.1, entity.alias, instance.source.alias), [])
+                                },
                             },
                         };
                         let projection = array::push(state.1,

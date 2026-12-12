@@ -1786,13 +1786,19 @@ pub type CastAttribute = struct {
     name: String, member: Option(String), logical: String, nullable: Bool,
     mapping: Array((String, String)), constant: Option(String)
 };
+pub type CastPath = struct {
+    dataset: String, relation: String, reverse: Bool, variant: String,
+    identity: String, label: String, ip: String,
+    extra_dataset: String, extra_relation: String, extra: Array(String)
+};
 pub type DeviceCast = struct {
+    paths: Array(CastPath),
     dataset: String, symbol: String, target: String, target_shape: Type, identity: String, label: String, ip: String,
     identity_type: String, variant_type: String, variant_enum: Type, variant: String, variant_name: String,
     attributes: Array(CastAttribute)
 };
-pub def cast_fingerprint: Fn(DeviceCast) -> (String, String, String, String, String, String, String, String, String, String, Array(CastAttribute)) = fn(c) {
-    (c.dataset, c.symbol, c.target, c.identity, c.label, c.ip, c.identity_type, c.variant_type, c.variant, c.variant_name, c.attributes)
+pub def cast_fingerprint: Fn(DeviceCast) -> (String, String, String, String, String, String, String, String, String, String, Array(CastAttribute), Array(CastPath)) = fn(c) {
+    (c.dataset, c.symbol, c.target, c.identity, c.label, c.ip, c.identity_type, c.variant_type, c.variant, c.variant_name, c.attributes, c.paths)
 };
 pub type CastMember = struct { name: String, type_name: String };
 pub type CastContract = struct { target: String, source: String, dimensions: Array(CastMember), measures: Array(CastMember) };
@@ -1853,6 +1859,41 @@ def cast_projection_key: Fn(Field, Int) -> String = fn(field, index) {
     else { codec::decode@[Output](field.value).unwrap!().name }
 };
 
+# 观测始终以采样行为根。单值路径补充主体及其单值属性，不改变采样粒度。
+def cast_paths: Fn(Intent, DeviceCast) -> (Array(Node), Array(Step), Array(Field)) = fn(plan, cast) {
+    let field = fn(node: String, name: String, member: String) {
+        {name, value: codec::encode({kind: "member", node, member}.ty!(Member))}.ty!(Field)
+    };
+    let edge = fn(from: String, to: String, relation: String, id: String) {
+        let body = {required: None, allow_missing: Some(True), relation, from, to}.ty!(Connect);
+        {id, kind: "connect", body: codec::encode(body)}.ty!(Step)
+    };
+    array::fold(array::enumerate(cast.paths), ([], [], []), fn(state, item) {
+        let path = item.1;
+        let owner = `cast_owner_\{item.0}`;
+        let extra = `cast_extra_\{item.0}`;
+        let nodes = [{id:owner,dataset:path.dataset}.ty!(Node), {id:extra,dataset:path.extra_dataset}.ty!(Node)];
+        let edges = [if path.reverse { edge(owner, plan.root, path.relation, owner) } else {
+            edge(plan.root, owner, path.relation, owner)
+        }, edge(owner, extra, path.extra_relation, extra)];
+        let fields = [
+            field(owner, `\{owner}_device_id`, path.identity),
+            field(owner, `\{owner}_name`, path.label),
+            field(owner, `\{owner}_ip`, path.ip)
+        ];
+        let attrs = array::flat_map(cast.attributes, fn(attr) {
+            match attr.member {
+                Some(_) => [],
+                None => {
+                    let node = if array::any(path.extra, fn(key) { key == attr.name }) { extra } else { owner };
+                    [field(node, `\{owner}_\{attr.name}`, attr.name)]
+                }
+            }
+        });
+        (array::concat([state.0,nodes]), array::concat([state.1,edges]), array::concat([state.2,fields,attrs]))
+    })
+};
+
 def lower_cast: Fn(Intent, Array(DeviceCast)) -> (Intent, Option(DeviceCast)) = fn(plan, casts) {
     match array::find(plan.steps, fn(step) { step.kind == "cast_as" }) {
         None => (plan, None),
@@ -1888,7 +1929,10 @@ def lower_cast: Fn(Intent, Array(DeviceCast)) -> (Intent, Option(DeviceCast)) = 
                     None => [],
                 }
             });
-            let base_fields = [field("device_id", mapping.identity), field("name", mapping.label), field("ip", mapping.ip)];
+            let paths = cast_paths(plan, mapping);
+            let base_fields = if mapping.paths == [] {
+                [field("device_id", mapping.identity), field("name", mapping.label), field("ip", mapping.ip)]
+            } else { paths.2 };
             let peers = match projection {
                 None => [],
                 Some(p) => array::flat_map(array::enumerate(codec::decode@[Record](p.body).unwrap!().fields), fn(entry) {
@@ -1911,7 +1955,8 @@ def lower_cast: Fn(Intent, Array(DeviceCast)) -> (Intent, Option(DeviceCast)) = 
                 }),
             };
             let record = {kind: "record", fields: array::concat([base_fields, attributes, peers])}.ty!(Record);
-            (plan <~ {steps: array::map(array::filter(plan.steps, fn(s) { Some(s) != projection }), fn(s) {
+            let input = plan <~ {nodes: array::concat([plan.nodes, paths.0]), steps: array::concat([paths.1, plan.steps])};
+            (input <~ {steps: array::map(array::filter(input.steps, fn(s) { Some(s) != projection }), fn(s) {
                 if s.id == step.id { s <~ {kind: "project", body: codec::encode(record)} }
                 else if s.kind == "order_by" {
                     match projection {
@@ -1937,10 +1982,81 @@ def lower_cast: Fn(Intent, Array(DeviceCast)) -> (Intent, Option(DeviceCast)) = 
     }
 };
 
+# 候选互斥。拒绝把同一采样归到多个主体，也不将其作为某域的缺失样本。
+def align_observation: Fn(CheckedLeaf, DeviceCast, typed::Dialect, Array(typed::TypeRef)) -> CheckedLeaf =
+fn(checked, cast, dialect, published_types) {
+    let quote = fn(name: String) { typed::quote(dialect, name) };
+    let raw = fn(name: String) {
+        match array::find(checked.summary.columns, fn(column) { column.name == name }) {
+            Some(column) => column,
+            None => fail!("observation projection requires a published column", name)
+        }
+    };
+    let paths = array::enumerate(cast.paths);
+    let matched = fn(i: Int) { string::join(array::map(paths, fn(item) {
+        let field = quote(`cast_owner_\{item.0}_device_id`);
+        if item.0 == i { `\{field} IS NOT NULL` } else { `\{field} IS NULL` }
+    }), " AND ") };
+    let cases = fn(value: Fn(Int) -> String) {
+        let arms = string::join(array::map(paths, fn(item) {
+            `WHEN \{matched(item.0)} THEN \{value(item.0)}`
+        }), " ");
+        `CASE \{arms} END`
+    };
+    let choice = fn(name: String, logical: String) {
+        let src = fn(i: Int) { `cast_owner_\{i}_\{name}` };
+        let column = raw(src(0));
+        let key = name == "device_id";
+        if !array::all(paths, fn(item) {
+            let other = raw(src(item.0));
+            other.storage == intent::ResultType::String && (key || other.logical == logical)
+        }) { fail!("incompatible subject projection", name) } else { () };
+        let nullable = cast_target_nullable(cast.target_shape, name);
+        let origin = ps::ColumnOrigin::CastField({target:cast.target, field:name}.ty!(ps::CastFieldOrigin));
+        let order_strategy = ps::order_strategy_for(logical, column.storage, published_types);
+        let expr = cases(fn(i) { quote(src(i)) });
+        (column <~ {name, logical, nullable, order_strategy, origin}, `\{expr} AS \{quote(name)}`)
+    };
+    let base = [choice("device_id",cast.identity_type),choice("name","String"),choice("ip","String")];
+    let variants = array::map(cast.paths, fn(path) {
+        if !qb::is_sql_identifier(path.variant) || !array::any(types::describe(cast.variant_enum).variants, fn(v) { v.name == path.variant }) {
+            fail!("unpublished observation subject", path.variant)
+        } else { path.variant }
+    });
+    let kind = base[0].0 <~ {
+        name:cast.variant_name, logical:cast.variant_type, domain:ps::value_domain_finite(variants),
+        order_strategy:ps::order_strategy_for(cast.variant_type,intent::ResultType::String,published_types),
+        origin:ps::ColumnOrigin::CastField({target:cast.target,field:cast.variant_name}.ty!(ps::CastFieldOrigin))
+    };
+    let tag = cases(fn(i) { `'\{variants[i]}'` });
+    let attrs = array::map(cast.attributes, fn(attr) {
+        match attr.member {
+            None => choice(attr.name, attr.logical),
+            Some(_) => {
+                let column = raw(attr.name);
+                if column.logical != attr.logical || (column.nullable && !attr.nullable) {
+                    fail!("incompatible observation type", attr.name)
+                } else { () };
+                let origin = ps::ColumnOrigin::CastField({target:cast.target,field:attr.name}.ty!(ps::CastFieldOrigin));
+                (column <~ {origin}, quote(attr.name))
+            }
+        }
+    });
+    let outputs = array::concat([base, [(kind, `\{tag} AS \{quote(cast.variant_name)}`)], attrs]);
+    let columns = array::map(outputs, fn(item) { item.0 });
+    let select = string::join(array::map(outputs, fn(item) { item.1 }), ", ");
+    let guard = string::join(array::map(paths, fn(item) { `(\{matched(item.0)})` }), " OR ");
+    let sql = `SELECT \{select} FROM (\{checked.leaf.sql}) AS __observations WHERE \{guard}`;
+    checked <~ {
+        leaf:checked.leaf <~ {sql,columns:array::map(columns,to_wire_column)},
+        summary:checked.summary <~ {columns,key_proof:ps::KeyProof::Unknown,cast_target:Some(cast.target)}
+    }
+};
+
 def cast_result: Fn(CheckedLeaf, Option(DeviceCast), typed::Dialect, Bool, Array(typed::TypeRef)) -> CheckedLeaf = fn(checked, mapping, dialect, explicit_projection, published_types) {
     match mapping {
         None => checked,
-        Some(cast) => {
+        Some(cast) => if cast.paths != [] { align_observation(checked, cast, dialect, published_types) } else {
             let leaf = checked.leaf;
             let cols = checked.summary.columns;
             let base = array::filter(cols, fn(column) {

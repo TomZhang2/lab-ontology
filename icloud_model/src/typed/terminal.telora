@@ -1,3 +1,4 @@
+use super::classifications as classes;
 use ontology::semantic as domain;
 use ontology::enum_values as ev;
 use ontology::knowledge_policy as knowledge_policy;
@@ -12,6 +13,11 @@ use ontology::ontology as edsl;
 type TerminalId = struct(String);
 @domain::entity_by("Terminal")
 type TerminalById = struct(TerminalId);
+@edsl::unique_reference("access_target_id", classes::DeviceById.type, "access_resource_kind", classes::ResourceKind.type, [
+    ("source_EntTerminalElement_EntNetworkElement", "NetworkDevice"),
+    ("source_EntTerminalElement_EntPonElement", "PonElement")
+])
+@g::composite_dimension("access_target", ["access_resource_kind", "access_target_id"], "接入设备。网络和 PON 台账中仅一个目标匹配时确定身份，缺失或歧义时两列均为空。")
 @domain::subject("Terminal", "raw_res_id")
 @g::dimensions(
     [
@@ -78,6 +84,9 @@ type EntTerminalElement = struct {
     raw_remark: Option(String),
     @m::column("accessDeviceId")
     @g::exact("access_device_id")
+    @g::view("access_target_id", True, [])
+    @g::view("access_resource_kind", True, [])
+    @edsl::dimension_description("access_device_id", "接入设备原始引用", "可能指向网络或 PON 设备。完整接入身份由 access_resource_kind 与 access_target_id 共同确定。")
     @domain::targets(
         [
             {name: "device", identity: i::NetworkDeviceById.type}.ty!(domain::ReferenceTarget),
