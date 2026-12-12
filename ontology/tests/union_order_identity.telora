@@ -168,7 +168,7 @@ def make_cast: Fn(String, String, Type, Type, String, String) -> protocol::Devic
         variant_type,
         variant_enum,
         variant,
-        variant_name: "_kind",
+        variant_name: "_kind", paths: [],
         attributes: []
     }.ty!(protocol::DeviceCast)
 };

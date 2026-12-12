@@ -142,12 +142,12 @@ def prepare_with_alignments: Fn(edsl::PreparedPayload, String, Array((String, ty
                         None => fail!("cast source must identify a published dimension", dataset.id, id),
                     }
                 };
-                mapping <~ {
+                if mapping.paths != [] { mapping <~ {symbol:dataset.symbol} } else { mapping <~ {
                     symbol: dataset.symbol,
                     identity: symbol(mapping.identity, "device_id"),
                     label: symbol(mapping.label, "name"),
                     ip: symbol(mapping.ip, "ip")
-                }
+                } }
             },
             None => fail!("cast source must identify a published dataset", mapping.dataset),
         }
@@ -181,6 +181,35 @@ def prepare_with_alignments: Fn(edsl::PreparedPayload, String, Array((String, ty
     if array::length(dict::keys(symbols)) != array::length(relations) {
         fail!("duplicate public relation symbol")
     } else { () };
+    # 发布时验证主体与额外属性均沿单值路径取得，保留原始采样粒度。
+    let single_edge = fn(source: String, target: String, symbol: String, reverse: Bool) {
+        let edge = match array::find(relations, fn(item) { item.symbol == symbol }) {
+            Some(edge) => edge,
+            None => fail!("observation path requires a declared relation", symbol)
+        };
+        let dataset_id = fn(dataset: String) {
+            match array::find(catalog, fn(item) { item.symbol == dataset }) {
+                Some(item) => item.id,
+                None => fail!("observation path requires a published dataset", dataset)
+            }
+        };
+        let (from, to, cardinality) = if reverse { (edge.to,edge.from,edge.fromCardinality) }
+            else { (edge.from,edge.to,edge.toCardinality) };
+        if from != dataset_id(source) || to != dataset_id(target) ||
+            (cardinality != edsl::Cardinality::Optional && cardinality != edsl::Cardinality::One) {
+            fail!("observation path must select at most one target per sample", symbol)
+        } else { () }
+    };
+    array::map(casts, fn(cast) {
+        array::map(cast.paths, fn(path) {
+            single_edge(cast.symbol, path.dataset, path.relation, path.reverse);
+            single_edge(path.dataset, path.extra_dataset, path.extra_relation, False);
+            let owner = match array::find(catalog, fn(item) { item.symbol == path.dataset }) { Some(item) => item, None => fail!("unknown owner", path.dataset) };
+            if owner.identity_keys != Some([path.identity]) {
+                fail!("observation owner must expose its complete identity", path.dataset, path.identity)
+            } else { () }
+        })
+    });
     let input_refs: Array(typed_query::TypeRef) = array::map(
         input_declarations,
         fn(declared) {

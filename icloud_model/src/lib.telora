@@ -46,7 +46,7 @@ def device_cast: Fn(String, String, String, String, classes::ResourceKind, Strin
         ];
         {dataset, symbol: "", target: device_base_symbol, target_shape: DeviceBase.type, identity, label, ip,
             identity_type: identity_ref.logical, variant_type: resource_kind_ref.logical,
-            variant_enum: classes::ResourceKind.type, variant: enum_name(codec::encode(kind)), variant_name: "resource_kind", attributes}.ty!(protocol::DeviceCast)
+            variant_enum: classes::ResourceKind.type, variant: enum_name(codec::encode(kind)), variant_name: "resource_kind", paths: [], attributes}.ty!(protocol::DeviceCast)
     };
 def dataset_symbols: Array((String, String, String)) = [
     ("network_device", "ic::NETWORK_DEVICE", "ic::NetworkDevice"),
@@ -149,6 +149,50 @@ def casts: Array(protocol::DeviceCast) = [
     device_cast("source_EntCollaborationElement", "id", "name", "ip_address", classes::ResourceKind::Collaboration, "product_name", None,
         resource_class(Some("classification"), [("Collaboration", classes::ResourceClass::CollaborationTerminal)], None)),
 ];
+use ontology::scalars as scalars;
+type DeviceCpuSample = struct {
+    device_id: classes::DeviceById, resource_kind: classes::ResourceKind,
+    name: String, ip: Option(String),
+    unified_status: Option(typed::inventory::DeviceStatus), site_name: Option(String),
+    ts: scalars::DateTimeUtc, cpu_usage: Option(typed::metric_values::CpuUtilization)
+};
+def owner_path: Fn(String, String, Bool, classes::ResourceKind, String, String, String, String) -> protocol::CastPath =
+fn(dataset, relation, reverse, kind, identity, label, ip, extra_relation) {
+    {dataset, relation, reverse, variant:enum_name(codec::encode(kind)), identity, label, ip,
+        extra_dataset:"ic::SITE", extra_relation, extra:["site_name"]}.ty!(protocol::CastPath)
+};
+def cpu_sample: Fn(String, String, String, Array(protocol::CastPath)) -> protocol::DeviceCast =
+fn(dataset, time, cpu, paths) {
+    let attributes: Array(protocol::CastAttribute) = [
+        {name:"ts",member:Some(time),logical:typed_query::type_ref(scalars::DateTimeUtc.type,intent::ResultType::DateTimeUtc).logical,nullable:False,mapping:[],constant:None},
+        {name:"cpu_usage",member:Some(cpu),logical:typed_query::type_ref(typed::metric_values::CpuUtilization.type,intent::ResultType::Float).logical,nullable:True,mapping:[],constant:None},
+        {name:"unified_status",member:None,logical:typed_query::type_ref(typed::inventory::DeviceStatus.type,intent::ResultType::String).logical,nullable:True,mapping:[],constant:None},
+        {name:"site_name",member:None,logical:"String",nullable:True,mapping:[],constant:None}
+    ];
+    {dataset, symbol:"", target:"ic::DeviceCpuSample", target_shape:DeviceCpuSample.type,
+        identity:"", label:"", ip:"", identity_type:identity_ref.logical, variant_type:resource_kind_ref.logical,
+        variant_enum:classes::ResourceKind.type,variant:paths[0].variant,variant_name:"resource_kind",paths,attributes}.ty!(protocol::DeviceCast)
+};
+def samples: Array(protocol::DeviceCast) = [
+    cpu_sample("device_kpi","device_kpi_ts_raw","device_cpu_sample",[
+        owner_path("ic::NETWORK_DEVICE","ic::NETWORK_DEVICE_KPI_BELONGS_TO_NETWORK_DEVICE",False,classes::ResourceKind::NetworkDevice,
+            "device_id","device_name","device_ip_address","ic::NETWORK_DEVICE_LOCATED_AT_SITE")
+    ]),
+    cpu_sample("server_kpi","server_kpi_ts_raw","server_cpu_sample",[
+        owner_path("ic::SERVER_DEVICE","ic::SERVER_KPI_OF_SERVER",False,classes::ResourceKind::Server,
+            "id","name","ip_address","ic::SERVER_LOCATED_AT_SITE")
+    ]),
+    cpu_sample("source_StorageDeviceKPI","ts","cpu_usage",[
+        owner_path("ic::STORAGE_DEVICE","ic::STORAGE_DEVICE_HAS_KPI",True,classes::ResourceKind::Storage,
+            "storage_device_id","name","ip_address","ic::STORAGE_DEVICE_SITE"),
+        owner_path("ic::FC_SWITCH","ic::FC_SWITCH_HAS_STORAGE_DEVICE_KPI",True,classes::ResourceKind::FcSwitch,
+            "id","name","ip_address","ic::FC_SWITCH_BELONGS_TO_SITE")
+    ]),
+    cpu_sample("source_PonDeviceKPI","ts","cpu_usage",[
+        owner_path("ic::PON_DEVICE","ic::PON_DEVICE_HAS_KPI",True,classes::ResourceKind::PonElement,
+            "pon_id","pon_name","ip_address","ic::PON_DEVICE_BELONGS_TO_SITE")
+    ])
+];
 def input_declarations: Array((String, typed_query::TypeRef)) = [
     ("ic::ResourceKind", resource_kind_ref),
     ("ic::ResourceClass", resource_class_ref),
@@ -232,6 +276,19 @@ def device_all: AbstractDatasetUnion = {
     }]
 };
 
+def cpu_all: AbstractDatasetUnion = {
+    id:"ic::DeviceCpuSample::ALL",all:"ic::DeviceCpuSample::ALL",rowType:"ic::DeviceCpuSample",
+    description:"网络、服务器、存储、光纤交换和 PON 的整机 CPU 利用率原始采样。每条采样按资源键唯一匹配台账设备，未匹配或多重匹配的采样不纳入。设备身份为 resource_kind 与 device_id，ts 表示实际采样时刻，cpu_usage 为可空百分比。站点和状态来自当前台账。",
+    names:["CPU 利用率","整机 CPU","device cpu samples"],
+    datasets:array::map(samples, fn(cast) { cast.dataset }),
+    members:array::map(samples,fn(cast) {
+        let attrs = array::map(cast.attributes,fn(a) { (a.name,match a.member { Some(key) => key, None => "" }) });
+        {dataset:cast.dataset,fields:array::concat([[("device_id",""),("name",""),("ip",""),("resource_kind","")],attrs]),
+            constants:if array::length(cast.paths) == 1 { [("resource_kind",`ic::ResourceKind::\{cast.variant}`)] } else { [] }
+        }.ty!(AbstractDatasetUnionMember)
+    }),
+    relations:[]
+};
 def virtual_subdatasets: Array(virtual::Subset) = [
     {
         dataset: "pon_olt_role",
@@ -387,7 +444,7 @@ def program: publication::Program = publication::stage_with_knowledge(
             ("source_FCSwitchDevice_X_SITE_VIEW", "ic::FC_SWITCH_BELONGS_TO_SITE"),
         ]
     }.ty!(publication::PublicSymbols),
-    casts,
+    array::concat([casts,samples]),
     [{
         name: "ic::Vendor",
         members: [
@@ -402,7 +459,7 @@ def program: publication::Program = publication::stage_with_knowledge(
     }.ty!(protocol::ProjectionAlignment)],
     [
         ("ontology.polymorphic_references", codec::encode(references)),
-        ("ontology.abstract_dataset_unions", codec::encode([device_all])),
+        ("ontology.abstract_dataset_unions", codec::encode([device_all,cpu_all])),
         ("ontology.virtual_subdatasets", codec::encode(virtual_subdatasets))
     ],
     virtual_subdatasets
