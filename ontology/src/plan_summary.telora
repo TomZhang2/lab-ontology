@@ -287,6 +287,7 @@ pub type MatchBound = struct {
     bound: RowBound
 };
 pub type PlanSummary = struct {
+    root_multiplied: Bool,
     match_bound: Option(MatchBound),
     columns: Array(ColumnSummary),
     row_bound: RowBound,
@@ -331,6 +332,8 @@ pub type SummaryOp = enum {
     LookupIdentity(ColumnSummary),
     GroupProject(GroupProjectSummary),
     Filter,
+    RequirePresent(Array(String)),
+    Matched,
     OrderBy,
     TopPer(TopPerSummary),
     Distinct,
@@ -459,8 +462,54 @@ def union_summary: Fn(Array(PlanSummary)) -> PlanSummary = fn(inputs) {
         root_dataset,
         single_source: array::length(inputs) == 1 && first.single_source,
         match_bound: None,
+        root_multiplied: array::any(inputs, fn(s) { s.root_multiplied }),
         branch_domains: collect_branch_domains(inputs)
     }
+};
+
+# Non-null facts are derived from checked columns so aliases and unions
+# cannot leave behind stale field names.
+pub def non_null_cols: Fn(PlanSummary) -> Array(String) = fn(input) {
+    array::flat_map(input.columns, fn(c) { if c.nullable { [] } else { [c.name] } })
+};
+
+def discharge_match: Fn(PlanSummary) -> PlanSummary = fn(input) {
+    match input.match_bound {
+        None => input,
+        Some(proof) => input <~ {match_bound: Some(proof <~ {guards: []})}
+    }
+};
+
+pub def project_rows: Fn(PlanSummary, Array((ColumnSummary, Option(String)))) -> PlanSummary = fn(input, outputs) {
+    let rename = fn(names: Array(String)) {
+        array::flat_map(names, fn(name) {
+            match array::find(outputs, fn(item) { item.1 == Some(name) }) {
+                Some(item) => [item.0.name],
+                None => []
+            }
+        })
+    };
+    let key_proof = match input.key_proof {
+        KeyProof::Unknown => KeyProof::Unknown,
+        KeyProof::Unique(key) => {
+            let keys = rename(key.keys);
+            if array::length(keys) == array::length(key.keys) {
+                KeyProof::Unique(key <~ {keys})
+            } else { KeyProof::Unknown }
+        }
+    };
+    let match_bound = match input.match_bound {
+        None => None,
+        Some(proof) => {
+            let keys = rename(proof.keys);
+            let guards = rename(proof.guards);
+            # Dropping the last guard cannot prove that a left join matched.
+            if keys == [] || (proof.guards != [] && guards == []) { None }
+            else { Some(proof <~ {keys, guards}) }
+        }
+    };
+    input <~ {columns: array::map(outputs, fn(item) { item.0 }), key_proof, match_bound,
+        ordered: False, branch_domains: None}
 };
 
 pub def partition_bound: Fn(PlanSummary, Array(String), Int) -> RowBound = fn(input, keys, count) {
@@ -542,6 +591,7 @@ pub def infer_summary: Fn(SummaryOp, Array(PlanSummary)) -> PlanSummary = fn(op,
                 columns: spec.columns,
                 row_bound,
                 key_proof,
+                root_multiplied: False,
                 aggregated: True,
                 ordered: False,
                 cast_target: None,
@@ -549,6 +599,19 @@ pub def infer_summary: Fn(SummaryOp, Array(PlanSummary)) -> PlanSummary = fn(op,
             }
         },
         SummaryOp::Filter => inputs[0] <~ {ordered: False},
+        SummaryOp::Matched => discharge_match(inputs[0]) <~ {ordered: False},
+        SummaryOp::RequirePresent(names) => {
+            let input = inputs[0];
+            let required = fn(name: String) { array::any(names, fn(n) { n == name }) };
+            let columns = array::map(input.columns, fn(c) {
+                if required(c.name) { c <~ {nullable: False} } else { c }
+            });
+            let narrowed = input <~ {columns};
+            match input.match_bound {
+                Some(proof) => if array::any(proof.guards, required) { discharge_match(narrowed) } else { narrowed },
+                None => narrowed
+            }
+        },
         SummaryOp::OrderBy => inputs[0] <~ {ordered: True},
         SummaryOp::TopPer(spec) => {
             let input = inputs[0];
@@ -580,9 +643,11 @@ pub def infer_summary: Fn(SummaryOp, Array(PlanSummary)) -> PlanSummary = fn(op,
         SummaryOp::CountDistinct(col) => {
             let input = inputs[0];
             input <~ {
+                match_bound: None,
                 columns: [col],
                 row_bound: RowBound::AtMost(1),
                 key_proof: KeyProof::Unique({keys: [], tags: []}.ty!(UniqueKey)),
+                root_multiplied: False,
                 aggregated: True,
                 ordered: False,
                 cast_target: None,

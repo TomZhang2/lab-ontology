@@ -901,7 +901,7 @@ pub def build_query_projected: Fn(Dialect, qb::QueryAst, Array(String), Array((S
     }
 };
 
-pub def check_type_with_result_encoding: Fn(edsl::PreparedPayload, Array(Dataset), Request, Dialect, Bool, Option(String), Bool) -> Value = fn(
+pub def check_type_with_result_encoding: Fn(edsl::PreparedPayload, Array(Dataset), Request, Dialect, Bool, Option(String), Bool) -> (Value, Bool) = fn(
     payload,
     catalog,
     request,
@@ -1033,9 +1033,10 @@ pub def check_type_with_result_encoding: Fn(edsl::PreparedPayload, Array(Dataset
         }
     );
     # All these values are structural literals carried by the intent type.
+    let root_multiplied = deduplicated && edsl::unsafe_edges(payload, outer_nodes, request.edges, request.node).1 != [];
     let graph = codec::encode(
         {
-            row_grain: if deduplicated && edsl::unsafe_edges(payload, outer_nodes, request.edges, request.node).1 != [] {
+            row_grain: if root_multiplied {
                 "Association"
             } else { "Root" },
             op: "Graph",
@@ -1358,7 +1359,7 @@ pub def check_type_with_result_encoding: Fn(edsl::PreparedPayload, Array(Dataset
     } else {
         `SELECT \{projection} FROM (\{query.sql}) AS \{quote(dialect, "__dari_result")}`
     };
-    codec::encode(
+    (codec::encode(
         {
             sql: final_sql,
             total_sql: match total_query { Some(query) => Some(query.sql), None => None },
@@ -1382,10 +1383,10 @@ pub def check_type_with_result_encoding: Fn(edsl::PreparedPayload, Array(Dataset
                 }
             }
         }.ty!(Template)
-    )
+    ), root_multiplied)
 };
 def check_type: Fn(edsl::PreparedPayload, Array(Dataset), Request, Dialect) -> Value = fn(payload, catalog, request, dialect) {
-    check_type_with_result_encoding(payload, catalog, request, dialect, True, None, False)
+    check_type_with_result_encoding(payload, catalog, request, dialect, True, None, False).0
 };
 
 pub use self::{
