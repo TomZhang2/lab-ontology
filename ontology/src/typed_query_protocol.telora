@@ -239,100 +239,11 @@ def check_operation: Fn(BoundMember, edsl::FilterOp, String, Value) -> () = fn(f
     } else { () }
 };
 
-def aggregate_threshold: Fn(BoundMember, edsl::FilterOp, Value) -> typed::Threshold = fn(
-    field,
-    op,
-    right
-) {
-    if wire_kind(right) != "parameter" {
-        fail!("aggregate threshold requires a parameter on the right", right)
-    } else {
-        ()
-    };
-    let parameter = codec::decode@[Parameter](right).unwrap!();
-    if parameter.kind != "parameter" || parameter.nullable || parameter.index < 0 {
-        fail!(
-            "aggregate thresholds require a nonnullable typed parameter", right
-        )
-    } else {
-        ()
-    };
-    check_parameter(field, parameter, right);
-    {
-        node: field.node,
-        measure: field.id,
-        op,
-        parameter: parameter.index,
-        input_type: parameter.input_type
-    }.ty!(typed::Threshold)
-};
-def unwrap_or_threshold: Fn(
-    Call,
-    Binary,
-    BoundMember,
-    edsl::FilterOp
-) -> typed::Threshold = fn(call, inner, field, op) {
-    if wire_kind(call.args[1]) != "parameter" {
-        fail!("unwrap_or requires a nullable predicate and a nonnullable Bool fallback", call.args[1])
-    } else {
-        ()
-    };
-    let fallback = codec::decode@[Parameter](call.args[1]).unwrap!();
-    if fallback.nullable || fallback.input_type != intent::ResultType::Bool || fallback.index < 0 {
-        fail!("unwrap_or predicate fallback must be a nonnullable Bool", call.args[1])
-    } else {
-        ()
-    };
-    # SQL HAVING 会丢弃 UNKNOWN 行，只有字面量 False fallback 与之语义等价。
-    if fallback.literal_false != Some(True) {
-        fail!("aggregate threshold unwrap_or requires False fallback", call.args[1])
-    } else {
-        ()
-    };
-    if !field.nullable {
-        fail!("unwrap_or requires Option(Bool); this predicate is already Bool", call.args[0])
-    } else {
-        ()
-    };
-    aggregate_threshold(field, op, inner.right)
-};
-
-def threshold_expression: Fn(Value, Fn(Value) -> BoundMember, Option(Call)) -> Option(typed::Threshold) = fn(value, member, wrapper) {
-    match wire_kind(value) {
-        "call" => {
-            let call = codec::decode@[Call](value).unwrap!();
-            if call.name == "unwrap_or" && array::length(call.args) == 2 && wrapper == None {
-                threshold_expression(call.args[0], member, Some(call))
-            } else {
-                None
-            }
-        },
-        "binary" => {
-            let expr = codec::decode@[Binary](value).unwrap!();
-            match comparison_filter_op(expr.op) {
-                Some(op) => if wire_kind(expr.left) == "member" {
-                    let field = member(expr.left);
-                    if field.kind == "measure" {
-                        Some(match wrapper {
-                            Some(call) => unwrap_or_threshold(call, expr, field, op),
-                            None => aggregate_threshold(field, op, expr.right)
-                        })
-                    } else {
-                        None
-                    }
-                } else {
-                    None
-                },
-                None => None
-            }
-        },
-        _ => None
-    }
-};
-
 type RowOperand = enum {
     Parameter(Parameter),
     Dimension(BoundMember),
+    Measure(BoundMember),
+    Having(typed::Threshold),
     Predicate(typed::RowPredicate)
 };
 
@@ -356,25 +267,25 @@ def row_atom: Fn(Value, Fn(Value) -> BoundMember) -> CheckedExpression(RowOperan
             storage: parameter.input_type, nullable: parameter.nullable}
     } else if kind == "member" {
         let field = member(value);
-        if field.kind != "dimension" {
-            fail!("row filter requires dimensions; use an aggregate filter for measures", value)
-        } else {
-            {plan: RowOperand::Dimension(field), encoding: None, logical: field.logical, storage: field.storage, nullable: field.nullable}
-        }
+        let plan = match field.kind {
+            "measure" => RowOperand::Measure(field),
+            "dimension" => RowOperand::Dimension(field),
+            _ => fail!("filter requires a dimension or measure", value)
+        };
+        {plan, encoding: None, logical: field.logical, storage: field.storage, nullable: field.nullable}
     } else if kind == "mapped_comparison" {
         let predicate = codec::decode@[Membership](value).unwrap!();
         let field = member(predicate.value);
         if field.kind != "dimension" || field.logical != predicate.logical {
             fail!(
                 "semantic comparison requires a dimension of the same business type",
-                field.id,
-                predicate.logical
+                predicate.value
             )
         } else {
             ()
         };
         if predicate.op != edsl::FilterOp::Eq && predicate.op != edsl::FilterOp::Ne {
-            fail!("semantic member comparison requires Eq or Ne")
+            fail!("semantic member comparison requires Eq or Ne", value)
         } else {
             ()
         };
@@ -435,57 +346,83 @@ def row_atom: Fn(Value, Fn(Value) -> BoundMember) -> CheckedExpression(RowOperan
 def row_predicate: Fn(RowOperand, Value) -> typed::RowPredicate = fn(operand, subject) {
     match operand {
         RowOperand::Predicate(predicate) => predicate,
+        RowOperand::Having(_) => fail!("aggregate threshold must be a separate filter", subject),
+        RowOperand::Measure(_) => fail!("aggregate threshold requires a comparison", subject),
         RowOperand::Parameter(parameter) => typed::RowPredicate::BoolParameter(parameter.index),
         RowOperand::Dimension(_) => fail!("a Boolean dimension requires a comparison in a row filter", subject),
     }
 };
 
-def row_expression: Fn(Value, Fn(Value) -> BoundMember, Array(typed::TypeRef)) -> typed::RowPredicate = fn(value, member, published_types) {
+def source_filter: Fn(Value, Fn(Value) -> BoundMember, Array(typed::TypeRef)) -> RowOperand = fn(value, member, published_types) {
     let expression = check_expression(Phase::Source, value, True, published_types, fn(body) { row_atom(body, member) },
         fn(operator, operands, subject, null_as_false) {
             let predicate = fn(operand: Int) { row_predicate(operands[operand].plan, subject) };
-            let result = match operator {
-                ExpressionOperator::Not => typed::RowPredicate::Not(predicate(0)),
-                ExpressionOperator::And => typed::RowPredicate::And({left: predicate(0), right: predicate(1)}),
-                ExpressionOperator::Or => typed::RowPredicate::Or({left: predicate(0), right: predicate(1)}),
-                ExpressionOperator::Default => match operands[1].plan {
-                    RowOperand::Parameter(fallback) => if null_as_false && fallback.literal_false == Some(True) {
-                        predicate(0)
-                    } else { typed::RowPredicate::Default({value: predicate(0), parameter: fallback.index}) },
-                    _ => fail!("row predicate fallback requires a Bool parameter", subject),
+            match (operator, operands[0].plan) {
+                (ExpressionOperator::Compare(op), RowOperand::Measure(field)) => {
+                    let expr = codec::decode@[Binary](subject).unwrap!();
+                    let parameter = match operands[1].plan {
+                        RowOperand::Parameter(p) => p,
+                        _ => fail!("aggregate threshold requires a parameter on the right", expr.right)
+                    };
+                    check_parameter(field, parameter, expr.right);
+                    if parameter.nullable {
+                        fail!("aggregate thresholds require a nonnullable typed parameter", expr.right)
+                    } else { () };
+                    RowOperand::Having({node:field.node, measure:field.id, op, parameter:parameter.index,
+                        input_type:parameter.input_type})
                 },
-                ExpressionOperator::NullTest(present) => match operands[0].plan {
-                    RowOperand::Dimension(field) => typed::RowPredicate::Null({
-                        node: field.node, dimension: field.id, present
-                    }),
-                    _ => fail!("row filter null test requires a dimension", subject)
+                (ExpressionOperator::Default, RowOperand::Having(threshold)) => {
+                    # HAVING drops UNKNOWN. Only a literal False preserves this semantics.
+                    match operands[1].plan {
+                        RowOperand::Parameter(p) => if p.literal_false == Some(True) { RowOperand::Having(threshold) }
+                            else { fail!("aggregate threshold unwrap_or requires False fallback", codec::decode@[Call](subject).unwrap!().args[1]) },
+                        _ => fail!("aggregate threshold unwrap_or requires False fallback", subject)
+                    }
                 },
-                ExpressionOperator::Compare(op) => match (operands[0].plan, operands[1].plan) {
-                    (RowOperand::Dimension(field), RowOperand::Parameter(parameter)) => {
-                        let expr = codec::decode@[Binary](subject).unwrap!();
-                        check_operation(field, op, expr.op, expr.left);
-                        check_parameter(field, parameter, expr.right);
-                        typed::RowPredicate::Comparison({node: field.node, dimension: field.id,
-                            op, parameter: parameter.index, input_type: parameter.input_type, subnet: None})
+                _ => RowOperand::Predicate(match operator {
+                    ExpressionOperator::Not => typed::RowPredicate::Not(predicate(0)),
+                    ExpressionOperator::And => typed::RowPredicate::And({left: predicate(0), right: predicate(1)}),
+                    ExpressionOperator::Or => typed::RowPredicate::Or({left: predicate(0), right: predicate(1)}),
+                    ExpressionOperator::Default => match operands[1].plan {
+                        RowOperand::Parameter(fallback) => if null_as_false && fallback.literal_false == Some(True) {
+                            predicate(0)
+                        } else { typed::RowPredicate::Default({value: predicate(0), parameter: fallback.index}) },
+                        _ => fail!("row predicate fallback requires a Bool parameter", subject),
                     },
-                    (RowOperand::Dimension(left), RowOperand::Dimension(right)) => {
-                        let expr = codec::decode@[Binary](subject).unwrap!();
-                        check_operation(left, op, expr.op, expr.left);
-                        check_operation(right, op, expr.op, expr.right);
-                        if left.logical != right.logical || left.storage != right.storage {
-                            fail!("dimension comparison requires operands of the same business type", subject)
-                        } else { () };
-                        typed::RowPredicate::CompareDimensions({
-                            left: (left.node, left.id), right: (right.node, right.id), op
-                        })
+                    ExpressionOperator::NullTest(present) => match operands[0].plan {
+                        RowOperand::Dimension(field) => typed::RowPredicate::Null({
+                            node: field.node, dimension: field.id, present
+                        }),
+                        _ => fail!("row filter null test requires a dimension", subject)
                     },
-                    _ => fail!("row comparison requires a dimension and a dimension or parameter", subject)
-                },
-                _ => fail!("row scalar expression requires projected columns", subject),
-            };
-            RowOperand::Predicate(result)
+                    ExpressionOperator::Compare(op) => match (operands[0].plan, operands[1].plan) {
+                        (RowOperand::Dimension(field), RowOperand::Parameter(parameter)) => {
+                            let expr = codec::decode@[Binary](subject).unwrap!();
+                            check_operation(field, op, expr.op, expr.left);
+                            check_parameter(field, parameter, expr.right);
+                            typed::RowPredicate::Comparison({node: field.node, dimension: field.id,
+                                op, parameter: parameter.index, input_type: parameter.input_type, subnet: None})
+                        },
+                        (RowOperand::Dimension(left), RowOperand::Dimension(right)) => {
+                            let expr = codec::decode@[Binary](subject).unwrap!();
+                            check_operation(left, op, expr.op, expr.left);
+                            check_operation(right, op, expr.op, expr.right);
+                            if left.logical != right.logical || left.storage != right.storage {
+                                fail!("dimension comparison requires operands of the same business type", subject)
+                            } else { () };
+                            typed::RowPredicate::CompareDimensions({
+                                left: (left.node, left.id), right: (right.node, right.id), op
+                            })
+                        },
+                        _ => fail!("row comparison requires a dimension and a dimension or parameter", subject)
+                    },
+                    _ => fail!("row scalar expression requires projected columns", subject),
+                })
+            }
         });
-    row_predicate(check_filter(expression, value), value)
+    if expression.nullable && match expression.plan { RowOperand::Having(_) => True, _ => False } {
+        fail!("nullable aggregate threshold requires an explicit False fallback", value)
+    } else { check_filter(expression, value) }
 };
 
 # UTC conversions and buckets are model-owned derived dimensions. Reuse Graph grouping,
@@ -1358,7 +1295,7 @@ def check_leaf: Fn(
                     anchor,
                     peer: peer_node,
                     edge: {relation: relation.id, from: spec.from, to: spec.to}.ty!(edsl::GraphEdge),
-                    predicate: row_expression(spec.predicate, member, published_types), min_count: spec.min_count,
+                    predicate: row_predicate(source_filter(spec.predicate, member, published_types), spec.predicate), min_count: spec.min_count,
                     negated: spec.negated == Some(True), any_group: spec.any_group
                 }.ty!(typed::Existence))}
             } else if step.kind == "group_by_identity" {
@@ -1384,13 +1321,13 @@ def check_leaf: Fn(
                 } else {
                     ()
                 };
-                match threshold_expression(step.body, member, None) {
-                    Some(threshold) => {
+                match source_filter(step.body, member, published_types) {
+                    RowOperand::Having(threshold) => {
                         require_explicit_count(threshold.measure, step.body);
                         state <~ {predicate: array::push(state.predicate, threshold)}
                     },
-                    None => state <~ {
-                        row_predicates: array::push(state.row_predicates, row_expression(step.body, member, published_types))
+                    operand => state <~ {
+                        row_predicates: array::push(state.row_predicates, row_predicate(operand, step.body))
                     }
                 }
             } else if step.kind == "project" {

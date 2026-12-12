@@ -18,7 +18,7 @@ type Score = struct(Float);
 
 @s::dataset("sample", "samples", ["id"])
 @s::record_counts(["cnt"])
-@g::groupable(["group_key"])
+@g::dimensions(["group_key"])
 type Sample = struct {
     @g::exact("id")
     id: String,
@@ -208,7 +208,7 @@ pub def nullable_measure_unwrap_or_true_is_rejected: test::Test = test::should_f
         let body = unwrap_or_measure_filter(">", "avg_val", score_logical, true_fallback);
         check_filter(body, "avg_val", Some(typed::Dialect::Sqlite))
     },
-    "aggregate threshold unwrap_or! requires False fallback"
+    "aggregate threshold unwrap_or requires False fallback"
 );
 
 pub def nullable_measure_unwrap_or_dynamic_bool_is_rejected: test::Test = test::should_fail_with(
@@ -216,10 +216,10 @@ pub def nullable_measure_unwrap_or_dynamic_bool_is_rejected: test::Test = test::
         let body = unwrap_or_measure_filter(">", "max_val", score_logical, dynamic_bool_fallback);
         check_filter(body, "max_val", Some(typed::Dialect::Sqlite))
     },
-    "aggregate threshold unwrap_or! requires False fallback"
+    "aggregate threshold unwrap_or requires False fallback"
 );
 
-pub def nonnull_count_direct_threshold_passes: test::Test = verify(
+pub def implicit_count_threshold_cannot_change_grain: test::Test = test::should_fail_with(
     fn() {
         let body = r#"{
             "kind": "binary",
@@ -227,10 +227,9 @@ pub def nonnull_count_direct_threshold_passes: test::Test = verify(
             "left": {"kind": "member", "node": "k", "member": "cnt"},
             "right": {"kind": "parameter", "index": 0, "input_type": "Int", "nullable": false, "logical": "Int"}
         }"#;
-        let sqlite_sql = sql_of(check_filter(body, "cnt", Some(typed::Dialect::Sqlite)));
-        let uql_sql = sql_of(check_filter(body, "cnt", Some(typed::Dialect::Uql)));
-        string::contains(sqlite_sql, "HAVING count(") && string::contains(uql_sql, "HAVING COALESCE(count(")
-    }
+        check_filter(body, "cnt", Some(typed::Dialect::Sqlite))
+    },
+    "计数度量 cnt 会隐式改变结果粒度"
 );
 
 pub def nonnull_count_unwrap_or_is_rejected: test::Test = test::should_fail_with(
@@ -250,7 +249,7 @@ pub def nonnull_count_unwrap_or_is_rejected: test::Test = test::should_fail_with
         }`;
         check_filter(body, "cnt", Some(typed::Dialect::Sqlite))
     },
-    "unwrap_or! requires Option(Bool); this predicate is already Bool"
+    "fallback requires Option(T) on the left"
 );
 
 pub def unwrap_or_threshold_rejects_mismatched_logical_type: test::Test = test::should_fail_with(
@@ -289,7 +288,7 @@ pub def compound_measure_unwrap_or_is_rejected: test::Test = test::should_fail_w
         }`;
         check_filter(body, "avg_val", Some(typed::Dialect::Sqlite))
     },
-    "compound model row filters require dimensions; aggregate thresholds use separate filter"
+    "aggregate threshold must be a separate filter"
 );
 
 pub def direct_threshold_rejects_mismatched_logical_type: test::Test = test::should_fail_with(
@@ -320,11 +319,35 @@ pub def nullable_dimension_unwrap_or_false_uses_row_predicates: test::Test = ver
                 \{false_fallback}
             ]
         }`;
-        let sqlite_sql = sql_of(check_filter(body, "cnt", Some(typed::Dialect::Sqlite)));
-        let uql_sql = sql_of(check_filter(body, "cnt", Some(typed::Dialect::Uql)));
+        let sqlite_sql = sql_of(check_filter(body, "avg_val", Some(typed::Dialect::Sqlite)));
+        let uql_sql = sql_of(check_filter(body, "avg_val", Some(typed::Dialect::Uql)));
         string::contains(sqlite_sql, "WHERE ") && !string::contains(sqlite_sql, "HAVING ") && string::contains(
             uql_sql,
             "WHERE "
         ) && !string::contains(uql_sql, "HAVING ")
     }
+);
+
+
+pub def nullable_threshold_requires_explicit_null_policy: test::Test = test::should_fail_with(
+    fn() {
+        let logical = json::stringify(codec::encode(score_logical));
+        let body = `{
+            "kind": "binary",
+            "op": ">",
+            "left": {"kind":"member","node":"k","member":"avg_val"},
+            "right": {"kind":"parameter","index":0,"input_type":"Float","nullable":false,"logical":\{logical}}
+        }`;
+        check_filter(body, "avg_val", Some(typed::Dialect::Sqlite))
+    },
+    "nullable aggregate threshold requires an explicit False fallback"
+);
+
+pub def threshold_fallback_uses_shared_type_check: test::Test = test::should_fail_with(
+    fn() {
+        let fallback = r#"{"kind":"parameter","index":1,"input_type":"Int","nullable":false,"logical":"Int","literal_false":true}"#;
+        let body = unwrap_or_measure_filter(">", "avg_val", score_logical, fallback);
+        check_filter(body, "avg_val", Some(typed::Dialect::Sqlite))
+    },
+    "unwrap_or fallback requires a nonnullable value of the same business type and encoding"
 );
