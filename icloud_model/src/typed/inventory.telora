@@ -134,6 +134,7 @@ type XTenantView = struct {
     id: TenantById,
     @m::column("TENANT_NAME")
     @g::search("tenant_name")
+    @edsl::dimension_description("tenant_name", "租户名称", "台账登记的客户全名。指定全名用等值匹配，关键字检索用包含匹配。租户身份以租户 ID 为准。")
     @edsl::field_role(edsl::FieldRole::Appellation)
     name: Option(String),
 };

@@ -40,6 +40,7 @@ type XSiteView = struct {
     @m::column("NAME")
     @g::search_field
     @edsl::field_role(edsl::FieldRole::Appellation)
+    @edsl::dimension_description("site_name", "站点名称", "台账登记的完整站点名。按指定全名查站点用等值匹配，按名称片段检索用包含匹配。名称可能重复，身份以站点 ID 为准。")
     site_name: Option(String),
     @m::column("SITE_TYPE")
     @g::filterable("site_type")
