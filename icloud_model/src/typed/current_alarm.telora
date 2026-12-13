@@ -151,6 +151,7 @@ type TCurrentAlarm = struct {
     csn: Int,
     @m::column("OCCURUTC")
     @g::filterable_field_view("alarm_occur_utc", s::EpochMillis.type, "alarm_occur_utc_raw")
+    @edsl::dimension_description("alarm_occur_utc_raw", "告警发生时间", "以毫秒时间戳记录告警发生时刻，已清除的记录仍保留发生时间。")
     occur_utc: s::EpochMillis,
     @m::column("ARRIVEUTC")
     arrive_utc: Option(s::EpochMillis),
@@ -229,6 +230,7 @@ type TCurrentAlarm = struct {
     latest_occur_utc: Option(s::EpochMillis),
     @m::column("MENAME")
     @g::filterable_field_view("alarm_source_MENAME", String.type, "alarm_source_name")
+    @edsl::dimension_description("alarm_source_name", "网元名称", "告警源，标识产生告警的设备或网元。取告警记录中的名称，也可能记录为 IP 地址。")
     alarm_source_name: Option(String),
     @m::column("METYPE")
     @g::field_view(
@@ -328,6 +330,7 @@ type TCurrentAlarm = struct {
     modn: Option(String),
     @m::column("MONAME")
     @g::filterable_field_view("alarm_source_MONAME", String.type, "managed_object_name")
+    @edsl::dimension_description("managed_object_name", "下级资源对象名称", "产生告警的网元下属资源对象的名称。")
     managed_object_name: Option(String),
     @m::column("COMMENTUTC")
     @g::filterable_field_view("alarm_source_COMMENTUTC", s::EpochMillis.type, "comment_utc")
