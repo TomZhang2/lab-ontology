@@ -427,6 +427,35 @@ def metric_member: Fn(String) -> String = fn(id) {
         None => fail!("missing metric member", id),
     }
 };
+pub def repeated_dimension_has_one_source_projection: test::Test = test::should_ok(
+    fn() {
+        let member = metric_member("count_val");
+        let branch = `{"root":"m","nodes":[{"id":"m","dataset":"lab::metric_item"}],"steps":[{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"for_sum","value":{"kind":"member","node":"m","member":"\{member}"}},{"name":"for_count","value":{"kind":"member","node":"m","member":"\{member}"}}]}}]}`;
+        let intent = parse(
+            `{"dialect":"Uql","intent":{"root":"m","nodes":[],"branches":[\{branch}],"regroup":true,"steps":[{"id":"g","kind":"group_by","body":{"kind":"record","fields":[]}},{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"total","value":{"kind":"call","name":"sum","args":[{"kind":"output","name":"for_sum"}]}},{"name":"n","value":{"kind":"call","name":"count","args":[{"kind":"output","name":"for_count"}]}}]}}]}}`
+        );
+        let checked = p::dispatch(metric_program, request("transform", intent));
+        let sql = match checked {
+            Value::Object(fields) => match dict::get(fields, "union_branches") {
+                Some(Value::Array(branches)) => if array::length(branches) == 1 {
+                    sql_text(branches[0])
+                } else {
+                    fail!("expected one union branch", checked)
+                },
+                _ => fail!("expected one union branch", checked)
+            },
+            _ => fail!("expected transform result", checked)
+        };
+        if array::length(string::split(sql, "AS `m_count_val`")) == 2 &&
+            string::contains(sql, "`m_count_val` AS `for_sum`") &&
+            string::contains(sql, "`m_count_val` AS `for_count`") {
+            ()
+        } else {
+            fail!(sql)
+        }
+    }
+);
+
 def metric_union_sum_query: Fn(String, String) -> Value = fn(member, dialect) {
     let branch = `{"source":{"kind":"scan","root":"m","nodes":[{"id":"m","dataset":"lab::metric_item"}]},"steps":[{"id":"project","kind":"project","body":{"kind":"record","fields":[{"name":"val","value":{"kind":"member","node":"m","member":"\{member}"}}]}}]}`;
     parse(

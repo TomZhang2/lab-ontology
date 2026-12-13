@@ -1066,6 +1066,13 @@ pub def check_type_with_result_encoding: Fn(edsl::PreparedPayload, Array(Dataset
             {node: p.node, dimension: p.id}.ty!(edsl::GraphSelect)
         }
     );
+    let dimensions = pipeline::run(
+        pipeline::from_array(dimensions) |> pipeline::distinct_by(
+            fn(dimension) {
+                `\{dimension.node}/\{dimension.dimension}`
+            }
+        ) |> pipeline::collect()
+    );
     let measures = array::map(
         measure_ids,
         fn(id) {
