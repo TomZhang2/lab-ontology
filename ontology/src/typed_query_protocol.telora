@@ -2350,23 +2350,25 @@ pub type ProjectionAlignment = struct {
     name: String,
     members: Array((String, String))
 };
-def projected_order_sql: Fn(Ordering, Array(ps::ColumnSummary), Fn(String) -> String, Bool, String) -> String =
+type ProjectedOrderTerm = struct { key: String, suffix: String, enum_rank: Bool };
+
+def projected_order_terms: Fn(Ordering, Array(ps::ColumnSummary), Fn(String) -> String, Bool, String) -> Array(ProjectedOrderTerm) =
 fn(order, columns, quote, explicit_nulls, subject) {
-    string::join(array::map(order.terms, fn(term) {
+    array::map(order.terms, fn(term) {
         let key = codec::decode@[Output](term.value).unwrap!();
         let column = match array::find(columns, fn(c) { key.kind == "output" && c.name == key.name }) {
             Some(c) => c,
             None => fail!(`\{subject}ordering requires a projected output`, term.value)
         };
         let name = quote(key.name);
-        let order_key = match column.order_strategy {
-            ps::OrderStrategy::Direct => name,
+        let (order_key, enum_rank) = match column.order_strategy {
+            ps::OrderStrategy::Direct => (name, False),
             ps::OrderStrategy::EnumCase(ranks) => {
                 let cases = string::join(array::map(array::enumerate(ranks), fn(rank) {
                     let label = string::replace(rank.1, "'", "''");
                     `WHEN '\{label}' THEN \{rank.0}`
                 }), " ");
-                `(CASE \{name} \{cases} END)`
+                (`(CASE \{name} \{cases} END)`, True)
             },
             ps::OrderStrategy::UnorderedEnum => fail!(`Enum \{column.logical} has no declared business ordering`, term.value),
             ps::OrderStrategy::MissingCompare => fail!(`\{subject}ordering requires Compare`, term.value),
@@ -2376,8 +2378,33 @@ fn(order, columns, quote, explicit_nulls, subject) {
         let nulls = if explicit_nulls {
             match term.direction { qb::Ordering::Asc => " NULLS FIRST", qb::Ordering::Desc => " NULLS LAST" }
         } else { "" };
-        `\{order_key} \{direction}\{nulls}`
-    }), ", ")
+        {key: order_key, suffix: ` \{direction}\{nulls}`, enum_rank}.ty!(ProjectedOrderTerm)
+    })
+};
+
+def render_projected_order: Fn(Array(ProjectedOrderTerm)) -> String = fn(terms) {
+    string::join(array::map(terms, fn(term) { `\{term.key}\{term.suffix}` }), ", ")
+};
+
+def available_rank_name: Fn(String, Array(ps::ColumnSummary)) -> String = fn(name, columns) {
+    if array::any(columns, fn(column) { column.name == name }) {
+        available_rank_name(`\{name}_`, columns)
+    } else { name }
+};
+
+def materialize_projected_order: Fn(String, Array(ProjectedOrderTerm), Array(ps::ColumnSummary), Fn(String) -> String) -> String =
+fn(sql, terms, columns, quote) {
+    let ranked = array::map(array::enumerate(terms), fn(entry) {
+        let term = entry.1;
+        if term.enum_rank {
+            let alias = quote(available_rank_name(`__\{entry.0}_`, columns));
+            (term <~ {key: alias}, [`\{term.key} AS \{alias}`])
+        } else { (term, []) }
+    });
+    let visible = string::join(array::map(columns, fn(column) { quote(column.name) }), ", ");
+    let ranks = string::join(array::flat_map(ranked, fn(entry) { entry.1 }), ", ");
+    let clause = render_projected_order(array::map(ranked, fn(entry) { entry.0 }));
+    `SELECT \{visible} FROM (SELECT \{visible}, \{ranks} FROM (\{sql}) AS __dari_order_input) AS __dari_ordered ORDER BY \{clause}`
 };
 def projected_atom: Fn(Value, Array(ps::ColumnSummary), Fn(String) -> String) -> CheckedExpression(String) =
 fn(body, columns, quote) {
@@ -2692,7 +2719,7 @@ fn(input, step, profile, dialect, quote) {
     let terms = array::map(spec.terms, fn(term) {
         {direction: term.direction, value: codec::encode({kind: "output", name: term.column}.ty!(Output))}.ty!(Term)
     });
-    let ranking = projected_order_sql({terms}.ty!(Ordering), columns, quote, dialect != typed::Dialect::Sqlite, "");
+    let ranking = render_projected_order(projected_order_terms({terms}.ty!(Ordering), columns, quote, dialect != typed::Dialect::Sqlite, ""));
     let rank = quote("__dari_partition_rank");
     let total = quote("partition_total_count");
     let fetched = quote("partition_fetched_count");
@@ -3145,7 +3172,18 @@ type ProjectedStage = struct {
     pending_group: Option(Step),
     last_group: Option((Step, Step)),
     pivot: Option(Step),
-    has_grouped: Bool
+    has_grouped: Bool,
+    materialized_order_input: Option(String)
+};
+
+def limit_projected: Fn(UnionTemplate, Option(String), Int) -> String = fn(template, materialized_order_input, limit) {
+    match materialized_order_input {
+        Some(_) => `\{template.sql} LIMIT \{limit}`,
+        None => {
+            let order = match template.order_clause { Some(clause) => ` ORDER BY \{clause}`, None => "" };
+            `SELECT * FROM (\{template.sql}) AS __dari_limited\{order} LIMIT \{limit}`
+        },
+    }
 };
 
 def finish_projected: Fn(
@@ -3153,9 +3191,9 @@ def finish_projected: Fn(
 ) -> ProjectedStage = fn(input, steps, regroup, profile, dialect, published_types, quote) {
     let explicit_nulls = dialect != typed::Dialect::Sqlite;
     let initial: ProjectedStage = {result: input, partition: None, has_partition_counts: False, terminal: False,
-        pending_group: None, last_group: None, pivot: None, has_grouped: False};
+        pending_group: None, last_group: None, pivot: None, has_grouped: False, materialized_order_input: None};
     let state = array::fold(steps, initial, fn(previous, step) {
-        let stage = previous <~ {last_group: None};
+        let stage = previous <~ {last_group: None, materialized_order_input: None};
         if stage.terminal { fail!("terminal operator must end the projected stage", step.body) } else { () };
         let result = stage.result;
         let op = parse_projected_op(step);
@@ -3189,15 +3227,21 @@ def finish_projected: Fn(
                     ProjectedOp::OrderBy(order_step) => {
                         let order = codec::decode@[Ordering](order_step.body).unwrap!();
                         if order.terms == [] { fail!("order_by requires a sort key", order_step.body) } else { () };
-                        let clause = projected_order_sql(order, result.summary.columns, quote, explicit_nulls, "");
+                        let columns = result.summary.columns;
+                        let terms = projected_order_terms(order, columns, quote, explicit_nulls, "");
+                        let clause = render_projected_order(terms);
+                        let materialize = dialect == typed::Dialect::Uql && array::any(terms, fn(term) { term.enum_rank });
+                        let input = result.template.sql;
+                        let sql = if materialize { materialize_projected_order(input, terms, columns, quote) }
+                            else { `SELECT * FROM (\{input}) AS __dari_ordered ORDER BY \{clause}` };
                         let next_summary = ps::infer_summary(ps::SummaryOp::OrderBy, [result.summary]);
-                        stage <~ {result: result <~ {
-                            template: result.template <~ {
-                                sql: `SELECT * FROM (\{result.template.sql}) AS __dari_ordered ORDER BY \{clause}`,
-                                order_clause: Some(clause)
-                            },
-                            summary: next_summary
-                        }}
+                        stage <~ {
+                            materialized_order_input: if materialize { Some(input) } else { None },
+                            result: result <~ {
+                                template: result.template <~ {sql, order_clause: Some(clause)},
+                                summary: next_summary
+                            }
+                        }
                     },
                     ProjectedOp::Take(take_step) => {
                         if stage.partition != None && result.template.order_clause == None {
@@ -3207,13 +3251,16 @@ def finish_projected: Fn(
                         } else { () };
                         let limit = qb::public_take(codec::decode@[Take](take_step.body).unwrap!().count);
                         let next_summary = ps::infer_summary(ps::SummaryOp::Take(limit), [result.summary]);
-                        let order = match result.template.order_clause { Some(clause) => ` ORDER BY \{clause}`, None => "" };
+                        let count_input = match previous.materialized_order_input {
+                            Some(input) => input,
+                            None => result.template.sql,
+                        };
                         stage <~ {terminal: True, result: result <~ {
                             template: result.template <~ {
                                 container: next_summary.container,
-                                sql: `SELECT * FROM (\{result.template.sql}) AS __dari_limited\{order} LIMIT \{limit}`,
+                                sql: limit_projected(result.template, previous.materialized_order_input, limit),
                                 max_rows: ps::row_bound_to_option(next_summary.row_bound),
-                                total_sql: Some(`SELECT COUNT(*) AS total FROM (\{result.template.sql}) AS __dari_counted`)
+                                total_sql: Some(`SELECT COUNT(*) AS total FROM (\{count_input}) AS __dari_counted`)
                             },
                             summary: next_summary
                         }}
@@ -3225,11 +3272,10 @@ def finish_projected: Fn(
                             fail!("row selection requires order_by unless the input is bounded to one row", take_step.body)
                         } else { () };
                         let next_summary = ps::infer_summary(ps::SummaryOp::TakeOpt, [result.summary]);
-                        let order = match result.template.order_clause { Some(clause) => ` ORDER BY \{clause}`, None => "" };
                         stage <~ {terminal: True, result: result <~ {
                             template: result.template <~ {
                                 container: next_summary.container,
-                                sql: `SELECT * FROM (\{result.template.sql}) AS __dari_limited\{order} LIMIT 1`,
+                                sql: limit_projected(result.template, previous.materialized_order_input, 1),
                                 max_rows: ps::row_bound_to_option(next_summary.row_bound),
                                 total_sql: None
                             },

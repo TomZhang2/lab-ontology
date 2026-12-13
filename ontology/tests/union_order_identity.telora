@@ -96,7 +96,7 @@ def profile: q::PlanProfile = {
         q::Operator::Filter
     ],
     allowed_join_kinds: [],
-    allowed_aggregates: [],
+    allowed_aggregates: [q::AggregateFunction::Count],
     allowed_scalars: [
         q::ScalarFunction::BinaryText,
         q::ScalarFunction::Eq,
@@ -538,6 +538,33 @@ def has_group_bound: Fn(Value, Int) -> Bool = fn(result, bound) {
         _ => False
     }
 };
+
+pub def uql_grouped_enum_order_uses_projected_rank: test::Test = verify(fn() {
+    let branch = r#"{"root":"a","nodes":[{"id":"a","dataset":"lab::device_alpha"}],"steps":[{"id":"cast","kind":"cast_as","body":{"target":"lab::OrderedDeviceBase"}},{"id":"project","kind":"project","body":{"kind":"record","fields":[{"name":"kind","value":{"kind":"output","name":"_kind"}}]}}]}"#;
+    let group = r#"{"id":"g","kind":"group_by","body":{"kind":"record","fields":[{"name":"kind","value":{"kind":"output","name":"kind"}}]}}"#;
+    let project = r#"{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"kind","value":{"kind":"output","name":"kind"}},{"name":"__0_","value":{"kind":"call","name":"count","args":[]}}]}}"#;
+    let order = r#"{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Desc","value":{"kind":"output","name":"kind"}},{"direction":"Asc","value":{"kind":"output","name":"__0_"}}]}}"#;
+    let run = fn(tail: String) {
+        let input = parse(`{"dialect":"Uql","intent":{"root":"a","nodes":[],"branches":[\{branch}],"regroup":true,"steps":[\{group},\{project},\{order}\{tail}]}}`);
+        p::dispatch(ordered_program, request("transform", input))
+    };
+    let page = run(r#",{"id":"t","kind":"take","body":{"count":3}}"#);
+    let total_sql = match page {
+        Value::Object(fields) => match dict::get(fields, "total_sql") {
+            Some(Value::String(sql)) => sql,
+            _ => fail!("expected total SQL")
+        },
+        _ => fail!("expected page template")
+    };
+    let ordered = sql_text(run(""));
+    string::starts_with(ordered, "SELECT `kind`, `__0_` FROM (") &&
+        string::contains(ordered, "(CASE `kind` WHEN 'Alpha' THEN 0 WHEN 'Beta' THEN 1 END) AS `__0__`") &&
+        string::contains(ordered, "ORDER BY `__0__` DESC NULLS LAST, `__0_` ASC NULLS FIRST") &&
+        !string::contains(ordered, "ORDER BY (CASE") &&
+        sql_text(page) == `\{ordered} LIMIT 3` &&
+        sql_text(run(r#",{"id":"t","kind":"take_opt","body":{}}"#)) == `\{ordered} LIMIT 1` &&
+        !string::contains(total_sql, "ORDER BY")
+});
 
 pub def plain_union_groups_on_closed_enum_without_limit: test::Test = verify(fn() {
     let member = plain_member("kind");
