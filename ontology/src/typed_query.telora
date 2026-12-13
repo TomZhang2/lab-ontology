@@ -1,6 +1,8 @@
 # Structural Graph lowering and Plan validation are
 # shared with the value-based transform. Runtime thresholds remain symbols.
 use crate::ontology as edsl;
+use crate::samples as samples;
+use std::type_property as property;
 use crate::intent as intent;
 use crate::query as qb;
 use crate::sqlite as sqlite;
@@ -27,6 +29,7 @@ type Member = struct {
     storage: intent::ResultType,
     nullable: Bool,
     sum_source: Option(String),
+    observation: Bool,
     projectable: Bool,
     groupable: Bool,
     filters: Array(edsl::FilterOp),
@@ -294,6 +297,8 @@ def collect: Fn(edsl::PreparedPayload, String) -> Collected = fn(payload, namesp
                             symbol: d.id,
                             kind: "dimension",
                             sum_source: None,
+                            observation: !d.computed && d.utc_bucket == None &&
+                                property::get_field_prop(payload.entities[d.entity].entity_type, d.field, samples::FieldSamples.type) != None,
                             projectable: d.projectable,
                             groupable: d.groupable,
                             filters: if d.filterable { d.ops } else { [] },
@@ -329,6 +334,7 @@ def collect: Fn(edsl::PreparedPayload, String) -> Collected = fn(payload, namesp
                             id: m.id,
                             symbol: m.id,
                             kind: "measure",
+                            observation: False,
                             sum_source: if m.aggregate == qb::AggregateFunction::Sum &&
                                 !m.distinct && m.latest == None && m.predicate == None &&
                                 m.computed == None && m.row_expression == None {
@@ -914,7 +920,7 @@ pub def check_type_with_result_encoding: Fn(edsl::PreparedPayload, Array(Dataset
     dialect,
     encode_result,
     distinct_column,
-    deduplicated
+    association_rows
 ) {
     let existence = match request.existence { Some(value) => value, None => [] };
     let outer_nodes = array::filter(request.nodes, fn(node) {
@@ -1039,7 +1045,7 @@ pub def check_type_with_result_encoding: Fn(edsl::PreparedPayload, Array(Dataset
         }
     );
     # All these values are structural literals carried by the intent type.
-    let root_multiplied = deduplicated && edsl::unsafe_edges(payload, outer_nodes, request.edges, request.node).1 != [];
+    let root_multiplied = association_rows && edsl::unsafe_edges(payload, outer_nodes, request.edges, request.node).1 != [];
     let graph = codec::encode(
         {
             row_grain: if root_multiplied {

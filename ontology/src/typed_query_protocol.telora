@@ -720,7 +720,7 @@ def prepare_time_projection: Fn(BucketFields, Array(Node), Field) -> BucketField
             id,
             symbol: id,
             kind: "dimension",
-            sum_source: None,
+            sum_source: None, observation: False,
             logical: "DateTimeUtc",
             projectable: True,
             groupable: True,
@@ -825,7 +825,7 @@ def prepare_pair_projection: Fn(BucketFields, Array(Node), Field) -> BucketField
                 }.ty!(edsl::MeasureEntry);
                 let published = member <~ {
                     id, symbol: id, kind: "measure", logical, storage, nullable: True,
-                    filters: [], groupable: False, sum_source: None, orderable: True
+                    filters: [], groupable: False, sum_source: None, observation: False, orderable: True
                 };
                 {
                     payload: if array::any(current.payload.measures, fn(m) { m.id == id }) { current.payload }
@@ -1032,7 +1032,7 @@ def check_leaf: Fn(
     Bool,
     Option(String),
     Bool
-) -> CheckedLeaf = fn(payload, catalog, relations, contract_id, published_types, envelope, raw, encode_result, distinct_column, deduplicated) {
+) -> CheckedLeaf = fn(payload, catalog, relations, contract_id, published_types, envelope, raw, encode_result, distinct_column, association_rows) {
     let dialect = match envelope.dialect { Some(value) => value, None => typed::Dialect::Sqlite };
     let prepared = prepare_time_projections(payload, catalog, raw);
     let payload = prepared.0;
@@ -1614,7 +1614,7 @@ def check_leaf: Fn(
         identity: state.identity
     }.ty!(typed::Request);
     let (lowered, root_multiplied) = match request.pair {
-        None => typed::check_type_with_result_encoding(payload, catalog, lowered_request, dialect, encode_result, distinct_column, deduplicated),
+        None => typed::check_type_with_result_encoding(payload, catalog, lowered_request, dialect, encode_result, distinct_column, association_rows),
         Some(roots) => (pair::check_type(
             payload,
             catalog,
@@ -2857,7 +2857,7 @@ def project_group: Fn(
             let key = codec::decode@[Output](value).unwrap!();
             let binding = match array::find(groups, fn(g) { g.name == key.name }) {
                 Some(g) => g,
-                None => fail!("union_all projection requires a group key", value)
+                None => fail!(`Grouped projection requires a declared group key, got \{key.name}`, value)
             };
             let resolved = group_key(binding.value);
             (resolved.0, resolved.1 <~ {name})
@@ -3156,6 +3156,7 @@ type ProjectedStage = struct {
     result: CheckedTemplate,
     partition: Option(Step),
     has_partition_counts: Bool,
+    ranked_order: Option(Ordering),
     terminal: Bool,
     pending_group: Option(Step),
     last_group: Option((Step, Step)),
@@ -3167,11 +3168,11 @@ def finish_projected: Fn(
     CheckedTemplate, Array(Step), Bool, qb::PlanProfile, typed::Dialect, Array(typed::TypeRef), Fn(String) -> String, Array(typed::Dataset)
 ) -> ProjectedStage = fn(input, steps, regroup, profile, dialect, published_types, quote, catalog) {
     let explicit_nulls = dialect != typed::Dialect::Sqlite;
-    let initial: ProjectedStage = {result: input, partition: None, has_partition_counts: False, terminal: False,
+    let initial: ProjectedStage = {result: input, partition: None, has_partition_counts: False, ranked_order: None, terminal: False,
         pending_group: None, last_group: None, pivot: None, has_grouped: False};
     let state = array::fold(steps, initial, fn(previous, step) {
         let stage = previous <~ {last_group: None};
-        if stage.terminal { fail!("terminal operator must end the projected stage", step.body) } else { () };
+        if stage.terminal && !(step.kind == "project" && stage.ranked_order != None && stage.result.template.total_sql != None) { fail!("terminal operator must end the projected stage", step.body) } else { () };
         let result = stage.result;
         let op = parse_projected_op(step);
         match op {
@@ -3186,6 +3187,22 @@ def finish_projected: Fn(
                     },
                     None => {
                         let projected = project_rows(result, proj_step, profile, published_types, quote);
+                        let selected = if stage.terminal {
+                            let fields = codec::decode@[Record](proj_step.body).unwrap!().fields;
+                            if required != [] || !array::all(fields, fn(f) { wire_kind(f.value) == "output" }) {
+                                fail!("After ranking, project can only select or rename result columns", proj_step.body)
+                            } else { () };
+                            # Qualify input columns even if a new alias shadows a hidden ordering key.
+                            let clause = projected_order_sql(match stage.ranked_order { Some(order) => order, None => fail!("missing selection order", step.body) }, result.summary.columns,
+                                fn(name) { `__dari_projected.\{quote(name)}` }, explicit_nulls, "");
+                            projected <~ {
+                                summary: projected.summary <~ {ordered: True},
+                                template: projected.template <~ {
+                                    sql: `\{projected.template.sql} ORDER BY \{clause}`,
+                                    total_sql: result.template.total_sql
+                                }
+                            }
+                        } else { projected };
                         if stage.has_partition_counts {
                             let record = codec::decode@[Record](proj_step.body).unwrap!();
                             if required != [] || !array::all(["partition_total_count", "partition_fetched_count"], fn(name) {
@@ -3197,7 +3214,7 @@ def finish_projected: Fn(
                                 fail!("truncate_per projection must preserve both partition counts and all selected rows", proj_step.body)
                             } else { () }
                         } else { () };
-                        stage <~ {result: projected}
+                        stage <~ {result: selected, ranked_order: None}
                     }
                 };
                 next <~ {result: require_present(next.result, required, quote)}
@@ -3226,7 +3243,7 @@ def finish_projected: Fn(
                         if order.terms == [] { fail!("order_by requires a sort key", order_step.body) } else { () };
                         let clause = projected_order_sql(order, result.summary.columns, quote, explicit_nulls, "");
                         let next_summary = ps::infer_summary(ps::SummaryOp::OrderBy, [result.summary]);
-                        stage <~ {result: result <~ {
+                        stage <~ {ranked_order: Some(order), result: result <~ {
                             template: result.template <~ {
                                 sql: rel::render(result.template.sql, RelPlan::Order(clause)),
                                 order_clause: Some(clause)
@@ -3520,7 +3537,7 @@ def check_plan_internal: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(
             };
             let leaf_envelope = if mapping == None && count_step == None { envelope }
                 else { envelope <~ {intent: codec::encode(lowered_source)} };
-            let checked = check_leaf(payload, catalog, relations, contract_id, published_types, leaf_envelope, lowered_source, count_step == None, counted_column, False);
+            let checked = check_leaf(payload, catalog, relations, contract_id, published_types, leaf_envelope, lowered_source, count_step == None, counted_column, count_step == None && array::all(lowered_source.steps, fn(s) { s.kind != "take" && s.kind != "take_opt" && s.kind != "group_by_identity" }));
             if mapping == None && count_step == None {
                 CheckedPlan::Leaf(checked)
             } else {
@@ -3728,7 +3745,7 @@ def check_plan_internal: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(
                     let leaf_checked = check_leaf(
                         payload, catalog, relations, contract_id, published_types,
                         envelope <~ {intent: codec::encode(narrowed_intent)}, narrowed_intent, !distinct, None,
-                        deduplicates_root(catalog, plan, record, request.steps)
+                        !grouped || deduplicates_root(catalog, plan, record, request.steps)
                     );
                     let columns = array::map(record.fields, fn(field) {
                         if !qb::is_sql_identifier(field.name) || array::length(array::filter(record.fields, fn(f) { f.name == field.name })) != 1 {
