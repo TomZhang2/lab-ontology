@@ -70,6 +70,8 @@ type PlainEnum = enum {
 };
 @s::bind(PlainItemId.type, "id")
 @s::dataset("plain_item", "plain_items", ["id"])
+@s::record_counts(["row_count"])
+@g::groupable(["kind"])
 type PlainItem = struct {
     @g::exact("id")
     id: PlainItemId,
@@ -86,6 +88,7 @@ type PlainItem = struct {
 
 def profile: q::PlanProfile = {
     allowed_operators: [
+        q::Operator::Group, q::Operator::Aggregate,
         q::Operator::Source,
         q::Operator::Column,
         q::Operator::Project,
@@ -96,7 +99,7 @@ def profile: q::PlanProfile = {
         q::Operator::Filter
     ],
     allowed_join_kinds: [],
-    allowed_aggregates: [],
+    allowed_aggregates: [q::AggregateFunction::Count],
     allowed_scalars: [
         q::ScalarFunction::BinaryText,
         q::ScalarFunction::Eq,
@@ -386,6 +389,7 @@ type MetricItem = struct {
 
 def agg_profile: q::PlanProfile = {
     allowed_operators: [
+        q::Operator::Group, q::Operator::Aggregate,
         q::Operator::Source,
         q::Operator::Column,
         q::Operator::Project,
@@ -430,21 +434,17 @@ def metric_member: Fn(String) -> String = fn(id) {
 pub def repeated_dimension_has_one_source_projection: test::Test = test::should_ok(
     fn() {
         let member = metric_member("count_val");
-        let branch = `{"root":"m","nodes":[{"id":"m","dataset":"lab::metric_item"}],"steps":[{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"for_sum","value":{"kind":"member","node":"m","member":"\{member}"}},{"name":"for_count","value":{"kind":"member","node":"m","member":"\{member}"}}]}}]}`;
+        let branch = `{"source":{"kind":"scan","root":"m","nodes":[{"id":"m","dataset":"lab::metric_item"}]},"steps":[{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"for_sum","value":{"kind":"member","node":"m","member":"\{member}"}},{"name":"for_count","value":{"kind":"member","node":"m","member":"\{member}"}}]}}]}`;
         let intent = parse(
-            `{"dialect":"Uql","intent":{"root":"m","nodes":[],"branches":[\{branch}],"regroup":true,"steps":[{"id":"g","kind":"group_by","body":{"kind":"record","fields":[]}},{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"total","value":{"kind":"call","name":"sum","args":[{"kind":"output","name":"for_sum"}]}},{"name":"n","value":{"kind":"call","name":"count","args":[{"kind":"output","name":"for_count"}]}}]}}]}}`
+            `{"dialect":"Uql","intent":{"source":{"kind":"regroup","inputs":[\{branch}]},"steps":[{"id":"g","kind":"group_by","body":{"kind":"record","fields":[]}},{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"total","value":{"kind":"call","name":"sum","args":[{"kind":"output","name":"for_sum"}]}},{"name":"n","value":{"kind":"call","name":"count","args":[{"kind":"output","name":"for_count"}]}}]}}]}}`
         );
         let checked = p::dispatch(metric_program, request("transform", intent));
         let sql = match checked {
-            Value::Object(fields) => match dict::get(fields, "union_branches") {
-                Some(Value::Array(branches)) => if array::length(branches) == 1 {
-                    sql_text(branches[0])
-                } else {
-                    fail!("expected one union branch", checked)
-                },
-                _ => fail!("expected one union branch", checked)
+            Value::Object(fields) => match dict::get(fields, "prefix") {
+                Some(Value::Array(parts)) => string::join(array::map(parts, sql_text), ""),
+                _ => fail!("expected regroup input")
             },
-            _ => fail!("expected transform result", checked)
+            _ => fail!("expected checked SQL")
         };
         if array::length(string::split(sql, "AS `m_count_val`")) == 2 &&
             string::contains(sql, "`m_count_val` AS `for_sum`") &&
@@ -568,6 +568,36 @@ def has_group_bound: Fn(Value, Int) -> Bool = fn(result, bound) {
     }
 };
 
+pub def uql_grouped_enum_order_uses_projected_rank: test::Test = verify(fn() {
+    let branch = r#"{"source":{"kind":"scan","root":"a","nodes":[{"id":"a","dataset":"lab::device_alpha"}]},"steps":[{"id":"cast","kind":"cast_as","body":{"target":"lab::OrderedDeviceBase"}},{"id":"project","kind":"project","body":{"kind":"record","fields":[{"name":"kind","value":{"kind":"output","name":"_kind"}}]}}]}"#;
+    let group = r#"{"id":"g","kind":"group_by","body":{"kind":"record","fields":[{"name":"kind","value":{"kind":"output","name":"kind"}}]}}"#;
+    let project = r#"{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"kind","value":{"kind":"output","name":"kind"}},{"name":"__0_","value":{"kind":"call","name":"count","args":[]}}]}}"#;
+    let order = r#"{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Desc","value":{"kind":"output","name":"kind"}},{"direction":"Asc","value":{"kind":"output","name":"__0_"}}]}}"#;
+    let run = fn(tail: String) {
+        let input = parse(`{"dialect":"Uql","intent":{"source":{"kind":"regroup","inputs":[\{branch}]},"steps":[\{group},\{project},\{order}\{tail}]}}`);
+        p::dispatch(ordered_program, request("transform", input))
+    };
+    let page = run(r#",{"id":"t","kind":"take","body":{"count":3}}"#);
+    let total_sql = match page {
+        Value::Object(fields) => match dict::get(fields, "total_sql") {
+            Some(Value::String(sql)) => sql,
+            _ => fail!("expected total SQL")
+        },
+        _ => fail!("expected page template")
+    };
+    let renamed = sql_text(run(r#",{"id":"t","kind":"take","body":{"count":3}},{"id":"rename","kind":"project","body":{"kind":"record","fields":[{"name":"kind","value":{"kind":"output","name":"__0_"}}]}}"#));
+    let ordered = sql_text(run(""));
+    string::contains(renamed, "LIMIT 3") && !string::contains(renamed, "ORDER BY (CASE") &&
+        string::contains(renamed, "ORDER BY __dari_ordered.`__0__` DESC") &&
+    string::starts_with(ordered, "SELECT `kind`, `__0_` FROM (") &&
+        string::contains(ordered, "(CASE `kind` WHEN 'Alpha' THEN 0 WHEN 'Beta' THEN 1 END) AS `__0__`") &&
+        string::contains(ordered, "ORDER BY `__0__` DESC NULLS LAST, `__0_` ASC NULLS FIRST") &&
+        !string::contains(ordered, "ORDER BY (CASE") &&
+        sql_text(page) == `\{ordered} LIMIT 3` &&
+        sql_text(run(r#",{"id":"t","kind":"take_opt","body":{}}"#)) == `\{ordered} LIMIT 1` &&
+        !string::contains(total_sql, "ORDER BY")
+});
+
 pub def plain_union_groups_on_closed_enum_without_limit: test::Test = verify(fn() {
     let member = plain_member("kind");
     let branch = fn(value: String) {
@@ -584,4 +614,11 @@ pub def plain_union_groups_on_closed_enum_without_limit: test::Test = verify(fn(
 pub def cast_union_counts_repeated_variant_once: test::Test = verify(fn() {
     let branch = r#"{"source":{"kind":"scan","root":"a","nodes":[{"id":"a","dataset":"lab::device_alpha"}]},"steps":[{"id":"cast","kind":"cast_as","body":{"target":"lab::OrderedDeviceBase"}},{"id":"project","kind":"project","body":{"kind":"record","fields":[{"name":"kind","value":{"kind":"output","name":"_kind"}}]}}]}"#;
     has_group_bound(p::dispatch(ordered_program, request("transform", grouped_union(branch, branch))), 1)
+});
+
+pub def repeated_enum_dimension_preserves_bound: test::Test = verify(fn() {
+    let input = parse(r#"{"node":"a","nodes":[{"id":"a","entity":"plain_item"}],"edges":[],"required_edges":[],"optional_edges":[],"include_empty":false,"projections":[{"node":"a","kind":"dimension","id":"kind","name":"left_kind","deny_none":false},{"node":"a","kind":"dimension","id":"kind","name":"right_kind","deny_none":false},{"node":"a","kind":"measure","id":"row_count","name":"n","deny_none":false}],"predicate":[],"row_predicates":[],"order_by":[],"identity":[]}"#);
+    let result = typed_query::check_type(plain_payload, typed_query::collect(plain_payload, "lab").datasets,
+        codec::decode@[typed_query::Request](input).unwrap!(), typed_query::Dialect::Uql);
+    has_group_bound(result, 3)
 });

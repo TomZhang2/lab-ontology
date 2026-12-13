@@ -1055,24 +1055,14 @@ pub def check_type_with_result_encoding: Fn(edsl::PreparedPayload, Array(Dataset
             }
         ) |> pipeline::collect()
     );
-    let dimensions = array::map(
-        array::filter(
-            request.projections,
-            fn(p) {
-                p.kind == "dimension"
-            }
-        ),
-        fn(p) {
-            {node: p.node, dimension: p.id}.ty!(edsl::GraphSelect)
-        }
+    let keys = pipeline::run(
+        pipeline::from_array(array::filter(request.projections, fn(p) { p.kind == "dimension" }))
+            |> pipeline::distinct_by(fn(p) { `\{p.node}/\{p.id}` })
+            |> pipeline::collect()
     );
-    let dimensions = pipeline::run(
-        pipeline::from_array(dimensions) |> pipeline::distinct_by(
-            fn(dimension) {
-                `\{dimension.node}/\{dimension.dimension}`
-            }
-        ) |> pipeline::collect()
-    );
+    let dimensions = array::map(keys, fn(p) {
+        {node: p.node, dimension: p.id}.ty!(edsl::GraphSelect)
+    });
     let measures = array::map(
         measure_ids,
         fn(id) {
@@ -1362,7 +1352,6 @@ pub def check_type_with_result_encoding: Fn(edsl::PreparedPayload, Array(Dataset
         qb::QueryPlan::Rows(plan) => if plan.grouping == [] || request.identity != [] || plan.partition != None {
             None
         } else {
-            let keys = array::filter(request.projections, fn(p) { p.kind == "dimension" });
             if array::length(keys) != array::length(plan.grouping) {
                 None
             } else {
@@ -1388,7 +1377,13 @@ pub def check_type_with_result_encoding: Fn(edsl::PreparedPayload, Array(Dataset
                     if dimension.half_open || dimension.canonical_values == [] || dimension.value_type == None {
                         None
                     } else {
-                        let size = array::length(dimension.canonical_values) + if column.nullable { 1 } else { 0 };
+                        let values = array::map(dimension.canonical_values, fn(v) { v.id });
+                        let domain = match dimension.fallback {
+                            Some(value) => array::push(values, value),
+                            None => values
+                        };
+                        let unique = pipeline::run(pipeline::from_array(domain) |> pipeline::distinct_by(fn(v) { v }) |> pipeline::collect());
+                        let size = array::length(unique) + if column.nullable { 1 } else { 0 };
                         match bound {
                             # Keep multiplication within the public row budget.
                             Some(n) => if n <= 500 / size { Some(n * size) } else { None },
