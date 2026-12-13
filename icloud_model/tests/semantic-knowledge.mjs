@@ -42,12 +42,9 @@ for (const [id, dataset] of datasets) {
 const device = facts.get('datasets/device_kpi');
 for (const [id, dataset] of datasets) {
   const counters = dataset.props.flatMap(prop => prop.counters);
-  if (id === "datasets/frame") {
-    assert.deepEqual(dataset.grain, ["frame_dn"]);
-    assert.equal(counters.length, 0);
-  } else {
-    assert(counters.length, `${id}: missing declared inventory or sample counter`);
-  }
+  assert.equal(counters.length, 0, id);
+  assert.deepEqual(Object.keys(dataset.measures ?? {}), [], id);
+  if (id === 'datasets/frame') assert.deepEqual(dataset.grain, ['frame_dn']);
   for (const [name, dimension] of Object.entries(dataset.dimensions)) {
     assert.equal(typeof dimension.groupable, 'boolean', `${id}/${name}: missing grouping capability`);
     if (dimension.groupable) assert(dimension.projectable && dimension.authorized, `${id}/${name}: grouping cannot expand projection`);
@@ -60,11 +57,15 @@ assert.equal(facts.get('datasets/network_device').dimensions.device_name.groupab
 assert.equal(facts.get('datasets/network_device').dimensions.device_class.groupable, true);
 assert.equal(device.dimensions.device_cpu_sample.groupable, false);
 assert.deepEqual(device.subjects.map(s => s.entity), ['entities/Device']);
-assert.ok(device.props.find(p => p.name === 'cpu_usage').measures.includes('datasets/device_kpi#measures/cpu_usage'));
+assert.ok(device.props.find(p => p.name === 'cpu_usage').dimensions.includes('datasets/device_kpi#dimensions/device_cpu_sample'));
 // An SSID sample has a Device reference; that does not make its measures Device properties.
 assert.deepEqual(facts.get('datasets/ap_radio_ssid_kpi').subjects.map(s => s.entity), ['entities/Ssid']);
 assert.deepEqual(new Set(facts.get('datasets/source_StorageDeviceKPI').subjects.map(s => s.entity)), new Set(['entities/StorageDevice', 'entities/FcSwitch']));
-assert.ok(facts.get('datasets/current_alarm').props.some(p => p.counters.includes('datasets/current_alarm#measures/alarm_count')));
+for (const dataset of ['network_device','server_device','storage_device','fc_switch_device','pon_device','pon_olt_role','pon_onu_role','source_EntTerminalElement']) {
+  const id = dataset === 'source_EntTerminalElement' ? 'vendor' : 'manufacturer';
+  assert.equal(facts.get('datasets/'+dataset).dimensions[id].groupable, true, dataset);
+  assert.equal(generation.dimensions.find(d => d.dataset === dataset && d.id === id)?.groupable, true, dataset);
+}
 const severity = facts.get('datasets/current_alarm').props.find(p => p.name === 'severity');
 assert.ok(severity?.types.some(type => type.includes('AlarmSeverity')), 'enum property must retain its logical value type');
 console.log('Passed: all IC conceptual subjects, property/query mappings, counters, enum types and multiple subjects');
@@ -89,10 +90,16 @@ const relationValues = graph.relations.map(r=>r.value);
 assert.deepEqual(new Set(relationValues.map(({relation}) => relation)),
   new Set([
     ...generation.relations.map(({id}) => id),
+    'fc_switch_attached_link','network_port_attached_link','pon_device_attached_link',
+    'storage_device_attached_link','pon_olt_belongs_to_site','pon_onu_belongs_to_site',
     'pon_onu_belongs_to_tenant', 'pon_olt_belongs_to_tenant',
     'alarm_main_network_device', 'alarm_main_server_device', 'alarm_main_storage_device',
     'alarm_main_pon_device', 'alarm_main_fc_switch', 'alarm_main_collaboration_device'
   ]));
+for (const target of ['network_device','server_device','storage_device','pon_device','fc_switch','collaboration_device']) {
+  const relation = facts.get('relations/alarm_main_'+target);
+  assert.deepEqual(relation.cardinality, {from:'Many0', to:target==='collaboration_device'?'Many0':'Optional'},target);
+}
 for(const domain of ['network', 'server', 'storage']){
   const key=facts.get('relations/alarm_main_'+domain+'_device').key;
   assert.equal(key.op, 'prefer');
@@ -120,25 +127,17 @@ assert.equal(deviceClasses.find(value => value.id === 'Lsw')?.wires.length, 2,
   'Switch classification must publish both source values');
 console.log('Passed: logical/storage type publication, role coverage, inherited units, classification mappings, canonical relations and source provenance');
 
-assert.deepEqual(device.measures.cpu_usage.origin, ['datasets/device_kpi#dimensions/device_cpu_sample']);
-assert.deepEqual(facts.get('datasets/interface_kpi').measures.interface_rx_rate.origin,
-  ['datasets/interface_kpi#dimensions/if_hc_in_octets_speed']);
 assert.deepEqual(facts.get('datasets/network_device').dimensions.device_class.origin,
   ['datasets/network_device#dimensions/device_class_raw']);
-assert.deepEqual(facts.get('datasets/current_alarm').measures.weighted_severe_alarm_score.origin,
-  ['datasets/current_alarm#measures/critical_or_major_alarm_count', 'datasets/current_alarm#measures/critical_alarm_count']);
 assert.equal(device.dimensions.device_cpu_sample.origin, undefined);
 
 const alarms = facts.get('datasets/current_alarm');
 assert.equal(alarms.dimensions.res_id.groupable, true);
-assert.equal(alarms.measures.alarm_device_reference_count.aggregate, 'CountDistinct');
 
 const serverDisk = facts.get('datasets/source_PhysicalServerDisk');
 assert.deepEqual(serverDisk.fields.capacity.unit, {symbol: 'MB', quantity: 'data_size', scale: 1000000});
 assert.ok(serverDisk.dimensions.capacity.names?.includes('服务器硬盘容量'));
 assert.ok(serverDisk.dimensions.capacity.doc?.includes('-1 表示缺失'));
-assert.ok(facts.get('datasets/current_alarm').measures.alarm_device_reference_count.doc?.includes('MEDN'));
-assert.ok(facts.get('datasets/source_PonDeviceKPI').measures.pon_device_unreachable_rate_avg.doc?.includes('非空采样值'));
 assert.deepEqual(serverDisk.fields.remaining_lifespan.unit, {symbol: '%', quantity: 'ratio', scale: 0.01});
 assert.deepEqual(facts.get('datasets/source_SYS_BackupPower').fields.remain_life_days.unit, {symbol: 'day', quantity: 'time', scale: 86400});
 for (const dataset of ['onu_kpi', 'pon_port_kpi']) {
@@ -183,13 +182,13 @@ assertEnumDimensionAliases('source_SYS_Chassis', 'model', [
   ['FourControllerEnclosure4u', '112', '4U 四控控制框'],
 ]);
 
-const systemPowerAliases = vocabByKey.get('datasets/server_kpi#measures/server_system_power')?.aliases ?? [];
-const averagePowerAliases = vocabByKey.get('datasets/server_kpi#measures/server_average_power')?.aliases ?? [];
-const peakPowerAliases = vocabByKey.get('datasets/server_kpi#measures/server_peak_power')?.aliases ?? [];
-assert.ok(systemPowerAliases.includes('服务器设备功率'));
-assert.ok(averagePowerAliases.includes('服务器平均功率'));
+const systemPowerAliases = vocabByKey.get('datasets/server_kpi#dimensions/system_power')?.aliases ?? [];
+const averagePowerAliases = vocabByKey.get('datasets/server_kpi#dimensions/server_average_power_sample')?.aliases ?? [];
+const peakPowerAliases = vocabByKey.get('datasets/server_kpi#dimensions/peak_power')?.aliases ?? [];
+assert.ok(systemPowerAliases.includes('设备功率'));
+assert.ok(averagePowerAliases.includes('平均功率'));
 assert.ok(!averagePowerAliases.includes('设备功率') && !averagePowerAliases.includes('服务器设备功率'));
-assert.ok(peakPowerAliases.includes('服务器峰值功率'));
+assert.ok(peakPowerAliases.includes('峰值功率'));
 assert.ok(!peakPowerAliases.includes('设备功率') && !peakPowerAliases.includes('服务器设备功率'));
 
 const daughterCardVocab = vocabByKey.get('datasets/network_slot#dimensions/slot_is_daughter_card');

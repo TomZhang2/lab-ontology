@@ -13,7 +13,7 @@ type PonId = struct(String);
 type PonElementById = struct(PonId);
 
 @domain::subject("PonElement", "id")
-@g::dimensions(["unified_status", "pon_class", "admin_state"])
+@g::dimensions(["manufacturer", "unified_status", "pon_class", "admin_state"])
 @edsl::dataset_description("PON 资源台账", "光接入资源包含 OLT、ONU 及无源分光器。受管设备集合 ic::DeviceBase::ALL 仅收录其中的 OLT 与 ONU。")
 @domain::dataset("pon_device", "EntPonElement", ["id"])
 @domain::relations(relations)

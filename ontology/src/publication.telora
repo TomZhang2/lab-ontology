@@ -242,7 +242,8 @@ def prepare_with_alignments: Fn(edsl::PreparedPayload, String, Array((String, ty
     });
     # 自定义类型先去重；在这一边界之后才生成源码。
     let type_refs: Array(typed_query::TypeRef) = pipeline::run(
-        pipeline::from_array(array::concat([original_refs, mean_refs, identity_refs])) |> pipeline::distinct_by(
+        pipeline::from_array(array::concat([original_refs, mean_refs, identity_refs,
+            [typed_query::type_ref(quantity::Ratio.type, intent::ResultType::Float)]])) |> pipeline::distinct_by(
             typed_query::type_key
         ) |> pipeline::collect()
     );

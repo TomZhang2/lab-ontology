@@ -16305,7 +16305,7 @@
         "computed": false,
         "dataset": "pon_device",
         "filterable": true,
-        "groupable": false,
+        "groupable": true,
         "half_open": false,
         "id": "manufacturer",
         "input_kinds": [
@@ -16913,7 +16913,7 @@
         "computed": false,
         "dataset": "pon_onu_role",
         "filterable": true,
-        "groupable": false,
+        "groupable": true,
         "half_open": false,
         "id": "manufacturer",
         "input_kinds": [
@@ -17479,7 +17479,7 @@
         "computed": false,
         "dataset": "pon_olt_role",
         "filterable": true,
-        "groupable": false,
+        "groupable": true,
         "half_open": false,
         "id": "manufacturer",
         "input_kinds": [
@@ -22317,7 +22317,7 @@
         "computed": false,
         "dataset": "source_EntTerminalElement",
         "filterable": true,
-        "groupable": false,
+        "groupable": true,
         "half_open": false,
         "id": "vendor",
         "input_kinds": [
@@ -23362,7 +23362,7 @@
         "computed": false,
         "dataset": "fc_switch_device",
         "filterable": true,
-        "groupable": false,
+        "groupable": true,
         "half_open": false,
         "id": "manufacturer",
         "input_kinds": [

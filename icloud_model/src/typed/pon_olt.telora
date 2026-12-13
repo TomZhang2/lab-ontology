@@ -10,7 +10,7 @@ use ontology::relations as r;
 use ontology::ontology as edsl;
 use super::pon_device as p;
 @domain::subject("PonElement", "id")
-@g::dimensions(["unified_status", "admin_state"])
+@g::dimensions(["manufacturer", "unified_status", "admin_state"])
 @domain::dataset("pon_olt_role", "EntPonElement", ["id"])
 @domain::alternatives([p::site_alternative("pon_olt_belongs_to_site", "pon_olt_project_site", "pon_olt_subnet_site", project, subnet)])
 @domain::relations([r::relation("pon_olt_belongs_to_tenant", tenant, i::tenant_subject, {from: edsl::Cardinality::Many0, to: edsl::Cardinality::Optional})])

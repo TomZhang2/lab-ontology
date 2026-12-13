@@ -2396,15 +2396,15 @@ fn(body, columns, quote) {
     }
 };
 
-def projected_expression: Fn(Value, Array(ps::ColumnSummary), Array(typed::TypeRef), Fn(String) -> String) -> CheckedExpression(String) =
-fn(body, columns, published_types, quote) {
-    check_expression(Phase::Row, body, False, published_types, fn(value) { projected_atom(value, columns, quote) }, scalar_sql)
+def projected_expression: Fn(Value, Array(ps::ColumnSummary), Array(typed::TypeRef), Fn(String) -> String, typed::Dialect) -> CheckedExpression(String) =
+fn(body, columns, published_types, quote, dialect) {
+    check_expression(Phase::Row, body, False, published_types, fn(value) { projected_atom(value, columns, quote) }, scalar_sql(dialect))
 };
 
-def projected_filter_sql: Fn(Value, Array(ps::ColumnSummary), Array(typed::TypeRef), Fn(String) -> String) -> String =
-fn(body, columns, published_types, quote) {
+def projected_filter_sql: Fn(Value, Array(ps::ColumnSummary), Array(typed::TypeRef), Fn(String) -> String, typed::Dialect) -> String =
+fn(body, columns, published_types, quote, dialect) {
     check_filter(check_expression(Phase::Predicate, body, False, published_types,
-        fn(value) { projected_atom(value, columns, quote) }, scalar_sql), body)
+        fn(value) { projected_atom(value, columns, quote) }, scalar_sql(dialect)), body)
 };
 
 def expression_column: Fn(String, CheckedExpression(String), Array(typed::TypeRef)) -> ps::ColumnSummary =
@@ -2432,8 +2432,8 @@ fn(name, checked, published_types) {
     }
 };
 
-def project_rows: Fn(CheckedTemplate, Step, qb::PlanProfile, Array(typed::TypeRef), Fn(String) -> String) -> CheckedTemplate =
-fn(input, step, profile, published_types, quote) {
+def project_rows: Fn(CheckedTemplate, Step, qb::PlanProfile, Array(typed::TypeRef), Fn(String) -> String, typed::Dialect) -> CheckedTemplate =
+fn(input, step, profile, published_types, quote, dialect) {
     let fields = codec::decode@[Record](step.body).unwrap!().fields;
     if fields == [] || !array::any(profile.allowed_operators, fn(op) { op == qb::Operator::Project }) {
         fail!("row projection requires projected fields and model project capability", step.body)
@@ -2453,7 +2453,7 @@ fn(input, step, profile, published_types, quote) {
             let column = source(field.value);
             (quote(column.name), column <~ {name: field.name}, Some(column.name))
         } else {
-            let checked = projected_expression(field.value, input.summary.columns, published_types, quote);
+            let checked = projected_expression(field.value, input.summary.columns, published_types, quote, dialect);
             (checked.plan, expression_column(field.name, checked, published_types), None)
         }
     });
@@ -2923,7 +2923,7 @@ def project_group: Fn(
                 (`COUNT(\{quote(column.name)})`, result)
             } else if agg.name == "count_if" && array::length(agg.args) == 1 &&
                 array::any(profile.allowed_aggregates, fn(op) { op == qb::AggregateFunction::Count }) {
-                let predicate = projected_filter_sql(agg.args[0], columns, published_types, quote);
+                let predicate = projected_filter_sql(agg.args[0], columns, published_types, quote, dialect);
                 (`COUNT(CASE WHEN \{predicate} THEN 1 END)`, result)
             } else if agg.name == "count_distinct" && array::length(agg.args) == 1 {
                 if !profile.allow_distinct || !array::any(profile.allowed_aggregates, fn(op) { op == qb::AggregateFunction::Count }) {
@@ -2987,7 +2987,7 @@ def project_group: Fn(
                     let (sql, column) = aggregate_atom(operand, name);
                     {plan: sql, logical: column.logical, storage: column.storage, encoding: column.wire_encoding,
                         nullable: column.nullable}.ty!(CheckedExpression(String))
-                }, scalar_sql);
+                }, scalar_sql(dialect));
             (checked.plan, expression_column(name, checked, published_types))
         }
     };
@@ -3068,8 +3068,8 @@ fn(sql, columns, step, profile, quote) {
 # named output, including aggregate results. Keep the unwrapped key for proofs.
 # Materialize computed keys once. Grouping and projection share the same
 # column, including on drivers which allocate a distinct slot per parameter.
-def prepare_keys: Fn(CheckedTemplate, Step, Array(typed::TypeRef), Fn(String) -> String) -> (CheckedTemplate, Step) =
-fn(input, step, published_types, quote) {
+def prepare_keys: Fn(CheckedTemplate, Step, Array(typed::TypeRef), Fn(String) -> String, typed::Dialect) -> (CheckedTemplate, Step) =
+fn(input, step, published_types, quote, dialect) {
     let record = codec::decode@[Record](step.body).unwrap!();
     let columns = input.summary.columns;
     let computed = array::flat_map(array::enumerate(record.fields), fn(entry) {
@@ -3080,7 +3080,7 @@ fn(input, step, published_types, quote) {
         } else { None };
         let value = match policy { Some(call) => call.args[0], None => field.value };
         if operator_expression(value) == None { [] } else {
-            let checked = projected_expression(value, columns, published_types, quote);
+            let checked = projected_expression(value, columns, published_types, quote, dialect);
             def available: Fn(Int) -> String = fn(n) {
                 let alias = `__dari_key_\{entry.0}_\{n}`;
                 if array::any(columns, fn(c) { c.name == alias }) { available(n + 1) } else { alias }
@@ -3234,7 +3234,7 @@ def finish_projected: Fn(
                         has_grouped: True
                     },
                     None => {
-                        let projected = project_rows(result, proj_step, profile, published_types, quote);
+                        let projected = project_rows(result, proj_step, profile, published_types, quote, dialect);
                         let selected = if stage.terminal {
                             let fields = codec::decode@[Record](proj_step.body).unwrap!().fields;
                             if required != [] || !array::all(fields, fn(f) { wire_kind(f.value) == "output" }) {
@@ -3293,7 +3293,7 @@ def finish_projected: Fn(
                         if stage.partition != None {
                             fail!("partition ranking requires a final order_by and top or truncate", group_step.body)
                         } else {
-                            let (prepared, prepared_group) = prepare_keys(result, group_step, published_types, quote);
+                            let (prepared, prepared_group) = prepare_keys(result, group_step, published_types, quote, dialect);
                             let (group, required) = required_columns(prepared_group);
                             stage <~ {pending_group: Some(group), result: require_present(prepared, required, quote)}
                         }
@@ -3370,7 +3370,7 @@ def finish_projected: Fn(
                         let filtered = if relative_predicate(filter_step.body) {
                             filter_relative(result, filter_step.body, profile, dialect, published_types, quote)
                         } else {
-                            let predicate = projected_filter_sql(filter_step.body, result.summary.columns, published_types, quote);
+                            let predicate = projected_filter_sql(filter_step.body, result.summary.columns, published_types, quote, dialect);
                             let op = match result.summary.match_bound {
                                 Some(proof) => if proof.guards != [] && proves_match(filter_step.body, proof.guards) {
                                     ps::SummaryOp::Matched

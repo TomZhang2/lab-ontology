@@ -267,3 +267,21 @@ test('anonymous projection preserves arity, named column and row values', async 
     }
     assert.equal(matches(expected, { columns: ['flag', 'x'], rows: [[2, 1]] }, 'ordered'), false);
 });
+
+test('UQL metric projections preserve fractions, invalid baselines and positional bindings', () => {
+    const probe = sqliteUqlShim.open({
+        create: 'CREATE TABLE metrics(a INTEGER, b INTEGER)',
+        insert: 'INSERT INTO metrics VALUES (?, ?)',
+        rows: [[1,2],[1,0],[1,-2],[1,null],[null,2]]
+    });
+    try {
+        const result = probe.query(`SELECT CAST(a AS DOUBLE) / NULLIF(CAST(b AS DOUBLE),0),
+            a-b, CASE WHEN CAST(b AS DOUBLE)>0 THEN
+                (CAST(a AS DOUBLE)-CAST(b AS DOUBLE))/CAST(b AS DOUBLE) END
+            FROM metrics ORDER BY rowid`, []);
+        assert.deepEqual(result.rows, [[0.5,-1,-0.5],[null,1,null],[-0.5,3,null],
+            [null,null,null],[null,null,null]]);
+        assert.deepEqual(probe.query('SELECT CASE WHEN ? > 0 THEN (CAST(? AS DOUBLE)-?)/? END',
+            [4,5,4,4]).rows, [[0.25]]);
+    } finally {probe.close();}
+});

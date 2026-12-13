@@ -29,3 +29,11 @@
 | 服务启动 | `service_start_time` 按 UTC 毫秒时间戳（`EpochMillis`）发布，表示服务启动时间，支持时间过滤与比较；它不等于设备投入使用时间，非空不能证明已录入投运时间 |
 | 硬盘 | 硬盘台账分为 `ic::SERVER_DISK` 与 `ic::STORAGE_DISK` 两张独立表，未指明来源或单侧按盘名落空时应检查两源；跨源容量比较使用 `capacity` 与 `total_capacity_mb`（同为 MB）。存储盘来源枚举 `disk_type` 同时包含 SAS、SATA、SSD、M.2 等类别，仅凭接口类型不能确定机械或固态介质 |
 | 电源状态 | 电源部件分布在 `ic::NETWORK_SLOT`（`function_type = Pwr`）、`ic::SERVER_POWER_SUPPLY` 与 `ic::STORAGE_POWER_SUPPLY` 三源。健康状态 `unified_health_status` 中 `Fault`（2）仅表示故障，异常或非正常为排除 `Unknown`（0）与 `Normal`（1）后的其余状态（含 `Offline` 等）；存储电源另有独立运行状态轴 `running_status`（`Offline` 为 28） |
+
+### 告警主设备关系的基数
+
+六条主设备关系均从多条告警出发，按资源类别与租户限定目标。PON 和 FC 使用台账 ID，连接键覆盖目标粒度。网络、服务器和存储先按 ID 匹配，未命中时仅接受同租户唯一的序列号匹配。这五类的目标基数为 Optional。
+
+协作设备以序列号匹配，台账粒度为 ID，同租户的序列号没有唯一性契约。因此原始关系的目标基数为 Many0。需要唯一主设备时，使用告警解析后的主设备身份，歧义匹配为空。
+
+生成契约用于造数，六条关系复用已有的资源标识、租户和类别列，包含条件分支与优先匹配规则。它们只在查询模型中发布，避免把这些规则当成独立外键重复生成。公开基数由模型制品的关系契约验收。

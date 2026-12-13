@@ -26,7 +26,8 @@ fn(logical, storage, published) {
     let time_ops = [Calculation::Compare, Calculation::Min, Calculation::Max];
     if primitive {
         {numeric, ordered: True, mean: Some("Float"), calculations: array::concat([
-            time_ops, [Calculation::Add, Calculation::Subtract, Calculation::Multiply, Calculation::Mean, Calculation::Sum]
+            time_ops, [Calculation::Add, Calculation::Subtract, Calculation::Multiply, Calculation::Mean, Calculation::Sum,
+                Calculation::Difference, Calculation::Ratio, Calculation::GrowthRate]
         ])}
     } else if temporal {
         {numeric: False, ordered: True, mean: None, calculations: time_ops}

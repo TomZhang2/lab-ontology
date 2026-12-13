@@ -111,7 +111,11 @@ def operator_expression: Fn(Value) -> Option(OperatorExpression) = fn(value) {
                 "unwrap_or" => if array::length(call.args) == 2 {
                     Some({operator: ExpressionOperator::Default, operands: call.args})
                 } else { fail!("unwrap_or requires two arguments", value) },
-                _ => if call.name == "is_some" || call.name == "is_none" {
+                _ => if call.name == "ratio" || call.name == "difference" || call.name == "growth_rate" {
+                    if array::length(call.args) == 2 {
+                        Some({operator: ExpressionOperator::Arithmetic(call.name), operands: call.args})
+                    } else { fail!(`\{call.name} requires two arguments`, value) }
+                } else if call.name == "is_some" || call.name == "is_none" {
                     if array::length(call.args) == 1 {
                         Some({operator: ExpressionOperator::NullTest(call.name == "is_some"), operands: call.args})
                     } else { fail!("null test requires one operand", value) }
@@ -176,10 +180,14 @@ def check_expression: for(Plan) Fn(
                 ExpressionOperator::Arithmetic(op) => {
                     let left = operands[0];
                     let right = operands[1];
-                    if phase == Phase::Row && nullable {
+                    let metric = op == "ratio" || op == "growth_rate" || op == "difference";
+                    if phase == Phase::Row && nullable && !metric {
                         fail!("row arithmetic requires nonnullable operands", if left.nullable { expression.operands[0] } else { expression.operands[1] })
                     } else { () };
                     let policy = match op {
+                        "ratio" => quantity::Calculation::Ratio,
+                        "growth_rate" => quantity::Calculation::GrowthRate,
+                        "difference" => quantity::Calculation::Difference,
                         "+" => quantity::Calculation::Add,
                         "-" => quantity::Calculation::Subtract,
                         _ => quantity::Calculation::Multiply
@@ -192,7 +200,11 @@ def check_expression: for(Plan) Fn(
                         fail!("arithmetic requires the same business type and storage", expression.operands[1])
                     } else { () };
                     let result = if primitives && right.storage == intent::ResultType::Float { right } else { left };
-                    result <~ {plan: lower(operator, operands, value, null_as_false), nullable}
+                    let plan = lower(operator, operands, value, null_as_false);
+                    if op == "ratio" || op == "growth_rate" {
+                        {plan, nullable: True, storage: intent::ResultType::Float, encoding: None,
+                            logical: typed::type_ref(quantity::Ratio.type, intent::ResultType::Float).logical}
+                    } else { result <~ {plan, nullable} }
                 },
                 ExpressionOperator::NullTest(_) => {
                     if !operands[0].nullable { fail!("null test requires Option(T)", expression.operands[0]) } else { () };
@@ -236,8 +248,8 @@ def check_filter: for(Plan) Fn(CheckedExpression(Plan), Value) -> Plan = fn(expr
 
 def coalesce_sql: Fn(String, String) -> String = fn(left, right) { `COALESCE(\{left}, \{right})` };
 
-def scalar_sql: Fn(ExpressionOperator, Array(CheckedExpression(String)), Value, Bool) -> String =
-fn(operator, operands, subject, null_as_false) {
+def scalar_sql: Fn(typed::Dialect) -> Fn(ExpressionOperator, Array(CheckedExpression(String)), Value, Bool) -> String =
+fn(dialect) { fn(operator, operands, subject, null_as_false) {
     let left = operands[0];
     match operator {
         ExpressionOperator::Not => `(NOT \{left.plan})`,
@@ -248,7 +260,23 @@ fn(operator, operands, subject, null_as_false) {
         ExpressionOperator::Default => coalesce_sql(left.plan, operands[1].plan),
         ExpressionOperator::NullTest(present) => if present { `(\{left.plan} IS NOT NULL)` }
             else { `(\{left.plan} IS NULL)` },
-        ExpressionOperator::Arithmetic(op) => `(\{left.plan} \{op} \{operands[1].plan})`,
+        ExpressionOperator::Arithmetic(op) => {
+            let right = operands[1].plan;
+            if op == "ratio" || op == "growth_rate" {
+                let target = match dialect {
+                    typed::Dialect::Sqlite => "REAL",
+                    typed::Dialect::Postgres => "DOUBLE PRECISION",
+                    typed::Dialect::Uql => "DOUBLE"
+                };
+                let a = `CAST(\{left.plan} AS \{target})`;
+                let b = `CAST(\{right} AS \{target})`;
+                if op == "ratio" { `(\{a} / NULLIF(\{b}, 0))` }
+                else { `(CASE WHEN \{b} > 0 THEN (\{a} - \{b}) / \{b} END)` }
+            } else {
+                let symbol = if op == "difference" { "-" } else { op };
+                `(\{left.plan} \{symbol} \{right})`
+            }
+        },
         ExpressionOperator::Compare(op) => {
             let right = operands[1];
             let primitives = primitive_number(left.logical, left.storage) && primitive_number(right.logical, right.storage);
@@ -259,7 +287,7 @@ fn(operator, operands, subject, null_as_false) {
             `(\{left.plan} \{sql_op} \{right.plan})`
         }
     }
-};
+} };
 
 pub use self::{
     Binary, Call, Unary, wire_kind, comparison_filter_op, filter_sql_operator, CheckedExpression,

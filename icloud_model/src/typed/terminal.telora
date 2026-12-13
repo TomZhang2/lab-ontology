@@ -22,6 +22,7 @@ type TerminalById = struct(TerminalId);
 @g::dimensions(
     [
         "access_resolution",
+        "vendor",
         "block_status",
         "priority",
         "source",
