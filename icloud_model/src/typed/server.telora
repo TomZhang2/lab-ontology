@@ -21,7 +21,7 @@ type ServerById = struct(ServerId);
 @domain::entity_by("Server")
 type ServerByOriginId = struct(ServerOriginId);
 @domain::subject("Server", "id")
-@g::dimensions(["unified_status", "server_class", "server_manufacturer"])
+@g::dimensions(["unified_status", "server_class", "manufacturer"])
 @r::sources("server_belongs_to_tenant", ["source_PhysicalServer_X_TENANT_VIEW"])
 @r::sources("server_located_at_site", ["source_PhysicalServer_X_SITE_VIEW"])
 @domain::dataset("server_device", "PhysicalServerView", ["id"])
@@ -29,6 +29,7 @@ type ServerByOriginId = struct(ServerOriginId);
 @domain::relations(relations)
 @domain::alternatives(alternatives)
 type PhysicalServer = struct {
+    @g::filterable("id")
     id: ServerById,
     @g::search_field
     @edsl::field_role(edsl::FieldRole::Appellation)
@@ -58,7 +59,7 @@ type PhysicalServer = struct {
     @g::filterable("unified_status")
     @edsl::dimension_alias("unified_status", "设备状态")
     unified_status: Option(i::DeviceStatus),
-    @g::search("server_manufacturer")
+    @g::search("manufacturer")
     @edsl::field_role(edsl::FieldRole::Classification)
     manufacturer: Option(String),
     @m::column("createTime")

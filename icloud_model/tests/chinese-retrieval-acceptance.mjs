@@ -281,11 +281,11 @@ assertAllowedHits(
     'datasets/network_device#dimensions/unified_status',
     'datasets/server_device#dimensions/unified_status',
     'datasets/storage_device#dimensions/unified_status',
-    'datasets/source_FCSwitchDevice#dimensions/unified_status',
+    'datasets/fc_switch_device#dimensions/unified_status',
     'datasets/pon_device#dimensions/unified_status',
     'datasets/pon_olt_role#dimensions/unified_status',
     'datasets/pon_onu_role#dimensions/unified_status',
-    'datasets/source_EntCollaborationElement#dimensions/unified_status',
+    'datasets/collaboration_device#dimensions/unified_status',
   ],
   'Dimension',
 );
@@ -686,7 +686,7 @@ try {
           body: {
             kind: 'record',
             fields: [
-              { name: 'device_id', value: { kind: 'member', node: 'd', member: 'device_id' } },
+              { name: 'device_id', value: { kind: 'member', node: 'd', member: 'id' } },
               { name: 'device_name', value: { kind: 'member', node: 'd', member: 'device_name' } },
               { name: 'unified_status', value: { kind: 'member', node: 'd', member: 'unified_status' } },
             ],

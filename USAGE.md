@@ -268,8 +268,8 @@ IC 夹具不是完整生产领域模型，不得猜测补全缺失知识点或�
 
 ### IC 网络设备查询迁移
 
-网络设备台账发布为 `ic::network_device`。已有查询将 `from(ic::device)` 改为
-`from(ic::network_device)`，投影继续使用 `device_id` 等成员。
+网络设备台账的 Dataset ID 为 `network_device`，公开数据集符号为 `ic::NETWORK_DEVICE`，
+身份与厂商成员分别为 `id` 和 `manufacturer`。
 
 | 原关系 | 新关系 | 声明方向 |
 | --- | --- | --- |

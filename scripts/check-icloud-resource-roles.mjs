@@ -57,7 +57,7 @@ try {
     |> connect(ic::relations::onu_kpi_of_onu_role).as!(o)
     |> connect(ic::relations::pon_onu_parent_olt).as!(olt);
     let grouped = joined |> group_by_identity(o);
-    let rows = grouped |> project({onu:o.pon_onu_id,olt:olt.pon_olt_name,rx:a.onu_rx_power,samples:a.onu_kpi_sample_count});
+    let rows = grouped |> project({onu:o.id,olt:olt.pon_olt_name,rx:a.onu_rx_power,samples:a.onu_kpi_sample_count});
     rows |> order_by(asc(rows.rx)) |> take(500)`), [
       {onu:'onu1',olt:'OLT',rx:-23,samples:2}, {onu:'onu2',olt:'OLT',rx:-18,samples:1}
     ], 'ONU-window aggregates retain identity and differ from sample counts');

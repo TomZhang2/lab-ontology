@@ -36,14 +36,14 @@ INSERT INTO PonDeviceOnuKPI VALUES
  ('onu-a','t','2026-11-12T00:00:00.000Z',-100),
  ('onu-c','t','2026-11-08T23:59:59.999Z',-100);`);
 const run=i=>db.prepare(cases[i].sql).all(...cases[i].bindings).map(row=>({...row}));
-assert.deepEqual(run(0),[{a_pon_olt_id:'olt-a'},{a_pon_olt_id:'olt-b'}]);
-assert.deepEqual(run(1),[{a_pon_onu_id:'onu-a'},{a_pon_onu_id:'onu-b'},{a_pon_onu_id:'onu-c'}]);
+assert.deepEqual(run(0),[{a_id:'olt-a'},{a_id:'olt-b'}]);
+assert.deepEqual(run(1),[{a_id:'onu-a'},{a_id:'onu-b'},{a_id:'onu-c'}]);
 const rows=run(2);
 assert.equal(rows.length,2);
-assert.equal(rows[0].c_pon_olt_id,'olt-b');
+assert.equal(rows[0].c_id,'olt-b');
 assert.equal(rows[0].a_onu_rx_power,-20);
 assert.equal(rows[0].a_onu_rx_power_min,-20);
-assert.equal(rows[1].c_pon_olt_id,'olt-a');
+assert.equal(rows[1].c_id,'olt-a');
 assert.equal(rows[1].a_onu_rx_power,-50/3);
 assert.equal(rows[1].a_onu_rx_power_min,-30);
 db.close();

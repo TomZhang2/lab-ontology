@@ -41,7 +41,7 @@ type DeviceStatus = enum {
 
 @edsl::reference("id", ["id"])
 @domain::subject("Device", "id")
-@g::dimensions(["unified_status", "device_class", "device_manufacturer"])
+@g::dimensions(["unified_status", "device_class", "manufacturer"])
 @r::sources("network_device_belongs_to_tenant", ["source_EntNetworkElement_X_TENANT_VIEW"])
 @domain::dataset("network_device", "EntNetworkElementView", ["id"])
 @v::computed_domain(device_class_domain, "device_class", "classification", DeviceClass::Unknown)
@@ -56,7 +56,7 @@ type IEntNetworkElement = struct {
     @g::filterable("unified_status")
     @edsl::dimension_alias("unified_status", "设备状态")
     unified_status: Option(DeviceStatus),
-    @g::filterable("device_id")
+    @g::filterable("id")
     id: NetworkDeviceById,
     @m::column("tenantId")
     @g::filterable("device_tenant_id")
@@ -82,7 +82,7 @@ type IEntNetworkElement = struct {
     @edsl::localized_dimension("device_ip_address_ipv4", "zh-CN", "网络设备台账 IP（IPv4）", "设备台账登记的网络设备 IP 地址。")
     ip_address: Option(String),
     @edsl::field_role(edsl::FieldRole::Classification)
-    @g::search("device_manufacturer")
+    @g::search("manufacturer")
     manufacturer: Option(String),
     @m::column("location")
     @g::search_field

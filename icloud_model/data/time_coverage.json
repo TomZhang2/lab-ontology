@@ -1191,7 +1191,7 @@
       ]
     },
     {
-      "dataset": "source_EntCollaborationElement",
+      "dataset": "collaboration_device",
       "table": "EntCollaborationElement",
       "disposition": "TimeFields",
       "fields": [
@@ -1291,7 +1291,7 @@
       "fields": []
     },
     {
-      "dataset": "source_FCSwitchDevice",
+      "dataset": "fc_switch_device",
       "table": "FCSwitchDevice",
       "disposition": "TimeFields",
       "fields": [
