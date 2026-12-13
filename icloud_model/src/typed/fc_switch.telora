@@ -32,7 +32,7 @@ type FCSwitchDevice = struct {
     @g::exact("mac")
     raw_mac: Option(String),
     @m::column("neOsVersion")
-    @edsl::dimension_description("ne_os_version", "网元 OS 软件版本", "网元或设备的操作系统软件版本，与主软件版本（version）可并存且取值可不同；仅在明确询问操作系统版本或网元 OS 版本时使用。")
+    @edsl::dimension_description("ne_os_version", "网元 OS 软件版本", "网元操作系统版本，可与设备主软件版本不同。")
     @g::exact_field
     ne_os_version: Option(String),
     @m::column("usedCapacityRate")
@@ -108,7 +108,7 @@ type FCSwitchDevice = struct {
     @g::ipv4_view("ip_address_ipv4")
     raw_ip_address: Option(String),
     @m::column("version")
-    @edsl::dimension_description("version", "设备软件版本", "设备主软件版本号。查询设备软件版本时默认使用此列，与网元 OS 版本（ne_os_version）及补丁版本可并存且取值可不同。")
+    @edsl::dimension_description("version", "设备软件版本", "设备主软件版本号。与网元操作系统版本和补丁版本相互独立。")
     @g::search_field
     version: Option(String),
     @m::column("virtualFabricId")

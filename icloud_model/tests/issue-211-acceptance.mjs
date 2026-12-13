@@ -33,7 +33,7 @@ const versionDatasets = [
   { dataset: 'pon_onu_role', patchDim: 'ne_patch_version' },
   { dataset: 'network_device', patchDim: 'ne_patch_version' },
   { dataset: 'storage_device', patchDim: 'hot_patch_version' },
-  { dataset: 'source_FCSwitchDevice', patchDim: 'hot_patch_version' },
+  { dataset: 'fc_switch_device', patchDim: 'hot_patch_version' },
 ];
 
 for (const { dataset, patchDim } of versionDatasets) {
@@ -79,26 +79,22 @@ assert.ok(serverDs.dimensions.service_start_time.doc.includes('不等于设备�
 for (const dsId of ['network_slot', 'server_psu', 'source_SYS_PowerSupply']) {
   const ds = facts.get(`datasets/${dsId}`);
   assert.ok(ds.doc && ds.doc.length > 0, `${dsId}: missing dataset description`);
-  assert.ok(ds.doc.includes('Fault（2）') && ds.doc.includes('Unknown（0）') && ds.doc.includes('Normal（1）'));
+  assert.ok(ds.doc.includes('故障') && ds.doc.includes('未知和正常不计入异常') && !ds.doc.includes('ic::'));
   const healthDim = ds.dimensions.unified_health_status;
-  assert.ok(healthDim.doc && healthDim.doc.includes('Offline=8') && healthDim.doc.includes('不在 Fault 内'));
+  assert.ok(healthDim.doc && healthDim.doc.includes('离线和警告不属于故障'));
   const faultMember = healthDim.canonical_values.find((v) => v.id === 'Fault');
   const offlineMember = healthDim.canonical_values.find((v) => v.id === 'Offline');
   assert.deepEqual(faultMember?.wires, [{ Int: 2 }], `${dsId}: Fault wire must stay 2`);
   assert.deepEqual(offlineMember?.wires, [{ Int: 8 }], `${dsId}: Offline wire must stay 8`);
 }
-assert.ok(facts.get('datasets/network_slot').doc.includes('ic::SERVER_POWER_SUPPLY'));
-assert.ok(facts.get('datasets/network_slot').doc.includes('ic::STORAGE_POWER_SUPPLY'));
-assert.ok(facts.get('datasets/network_slot').dimensions.unified_health_status.doc.includes('running_status'));
-assert.ok(facts.get('datasets/server_psu').doc.includes('ic::NETWORK_SLOT'));
-assert.ok(facts.get('datasets/server_psu').doc.includes('ic::STORAGE_POWER_SUPPLY'));
-assert.ok(facts.get('datasets/server_psu').dimensions.server_psu_health.doc.includes('Other'));
+assert.ok(facts.get('datasets/network_slot').doc.includes('电源插槽'));
+assert.ok(facts.get('datasets/server_psu').dimensions.server_psu_health.doc.includes('其他'));
 const psuFaultWires = facts
   .get('datasets/server_psu')
   .dimensions.server_psu_health.canonical_values.find((v) => v.id === 'Fault')?.wires;
 assert.deepEqual(psuFaultWires, [{ Int: 2 }, { Int: 7 }], 'server_psu_health.Fault must not absorb Offline=8');
-assert.ok(facts.get('datasets/source_SYS_PowerSupply').doc.includes('running_status'));
-assert.ok(facts.get('datasets/source_SYS_PowerSupply').dimensions.running_status.doc.includes('28'));
+assert.ok(facts.get('datasets/source_SYS_PowerSupply').doc.includes('运行离线'));
+assert.ok(facts.get('datasets/source_SYS_PowerSupply').dimensions.running_status.doc.includes('与健康状态独立'));
 
 // 4. 硬盘双源互指（无 DiskBase）
 const serverDiskDs = facts.get('datasets/source_PhysicalServerDisk');
