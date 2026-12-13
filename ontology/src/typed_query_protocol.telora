@@ -201,7 +201,7 @@ type Connect = struct {
     to: String
 };
 type ExistsRef = struct { kind: String, index: Int };
-type ExistsStep = struct { embedded: Option(Bool), relation: String, from: String, to: String, predicate: Value, min_count: Option(Int), negated: Option(Bool), any_group: Option(String) };
+type ExistsStep = struct { parent: Option(String), embedded: Option(Bool), relation: String, from: String, to: String, predicate: Value, min_count: Option(Int), negated: Option(Bool), any_group: Option(String) };
 type State = struct {
     required_edges: Array(edsl::GraphEdge),
     optional_edges: Array(edsl::GraphEdge),
@@ -367,13 +367,20 @@ def row_predicate: Fn(RowOperand, Value) -> typed::RowPredicate = fn(operand, su
     }
 };
 
-def source_filter: Fn(Value, Fn(Value) -> BoundMember, Array(typed::TypeRef), Array(typed::Existence)) -> RowOperand = fn(value, member, published_types, bindings) {
+def source_filter: Fn(Value, Fn(Value) -> BoundMember, Array(typed::TypeRef), Array(typed::Existence), Option(String)) -> RowOperand = fn(value, member, published_types, bindings, parent) {
     let expression = check_expression(Phase::Source, value, True, published_types, fn(body) {
         if wire_kind(body) == "exists_ref" {
             let i = codec::decode@[ExistsRef](body).unwrap!().index;
             if i < 0 || i >= array::length(bindings) || match array::get(bindings,i) { Some(binding) => binding.embedded, None => None } != Some(True) {
                 fail!("unbound existence predicate", body)
-            } else { boolean_expression(RowOperand::Predicate(typed::RowPredicate::Exists(i)), False) }
+            } else if bindings[i].nested && parent == Some(bindings[i].anchor) {
+                boolean_expression(RowOperand::Predicate(typed::RowPredicate::Nested(bindings[i])), False)
+            } else if bindings[i].nested || parent != None {
+                fail!("exists reference outside its parent predicate", body)
+            } else {
+                let index = array::length(array::filter(array::enumerate(bindings), fn(pair) { pair.0 < i && !pair.1.nested }));
+                boolean_expression(RowOperand::Predicate(typed::RowPredicate::Exists(index)), False)
+            }
         } else { row_atom(body, member) }
     },
         fn(operator, operands, subject, null_as_false) {
@@ -1297,12 +1304,12 @@ def check_leaf: Fn(
                     Some(r) => r,
                     None => fail!("unknown published Relation symbol", spec.relation)
                 };
-                let from_bound = array::any(presence, fn(item) { item.0 == spec.from });
-                let to_bound = array::any(presence, fn(item) { item.0 == spec.to });
+                let from_bound = spec.parent == Some(spec.from) || array::any(presence, fn(item) { item.0 == spec.from });
+                let to_bound = spec.parent == Some(spec.to) || array::any(presence, fn(item) { item.0 == spec.to });
                 let anchor = if from_bound { spec.from } else { spec.to };
                 let peer = if from_bound { spec.to } else { spec.from };
                 if state.projected || request.pair != None || from_bound == to_bound ||
-                    (anchor != node.id && !array::any(state.edges, fn(edge) { edge.from == anchor || edge.to == anchor })) ||
+                    (spec.parent != Some(anchor) && anchor != node.id && !array::any(state.edges, fn(edge) { edge.from == anchor || edge.to == anchor })) ||
                     array::any(connections, fn(edge) { edge.0.from == peer || edge.0.to == peer }) {
                     fail!("exists requires a joined input node and an independent peer before projection")
                 } else {
@@ -1313,10 +1320,10 @@ def check_leaf: Fn(
                     None => fail!("exists peer must name a declared node", peer)
                 };
                 state <~ {existence: array::push(state.existence, {
-                    anchor,
+                    anchor, nested: spec.parent != None,
                     peer: peer_node,
                     edge: {relation: relation.id, from: spec.from, to: spec.to}.ty!(edsl::GraphEdge),
-                    predicate: row_predicate(source_filter(spec.predicate, member, published_types, [].ty!(Array(typed::Existence))), spec.predicate), min_count: spec.min_count,
+                    predicate: row_predicate(source_filter(spec.predicate, member, published_types, state.existence, Some(peer)), spec.predicate), min_count: spec.min_count,
                     negated: spec.negated == Some(True), any_group: spec.any_group, embedded: spec.embedded
                 }.ty!(typed::Existence))}
             } else if step.kind == "group_by_identity" {
@@ -1342,7 +1349,7 @@ def check_leaf: Fn(
                 } else {
                     ()
                 };
-                match source_filter(step.body, member, published_types, state.existence) {
+                match source_filter(step.body, member, published_types, state.existence, None) {
                     RowOperand::Having(threshold) => {
                         require_explicit_count(threshold.measure, step.body);
                         state <~ {predicate: array::push(state.predicate, threshold)}
@@ -1603,9 +1610,9 @@ def check_leaf: Fn(
         optional_edges: state.optional_edges,
         node: node.id,
         projections: state.projections,
-        nodes,
+        nodes: array::filter(nodes, fn(n) { !array::any(state.existence, fn(item) { item.nested && item.peer.id == n.id }) }),
         edges: state.edges,
-        existence: Some(state.existence),
+        existence: Some(array::filter(state.existence, fn(item) { !item.nested })),
         predicate: state.predicate,
         row_predicates: state.row_predicates,
         order_by: state.order_by,

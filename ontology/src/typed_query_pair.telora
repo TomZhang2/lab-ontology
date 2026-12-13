@@ -28,6 +28,7 @@ type Template = struct {sql:String,total_sql:Option(String),total_bindings:Optio
 
 def filter_nodes: Fn(typed::RowPredicate) -> Array(String) = fn(value) {
     match value {
+        typed::RowPredicate::Nested(_) => fail!("pair predicates cannot use nested exists"),
         typed::RowPredicate::Exists(_) => fail!("pair predicates cannot use exists"),
         typed::RowPredicate::BoolParameter(_) => [],
         typed::RowPredicate::Comparison(predicate) => [predicate.node],

@@ -7249,3 +7249,11 @@ pub use self::{prepare_source_scopes};
 pub use self::{graph_having_kind_ok, graph_aggregate_op, dimension_output_with_context};
 
 pub use self::{open_condition_with_context, subnet_condition};
+
+# A nested correlation must use the enclosing peer's allocated SQL alias.
+pub def correlated_peer: Fn(qb::BuildCtx, PreparedPayload, GraphNode, qb::Source, GraphNode, GraphEdge) -> (qb::BuildCtx, qb::Exists) = fn(ctx, payload, parent, source, peer, edge) {
+    let anchor: GraphInstance = {id: parent.id, entity: entity_by_id(payload, parent.entity), source};
+    graph_existence(ctx, payload, [anchor], {
+        anchor: parent.id, nodes: [peer], edges: [edge], constraints: [], filters: [], any_of: [], having: [], negated: False
+    }.ty!(GraphExist))
+};
