@@ -25,6 +25,7 @@ type IEntPonElement = struct {
     @domain::scope_equal(PonOltClass::Olt)
     classification: Option(PonOltClass),
     @m::column("version")
+    @edsl::dimension_description("version", "设备软件版本", "设备主软件版本号。查询设备软件版本时默认使用此列，与网元 OS 版本（ne_os_version）及补丁版本可并存且取值可不同。")
     @g::search_field
     version: Option(String),
     @m::column("ipAddress")
@@ -80,9 +81,11 @@ type IEntPonElement = struct {
     @g::search("remark")
     raw_remark: Option(String),
     @m::column("nePatchVersion")
+    @edsl::dimension_description("ne_patch_version", "补丁版本", "设备补丁版本号，用于补丁或 SPH 类版本查询，与主软件版本（version）和网元 OS 版本独立。")
     @g::search_field
     ne_patch_version: Option(String),
     @m::column("neOsVersion")
+    @edsl::dimension_description("ne_os_version", "网元 OS 软件版本", "网元或设备的操作系统软件版本，与主软件版本（version）可并存且取值可不同；仅在明确询问操作系统版本或网元 OS 版本时使用。")
     @g::search_field
     ne_os_version: Option(String),
     @m::column("parentOltResId")

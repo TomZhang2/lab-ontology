@@ -71,9 +71,9 @@ type PhysicalServer = struct {
     @g::filterable("service_duration")
     service_duration: Option(Int),
     @m::column("serviceStartTime")
-    @edsl::dimension_description("service_start_time", "服务启动时间", "源契约描述服务启动时间，整数时间戳单位未声明。服务启动不代表设备投入使用，非空也不能证明已录入投运时间。")
+    @edsl::dimension_description("service_start_time", "服务启动时间", "服务器服务启动时间（UTC 毫秒时间戳），可按毫秒时间点过滤与比较。服务启动时间不等于设备投入使用时间，非空不能证明已录入投运时间。")
     @g::filterable("service_start_time")
-    service_start_time: Option(Int),
+    service_start_time: Option(s::EpochMillis),
     @m::column("assetManager")
     @g::exact_field
     asset_manager: Option(String),
