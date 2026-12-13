@@ -18,6 +18,7 @@ type StoragePowerSupplyById = struct(ComponentId);
 @domain::subject("StoragePowerSupply", "raw_id")
 @g::dimensions(["unified_health_status", "power_mode", "power_type", "running_status", "board_type_raw"])
 @domain::dataset("source_SYS_PowerSupply", "SYS_PowerSupply", ["raw_id"])
+@edsl::dataset_description("存储电源", "存储设备电源模块台账；全量电源部件需联合 ic::NETWORK_SLOT（function_type = Pwr）与 ic::SERVER_POWER_SUPPLY 三源查询。健康状态由 unified_health_status（PowerAndSlotHealthStatus）表达：仅查故障取 Fault（2）；查异常或非正常取非 Unknown（0）且非 Normal（1）的状态（含 Fault、Warning、Offline 等，离线不归入 Fault）。另独立发布运行状态轴 running_status（其中 Offline=28 表示运行离线），按异常口径统计时可按业务要求同时纳入运行离线。")
 @domain::relations(relations)
 @v::computed(
     "board_type",
@@ -87,9 +88,11 @@ type SysPowerSupply = struct {
     @g::filterable("power_type")
     power_type: Option(StoragePowerSupplyPowerType),
     @m::column("runningStatus")
+    @edsl::dimension_description("running_status", "存储电源运行状态", "存储电源运行状态轴（StoragePowerSupplyRunningStatus），独立于健康状态 unified_health_status；其中 Offline（28）表示运行离线。")
     @g::filterable("running_status")
     running_status: Option(StoragePowerSupplyRunningStatus),
     @m::column("unifiedHealthStatus")
+    @edsl::dimension_description("unified_health_status", "存储电源健康状态", "存储电源健康状态（PowerAndSlotHealthStatus），与运行状态轴 running_status 独立。Fault（2）仅表示故障；异常或非正常为非 Unknown（0）且非 Normal（1）的全部状态，离线（Offline=8）与警告等不在 Fault 内。")
     @g::filterable("unified_health_status")
     unified_status: Option(health::PowerAndSlotHealthStatus),
     @m::column("manufacturer")

@@ -2,8 +2,7 @@
   "model_revision": "icloud-typed-v1",
   "dataset_count": 46,
   "field_counts": {
-    "PublishedWindow": 39,
-    "Undeclared": 1,
+    "PublishedWindow": 40,
     "RoleOnly": 2
   },
   "datasets": [
@@ -206,11 +205,23 @@
           "field": "service_start_time",
           "column": "serviceStartTime",
           "physical_type": "Int",
-          "declaration": null,
-          "published_role": null,
-          "disposition": "Undeclared",
-          "reason": "Time-related source field has no Model time declaration",
-          "basis": null,
+          "declaration": {
+            "encoding": "EpochMillis",
+            "semantics": "Utc"
+          },
+          "published_role": {
+            "encoding": "EpochMillis",
+            "field": "service_start_time",
+            "logical_type": "EpochMillis",
+            "semantics": "Utc"
+          },
+          "disposition": "PublishedWindow",
+          "reason": "Declared time role and authorized Ge/Lt dimension",
+          "basis": {
+            "kind": "ModelEpochMillisAssumption",
+            "requires_confirmation": true,
+            "evidence": "TODO: confirm Unix epoch millisecond representation and unit"
+          },
           "dimensions": [
             {
               "id": "service_start_time",
@@ -224,7 +235,7 @@
                 "Le"
               ],
               "input_kinds": [
-                "Int"
+                "EpochMillis"
               ],
               "half_open": false
             }
@@ -902,7 +913,7 @@
           ]
         },
         {
-          "field": "ackutc",
+          "field": "ack_utc",
           "column": "ACKUTC",
           "physical_type": "Int",
           "declaration": {
@@ -911,7 +922,7 @@
           },
           "published_role": {
             "encoding": "EpochMillis",
-            "field": "ackutc",
+            "field": "ack_utc",
             "logical_type": "EpochMillis",
             "semantics": "Utc"
           },
@@ -924,7 +935,7 @@
           },
           "dimensions": [
             {
-              "id": "ackutc",
+              "id": "ack_utc",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -942,7 +953,7 @@
           ]
         },
         {
-          "field": "cleartime",
+          "field": "clear_time",
           "column": "CLEARTIME",
           "physical_type": "Int",
           "declaration": {
@@ -951,7 +962,7 @@
           },
           "published_role": {
             "encoding": "EpochMillis",
-            "field": "cleartime",
+            "field": "clear_time",
             "logical_type": "EpochMillis",
             "semantics": "Utc"
           },
@@ -964,7 +975,7 @@
           },
           "dimensions": [
             {
-              "id": "cleartime",
+              "id": "clear_time",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -982,7 +993,7 @@
           ]
         },
         {
-          "field": "clearutc",
+          "field": "clear_utc",
           "column": "CLEARUTC",
           "physical_type": "Int",
           "declaration": {
@@ -991,7 +1002,7 @@
           },
           "published_role": {
             "encoding": "EpochMillis",
-            "field": "clearutc",
+            "field": "clear_utc",
             "logical_type": "EpochMillis",
             "semantics": "Utc"
           },
@@ -1004,7 +1015,7 @@
           },
           "dimensions": [
             {
-              "id": "clearutc",
+              "id": "clear_utc",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -1022,7 +1033,7 @@
           ]
         },
         {
-          "field": "commentutc",
+          "field": "comment_utc",
           "column": "COMMENTUTC",
           "physical_type": "Int",
           "declaration": {
@@ -1031,7 +1042,7 @@
           },
           "published_role": {
             "encoding": "EpochMillis",
-            "field": "commentutc",
+            "field": "comment_utc",
             "logical_type": "EpochMillis",
             "semantics": "Utc"
           },
@@ -1044,7 +1055,7 @@
           },
           "dimensions": [
             {
-              "id": "commentutc",
+              "id": "comment_utc",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -1062,7 +1073,7 @@
           ]
         },
         {
-          "field": "latestoccurtime",
+          "field": "latest_occur_time",
           "column": "LATESTOCCURTIME",
           "physical_type": "Int",
           "declaration": {
@@ -1071,7 +1082,7 @@
           },
           "published_role": {
             "encoding": "EpochMillis",
-            "field": "latestoccurtime",
+            "field": "latest_occur_time",
             "logical_type": "EpochMillis",
             "semantics": "Utc"
           },
@@ -1084,7 +1095,7 @@
           },
           "dimensions": [
             {
-              "id": "latestoccurtime",
+              "id": "latest_occur_time",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -1102,7 +1113,7 @@
           ]
         },
         {
-          "field": "latestoccurutc",
+          "field": "latest_occur_utc",
           "column": "LATESTOCCURUTC",
           "physical_type": "Int",
           "declaration": {
@@ -1111,7 +1122,7 @@
           },
           "published_role": {
             "encoding": "EpochMillis",
-            "field": "latestoccurutc",
+            "field": "latest_occur_utc",
             "logical_type": "EpochMillis",
             "semantics": "Utc"
           },
@@ -1124,7 +1135,7 @@
           },
           "dimensions": [
             {
-              "id": "latestoccurutc",
+              "id": "latest_occur_utc",
               "filterable": true,
               "ops": [
                 "Eq",
@@ -1950,7 +1961,5 @@
       ]
     }
   ],
-  "errors": [
-    "undeclared source time: server_device.service_start_time"
-  ]
+  "errors": []
 }

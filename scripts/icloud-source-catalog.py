@@ -17,16 +17,36 @@ import yaml
 RETIRED_ENTITIES = {"TBL_TERMINAL_INFO", "PonDeviceOnlineKPI", "LinkOnlineKPI"}
 
 
+def extract_time_value_format(field, properties):
+    ui_raw = properties.get("ui") if "ui" in properties else field.get("ui")
+    if not ui_raw:
+        return None
+    try:
+        ui = json.loads(ui_raw) if isinstance(ui_raw, str) else ui_raw
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(ui, dict):
+        return None
+    value_format = ui.get("valueFormat")
+    if isinstance(value_format, dict) and value_format.get("type") == "time":
+        return value_format
+    return None
+
+
 def field_metadata(field):
     properties = field.get("properties") or {}
     selected = {key: field.get(key) for key in (
         "name", "type", "businessName", "businessName_cn", "description",
         "description_cn", "nullable", "isPK", "columnType", "aliasName",
     )}
-    selected["properties"] = {
+    kept_properties = {
         key: value for key, value in properties.items()
         if key not in {"ui", "dte.llmFriendly", "dte.writable", "dte.unique"}
     }
+    time_value_format = extract_time_value_format(field, properties)
+    if time_value_format is not None:
+        kept_properties["ui.valueFormat"] = time_value_format
+    selected["properties"] = kept_properties
     for key in ("dte.enum.values", "unit", "unitName", "unitType", "aggregation", "aggregate"):
         if key in field:
             selected[key] = field[key]

@@ -20,6 +20,7 @@ type NetworkSlotByNativeId = struct(String);
 @domain::subject("NetworkSlot", "id")
 @g::dimensions(["unified_health_status", "admin_status", "function_type"])
 @domain::dataset("network_slot", "EnterpriseSlot", ["id"])
+@edsl::dataset_description("网络设备插槽", "网络设备插槽台账（含板卡、风扇、电源），查询网络设备电源须筛选 function_type = Pwr；全量电源部件需联合 ic::SERVER_POWER_SUPPLY 与 ic::STORAGE_POWER_SUPPLY 三源查询。健康状态由 unified_health_status（PowerAndSlotHealthStatus）表达：仅查故障取 Fault（2）；查异常或非正常取非 Unknown（0）且非 Normal（1）的状态（含 Fault、Warning、Offline 等，离线不归入 Fault）。")
 @domain::relations(relations)
 type IEnterpriseSlot = struct {
     @m::column("productModel")
@@ -69,6 +70,7 @@ type IEnterpriseSlot = struct {
     @g::filterable("ref_parent_ne")
     raw_ref_parent_ne: Option(domain::Reference(i::NetworkDeviceById)),
     @m::column("unifiedHealthStatus")
+    @edsl::dimension_description("unified_health_status", "插槽健康状态", "网络设备插槽健康状态（PowerAndSlotHealthStatus，物理列 unifiedHealthStatus，来源目录中名为运行状态，语义为健康状态，区别于存储电源的 running_status）。Fault（2）仅表示故障；异常或非正常为非 Unknown（0）且非 Normal（1）的全部状态，离线（Offline=8）与警告等不在 Fault 内。")
     @g::filterable("unified_health_status")
     unified_status: Option(health::PowerAndSlotHealthStatus),
     @m::column("adminstatus")

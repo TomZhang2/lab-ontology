@@ -56,6 +56,46 @@ class SourceTableNames(unittest.TestCase):
                     self.assertEqual(entry["properties"]["dte.twin.tableName"], table)
                     self.assertEqual(entry["sha256"], hashlib.sha256(raw).hexdigest())
 
+    def test_preserves_time_ui_value_format_and_drops_non_time_ui(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = {
+                "name": "PhysicalServerView",
+                "schema": {
+                    "fields": [
+                        {
+                            "name": "serviceStartTime",
+                            "type": {"name": "serviceStartTime", "type": "long"},
+                            "columnType": "timestamp",
+                            "properties": {
+                                "dte.llmFriendly": "Y",
+                                "ui": json.dumps({
+                                    "displayPriority": "normal",
+                                    "valueFormat": {"type": "time", "format": "YYYY-MM-DD HH:mm:ss"},
+                                }),
+                            },
+                        },
+                        {
+                            "name": "name",
+                            "type": {"name": "name", "type": "string"},
+                            "columnType": "dimension",
+                            "properties": {
+                                "dte.llmFriendly": "Y",
+                                "ui": json.dumps({"displayPriority": "high"}),
+                            },
+                        },
+                    ]
+                },
+            }
+            (root / "PhysicalServerView.logical.yaml").write_text(json.dumps(source))
+            entry, = catalog(root)["datasets"]
+            by_name = {f["name"]: f for f in entry["fields"]}
+            self.assertEqual(
+                by_name["serviceStartTime"]["properties"],
+                {"ui.valueFormat": {"type": "time", "format": "YYYY-MM-DD HH:mm:ss"}},
+            )
+            self.assertEqual(by_name["name"]["properties"], {})
+
 
 if __name__ == "__main__":
     unittest.main()

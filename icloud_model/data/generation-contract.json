@@ -1,6 +1,6 @@
 {
   "format": "icloud-generation-contract/v1",
-  "catalogSha256": "62bbe907e739a00811a1be87b9ff4781c4ef3ed22805be3034aa586a9280e6b1",
+  "catalogSha256": "760da5f3d7c33194247d81aeab1febc6bec493270b477d6c3a8ea3c85a9ec02a",
   "model": {
     "datasets": [
       {
@@ -1210,7 +1210,10 @@
             "name": "service_start_time",
             "nullable": true,
             "scalar": "Int",
-            "time": null,
+            "time": {
+              "encoding": "EpochMillis",
+              "semantics": "Utc"
+            },
             "unit": null
           },
           {
@@ -1255,6 +1258,12 @@
           {
             "encoding": "EpochMillis",
             "field": "created_at",
+            "logical_type": "EpochMillis",
+            "semantics": "Utc"
+          },
+          {
+            "encoding": "EpochMillis",
+            "field": "service_start_time",
             "logical_type": "EpochMillis",
             "semantics": "Utc"
           }
@@ -12821,7 +12830,7 @@
         "half_open": false,
         "id": "service_start_time",
         "input_kinds": [
-          "Int"
+          "EpochMillis"
         ],
         "ops": [
           "Eq",
