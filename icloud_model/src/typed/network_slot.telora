@@ -20,7 +20,7 @@ type NetworkSlotByNativeId = struct(String);
 @domain::subject("NetworkSlot", "id")
 @g::dimensions(["unified_health_status", "admin_status", "function_type"])
 @domain::dataset("network_slot", "EnterpriseSlot", ["id"])
-@edsl::dataset_description("网络设备插槽", "网络设备插槽台账（含板卡、风扇、电源）。其中电源插槽承载网络设备电源模块。故障是健康异常的一种。未知和正常不计入异常。")
+@edsl::dataset_description("网络设备插槽", "网络设备插槽台账（含板卡、风扇、电源）。功能类型区分板卡、风扇和电源。仅凭插槽存在 CPU 采样无法判定为板卡。故障是健康异常的一种。未知和正常不计入异常。")
 @domain::relations(relations)
 type IEnterpriseSlot = struct {
     @m::column("productModel")
