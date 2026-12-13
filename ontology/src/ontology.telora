@@ -2957,7 +2957,7 @@ def graph_guarded_join: Fn(
 
 # Resolve optional identities by the same guarded relation used for explicit joins.
 # A non-identity key (such as a serial) must match exactly one target identity.
-def graph_resolved_identity: Fn(qb::BuildCtx, PreparedPayload, Int, qb::Source, ResolvedIdentity) -> (qb::BuildCtx, qb::Expr, Array(qb::Join)) =
+pub def graph_resolved_identity: Fn(qb::BuildCtx, PreparedPayload, Int, qb::Source, ResolvedIdentity) -> (qb::BuildCtx, qb::Expr, Array(qb::Join)) =
 fn(ctx, payload, owner, source, spec) {
     let empty = qb::bind(ctx, qb::Val::None);
     array::fold(spec.relations, (empty.0, empty.1, []), fn(state, id) {
