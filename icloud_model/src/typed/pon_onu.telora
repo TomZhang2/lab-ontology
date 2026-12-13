@@ -27,7 +27,7 @@ use super::pon_device as p;
     ]
 )
 type IEntPonElement = struct {
-    @g::filterable("pon_onu_id")
+    @g::filterable("id")
     id: p::PonElementById,
     @g::search("pon_onu_name")
     @edsl::field_role(edsl::FieldRole::Appellation)
@@ -53,7 +53,7 @@ type IEntPonElement = struct {
     sn: Option(String),
     @m::column("manufacturer")
     @g::search("manufacturer")
-    raw_manufacturer: Option(String),
+    manufacturer: Option(String),
     @m::column("manufactureDate")
     @g::field_view(
         g::dimension_group(

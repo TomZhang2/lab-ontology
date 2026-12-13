@@ -65,14 +65,14 @@ try {
   for (const link of measure.links.filter(link => link.type === 'Related')) related.push(await info(link.key));
   for (const [owner, relation] of [
     ['storage_device', 'source_HuaweiStorageDeviceAssociationStorageDeviceKPI'],
-    ['source_FCSwitchDevice', 'source_FCSwitchDevice_StorageDeviceKPI'],
+    ['fc_switch_device', 'source_FCSwitchDevice_StorageDeviceKPI'],
   ]) {
     const dataset = related.find(node => node.type === 'Dataset' && node.detail.id === owner);
     const path = related.find(node => node.type === 'Relation' && node.detail.id === relation);
     assert.ok(dataset && path, owner);
     assert.equal(path.detail.from_dataset, owner);
     assert.equal(path.detail.to_dataset, 'source_StorageDeviceKPI');
-    assert.deepEqual(dataset.detail.grain, [owner === 'storage_device' ? 'id' : 'source_id']);
+    assert.deepEqual(dataset.detail.grain, ['id']);
     assert.ok(measure.description.summary.includes(owner) && measure.description.summary.includes(relation));
     const graph = (start, end) => ({ op: 'Graph', root: 'd', nodes: [{ id: 'd', entity: dataset.detail.id }, { id: 'k', entity: path.detail.to_dataset }],
       edges: [{ relation: path.detail.id, from: 'd', to: 'k' }], select: [], group_by_identity: ['d'],

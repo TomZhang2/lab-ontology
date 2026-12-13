@@ -52,10 +52,10 @@ def dataset_symbols: Array((String, String, String)) = [
     ("network_device", "ic::NETWORK_DEVICE", "ic::NetworkDevice"),
     ("server_device", "ic::SERVER_DEVICE", "ic::ServerDevice"),
     ("storage_device", "ic::STORAGE_DEVICE", "ic::StorageDevice"),
-    ("source_FCSwitchDevice", "ic::FC_SWITCH", "ic::FcSwitch"),
+    ("fc_switch_device", "ic::FC_SWITCH", "ic::FcSwitch"),
     ("pon_olt_role", "ic::PON_OLT", "ic::PonOlt"),
     ("pon_onu_role", "ic::PON_ONU", "ic::PonOnu"),
-    ("source_EntCollaborationElement", "ic::COLLABORATION_DEVICE", "ic::CollaborationDevice"),
+    ("collaboration_device", "ic::COLLABORATION_DEVICE", "ic::CollaborationDevice"),
     ("tenant", "ic::TENANT", "ic::Tenant"),
     ("site", "ic::SITE", "ic::Site"),
     ("port", "ic::NETWORK_PORT", "ic::NetworkPort"),
@@ -97,7 +97,7 @@ def dataset_symbols: Array((String, String, String)) = [
     ("source_StorageHardDriveKPI", "ic::STORAGE_DISK_KPI", "ic::StorageDiskKpi"),
 ];
 def casts: Array(protocol::DeviceCast) = [
-    device_cast("network_device", "device_id", "device_name", "device_ip_address", classes::ResourceKind::NetworkDevice, "product_name", Some("device_manufacturer"),
+    device_cast("network_device", "id", "device_name", "device_ip_address", classes::ResourceKind::NetworkDevice, "product_name", Some("manufacturer"),
         resource_class(Some("device_class"), [
             ("Wac", classes::ResourceClass::NetworkWirelessController),
             ("Lsw", classes::ResourceClass::NetworkSwitch),
@@ -110,7 +110,7 @@ def casts: Array(protocol::DeviceCast) = [
             ("Lb", classes::ResourceClass::NetworkLoadBalancer),
             ("Others", classes::ResourceClass::NetworkOther),
         ], None)),
-    device_cast("server_device", "id", "name", "ip_address", classes::ResourceKind::Server, "product_name", Some("server_manufacturer"),
+    device_cast("server_device", "id", "name", "ip_address", classes::ResourceKind::Server, "product_name", Some("manufacturer"),
         resource_class(Some("server_class"), [
             ("Server", classes::ResourceClass::ServerGeneral),
             ("Subrack", classes::ResourceClass::ServerSubrack),
@@ -127,7 +127,7 @@ def casts: Array(protocol::DeviceCast) = [
             ("NeCategoryServerSwitch", classes::ResourceClass::ServerSwitchBoard),
             ("NeCategoryServerEdge", classes::ResourceClass::ServerEdge),
         ], None)),
-    device_cast("storage_device", "storage_device_id", "name", "ip_address", classes::ResourceKind::Storage, "product_model", Some("manufacturer"),
+    device_cast("storage_device", "id", "name", "ip_address", classes::ResourceKind::Storage, "product_model", Some("manufacturer"),
         resource_class(Some("storage_device_subclass"), [
             ("EnterpriseFlashStorageDevice", classes::ResourceClass::StorageEnterpriseFlash),
             ("DistributedStorageDevice", classes::ResourceClass::StorageDistributed),
@@ -140,13 +140,13 @@ def casts: Array(protocol::DeviceCast) = [
             ("EthernetSwitchDevice", classes::ResourceClass::StorageEthernetSwitch),
             ("FcSwitchDevice", classes::ResourceClass::StorageFcSwitch),
         ], None)),
-    device_cast("source_FCSwitchDevice", "id", "name", "ip_address", classes::ResourceKind::FcSwitch, "product_model", Some("manufacturer"),
+    device_cast("fc_switch_device", "id", "name", "ip_address", classes::ResourceKind::FcSwitch, "product_model", Some("manufacturer"),
         resource_class(None, [], None)),
-    device_cast("pon_olt_role", "pon_olt_id", "pon_olt_name", "ip_address", classes::ResourceKind::PonElement, "product_name", Some("manufacturer"),
+    device_cast("pon_olt_role", "id", "pon_olt_name", "ip_address", classes::ResourceKind::PonElement, "product_name", Some("manufacturer"),
         resource_class(None, [], Some(classes::ResourceClass::PonOlt))),
-    device_cast("pon_onu_role", "pon_onu_id", "pon_onu_name", "ip_address", classes::ResourceKind::PonElement, "product_name", Some("manufacturer"),
+    device_cast("pon_onu_role", "id", "pon_onu_name", "ip_address", classes::ResourceKind::PonElement, "product_name", Some("manufacturer"),
         resource_class(None, [], Some(classes::ResourceClass::PonOnu))),
-    device_cast("source_EntCollaborationElement", "id", "name", "ip_address", classes::ResourceKind::Collaboration, "product_name", None,
+    device_cast("collaboration_device", "id", "name", "ip_address", classes::ResourceKind::Collaboration, "product_name", None,
         resource_class(Some("classification"), [("Collaboration", classes::ResourceClass::CollaborationTerminal)], None)),
 ];
 use ontology::scalars as scalars;
@@ -176,7 +176,7 @@ fn(dataset, time, cpu, paths) {
 def samples: Array(protocol::DeviceCast) = [
     cpu_sample("device_kpi","device_kpi_ts_raw","device_cpu_sample",[
         owner_path("ic::NETWORK_DEVICE","ic::NETWORK_DEVICE_KPI_BELONGS_TO_NETWORK_DEVICE",False,classes::ResourceKind::NetworkDevice,
-            "device_id","device_name","device_ip_address","ic::NETWORK_DEVICE_LOCATED_AT_SITE")
+            "id","device_name","device_ip_address","ic::NETWORK_DEVICE_LOCATED_AT_SITE")
     ]),
     cpu_sample("server_kpi","server_kpi_ts_raw","server_cpu_sample",[
         owner_path("ic::SERVER_DEVICE","ic::SERVER_KPI_OF_SERVER",False,classes::ResourceKind::Server,
@@ -184,13 +184,13 @@ def samples: Array(protocol::DeviceCast) = [
     ]),
     cpu_sample("source_StorageDeviceKPI","ts","cpu_usage",[
         owner_path("ic::STORAGE_DEVICE","ic::STORAGE_DEVICE_HAS_KPI",True,classes::ResourceKind::Storage,
-            "storage_device_id","name","ip_address","ic::STORAGE_DEVICE_SITE"),
+            "id","name","ip_address","ic::STORAGE_DEVICE_SITE"),
         owner_path("ic::FC_SWITCH","ic::FC_SWITCH_HAS_STORAGE_DEVICE_KPI",True,classes::ResourceKind::FcSwitch,
             "id","name","ip_address","ic::FC_SWITCH_BELONGS_TO_SITE")
     ]),
     cpu_sample("source_PonDeviceKPI","ts","cpu_usage",[
         owner_path("ic::PON_DEVICE","ic::PON_DEVICE_HAS_KPI",True,classes::ResourceKind::PonElement,
-            "pon_id","pon_name","ip_address","ic::PON_DEVICE_BELONGS_TO_SITE")
+            "id","pon_name","ip_address","ic::PON_DEVICE_BELONGS_TO_SITE")
     ])
 ];
 def input_declarations: Array((String, typed_query::TypeRef)) = [
@@ -238,12 +238,12 @@ def device_all: AbstractDatasetUnion = {
             ("network_device", "ic::PHYSICAL_LINK_ATTACHED_DEVICE"),
             ("server_device", "ic::PHYSICAL_LINK_ATTACHED_SERVER"),
             ("storage_device", "ic::STORAGE_DEVICE_ATTACHED_LINK"),
-            ("source_FCSwitchDevice", "ic::FC_SWITCH_ATTACHED_LINK"),
+            ("fc_switch_device", "ic::FC_SWITCH_ATTACHED_LINK"),
             ("pon_olt_role", "ic::PON_DEVICE_ATTACHED_LINK"),
             ("pon_onu_role", "ic::PON_DEVICE_ATTACHED_LINK")
         ], fn(entry) {
             {dataset: entry.0, relation: Some(entry.1), reversed: True, absent: None}.ty!(AbstractDatasetUnionRelationMember)
-        }), [{dataset: "source_EntCollaborationElement", relation: None, reversed: False, absent: Some(True)}.ty!(AbstractDatasetUnionRelationMember)]])
+        }), [{dataset: "collaboration_device", relation: None, reversed: False, absent: Some(True)}.ty!(AbstractDatasetUnionRelationMember)]])
     }, {
         symbol: "ic::DEVICE_BELONGS_TO_SITE",
         peer: "site",
@@ -252,10 +252,10 @@ def device_all: AbstractDatasetUnion = {
             ("network_device", "ic::NETWORK_DEVICE_LOCATED_AT_SITE"),
             ("server_device", "ic::SERVER_LOCATED_AT_SITE"),
             ("storage_device", "ic::STORAGE_DEVICE_SITE"),
-            ("source_FCSwitchDevice", "ic::FC_SWITCH_BELONGS_TO_SITE"),
+            ("fc_switch_device", "ic::FC_SWITCH_BELONGS_TO_SITE"),
             ("pon_olt_role", "ic::PON_OLT_BELONGS_TO_SITE"),
             ("pon_onu_role", "ic::PON_ONU_BELONGS_TO_SITE")
-        ], fn(entry) { {dataset: entry.0, relation: Some(entry.1), reversed: False, absent: None}.ty!(AbstractDatasetUnionRelationMember) }), [{dataset: "source_EntCollaborationElement", relation: None, reversed: False, absent: Some(True)}.ty!(AbstractDatasetUnionRelationMember)]])
+        ], fn(entry) { {dataset: entry.0, relation: Some(entry.1), reversed: False, absent: None}.ty!(AbstractDatasetUnionRelationMember) }), [{dataset: "collaboration_device", relation: None, reversed: False, absent: Some(True)}.ty!(AbstractDatasetUnionRelationMember)]])
     }, {
         symbol: "ic::DEVICE_BELONGS_TO_TENANT",
         peer: "tenant",
@@ -264,10 +264,10 @@ def device_all: AbstractDatasetUnion = {
             ("network_device", "ic::NETWORK_DEVICE_BELONGS_TO_TENANT"),
             ("server_device", "ic::SERVER_BELONGS_TO_TENANT"),
             ("storage_device", "ic::STORAGE_DEVICE_BELONGS_TO_TENANT"),
-            ("source_FCSwitchDevice", "ic::FC_SWITCH_BELONGS_TO_TENANT"),
+            ("fc_switch_device", "ic::FC_SWITCH_BELONGS_TO_TENANT"),
             ("pon_olt_role", "ic::PON_OLT_BELONGS_TO_TENANT"),
             ("pon_onu_role", "ic::PON_ONU_BELONGS_TO_TENANT"),
-            ("source_EntCollaborationElement", "ic::COLLABORATION_DEVICE_BELONGS_TO_TENANT")
+            ("collaboration_device", "ic::COLLABORATION_DEVICE_BELONGS_TO_TENANT")
         ], fn(entry) { {dataset: entry.0, relation: Some(entry.1), reversed: False, absent: None}.ty!(AbstractDatasetUnionRelationMember) })
     }]
 };
@@ -324,8 +324,8 @@ def references: Array(Reference) = [{
     discriminator: "access_resource_kind", resolved: "access_target_id",
     description: "仅唯一命中确定接入设备。原始引用为空、无匹配或跨域歧义时，解析域与身份均为空。",
     targets: [
-        {relation: "ic::TERMINAL_DEVICE_ACCESSED_THROUGH_NETWORK_DEVICE", dataset: "ic::NETWORK_DEVICE", identity: "device_id", kind: "ic::ResourceKind::NetworkDevice"},
-        {relation: "ic::TERMINAL_DEVICE_ACCESSED_THROUGH_PON_DEVICE", dataset: "ic::PON_DEVICE", identity: "pon_id", kind: "ic::ResourceKind::PonElement"}
+        {relation: "ic::TERMINAL_DEVICE_ACCESSED_THROUGH_NETWORK_DEVICE", dataset: "ic::NETWORK_DEVICE", identity: "id", kind: "ic::ResourceKind::NetworkDevice"},
+        {relation: "ic::TERMINAL_DEVICE_ACCESSED_THROUGH_PON_DEVICE", dataset: "ic::PON_DEVICE", identity: "id", kind: "ic::ResourceKind::PonElement"}
     ]
 }];
 
@@ -460,8 +460,8 @@ def program: publication::Program = publication::stage_with_knowledge(
     [{
         name: "ic::Vendor",
         members: [
-            ("ic::NETWORK_DEVICE", "device_manufacturer"),
-            ("ic::SERVER_DEVICE", "server_manufacturer"),
+            ("ic::NETWORK_DEVICE", "manufacturer"),
+            ("ic::SERVER_DEVICE", "manufacturer"),
             ("ic::STORAGE_DEVICE", "manufacturer"),
             ("ic::FC_SWITCH", "manufacturer"),
             ("ic::PON_DEVICE", "manufacturer"),

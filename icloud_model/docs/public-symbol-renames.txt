@@ -1095,3 +1095,10 @@ ic::icloud_model::typed::storage_controller::MeanCpuCount -> ic::MeanCpuCount
 ic::ontology::quantity::MegabitsPerSecond -> ic::MegabitsPerSecond
 ic::icloud_model::typed::server::ServerByOriginId -> ic::ServerByOriginId
 ic::Site::site_alias -> ic::Site::alias
+ic::NETWORK_DEVICE::device_id -> ic::NetworkDevice::id
+ic::NETWORK_DEVICE::device_manufacturer -> ic::NetworkDevice::manufacturer
+ic::PON_DEVICE::pon_id -> ic::PonDevice::id
+ic::PON_OLT::pon_olt_id -> ic::PonOlt::id
+ic::PON_ONU::pon_onu_id -> ic::PonOnu::id
+ic::SERVER_DEVICE::server_manufacturer -> ic::ServerDevice::manufacturer
+ic::STORAGE_DEVICE::storage_device_id -> ic::StorageDevice::id

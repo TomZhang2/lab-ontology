@@ -36,7 +36,7 @@ type HuaweiStorageDevice = struct {
     @m::column("neOsVersion")
     @g::exact_field
     ne_os_version: Option(String),
-    @g::filterable("storage_device_id")
+    @g::filterable("id")
     id: StorageById,
     @edsl::field_role(edsl::FieldRole::Appellation)
     @g::search_field
@@ -91,7 +91,7 @@ type HuaweiStorageDevice = struct {
     @m::column("manufacturer")
     @g::search("manufacturer")
     @edsl::field_role(edsl::FieldRole::Classification)
-    raw_manufacturer: Option(String),
+    manufacturer: Option(String),
     @m::column("sn")
     @g::search_field
     sn: Option(String),

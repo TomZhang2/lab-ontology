@@ -15,7 +15,7 @@ use super::pon_device as p;
 @domain::alternatives([p::site_alternative("pon_olt_belongs_to_site", "pon_olt_project_site", "pon_olt_subnet_site", project, subnet)])
 @domain::relations([r::relation("pon_olt_belongs_to_tenant", tenant, i::tenant_subject, {from: edsl::Cardinality::Many0, to: edsl::Cardinality::Optional})])
 type IEntPonElement = struct {
-    @g::filterable("pon_olt_id")
+    @g::filterable("id")
     id: p::PonElementById,
     @g::search("pon_olt_name")
     @edsl::field_role(edsl::FieldRole::Appellation)
@@ -39,7 +39,7 @@ type IEntPonElement = struct {
     sn: Option(String),
     @m::column("manufacturer")
     @g::search("manufacturer")
-    raw_manufacturer: Option(String),
+    manufacturer: Option(String),
     @m::column("manufactureDate")
     @g::field_view(
         g::dimension_group(

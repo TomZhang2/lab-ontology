@@ -18,9 +18,9 @@ pub use self::{CollaborationBySerial};
 
 @domain::entity_by("Collaboration")
 type CollaborationById = struct(CollaborationId);
-@domain::subject("Collaboration", "raw_id")
+@domain::subject("Collaboration", "id")
 @g::dimensions(["unified_status", "classification"])
-@domain::dataset("source_EntCollaborationElement", "EntCollaborationElement", ["raw_id"])
+@domain::dataset("collaboration_device", "EntCollaborationElement", ["id"])
 @domain::relations(relations)
 type IEntCollaborationElement = struct {
     @m::column("tenantId")
@@ -38,7 +38,7 @@ type IEntCollaborationElement = struct {
     raw_remark: Option(String),
     @m::column("id")
     @g::filterable("id")
-    raw_id: CollaborationById,
+    id: CollaborationById,
     @m::column("parentResId")
     @g::exact("parent_res_id")
     raw_parent_res_id: Option(String),
@@ -75,7 +75,7 @@ type IEntCollaborationElement = struct {
     serial_identity: Option(CollaborationBySerial),
 };
 
-def subject: r::Endpoint = domain::endpoint(IEntCollaborationElement.type, "raw_id");
+def subject: r::Endpoint = domain::endpoint(IEntCollaborationElement.type, "id");
 def tenant: r::Endpoint = domain::endpoint(IEntCollaborationElement.type, "raw_tenant_id");
 def alarm_reference: r::Endpoint = domain::endpoint(alarm::TCurrentAlarm.type, "collaboration");
 

@@ -31,6 +31,17 @@ test-link:
 check-link:
     node scripts/check-source-link.mjs --wasm dist/ic-model.wasm --contract icloud_model/data/generation-contract.json
 
+# 校验 IC 六类受管设备命名归一化及统一查询模板（需传入 Wasm 与 DARI 适配器路径）。
+check-device-naming wasm="dist/ic-model.wasm" adapter="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    adapter_path="{{adapter}}"
+    if [[ -z "$adapter_path" ]]; then
+      adapter_path="${DARI_MODEL_ADAPTER:-}"
+    fi
+    [[ -n "$adapter_path" ]] || { echo "请传入 adapter 参数或设置 DARI_MODEL_ADAPTER" >&2; exit 1; }
+    node --experimental-strip-types scripts/check-icloud-device-naming.mjs "{{wasm}}" "$adapter_path"
+
 # L0：UQL 渲染契约与拒绝场景的 Telora AST 单元测试。
 test-uql-ast: _check_telora
     "{{telora}}" --with-memory-limit 1024 --request-fuel 100000 -C ontology test uql

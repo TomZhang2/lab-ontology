@@ -13,7 +13,7 @@ data peaks = query_remote! {
     let alarmed = observed |> filter(exists(ic::ALARM_MAIN_PON_DEVICE, alarms, devices,
         ((alarms.alarm_name == "OLT 管理通道异常") |> unwrap_or(False))));
     let days = alarmed |> group_by({
-        olt: devices.pon_id,
+        olt: devices.id,
         day: calendar_bucket(samples.ts, CalendarUnit::Day, ctx.tz)
     });
     let daily = days |> project({olt: days.olt, day: days.day, rate: avg(samples.ne_unreachable_rate)});

@@ -47,7 +47,7 @@ try {
     ['network_device', 'device_kpi', 'network_device_kpi_belongs_to_network_device', true, 'cpu_usage', 'cpuUsage', 'device_kpi_ts_raw'],
     ['server_device', 'server_kpi', 'server_kpi_of_server', true, 'server_cpu_usage', 'cpuUsage', 'server_kpi_ts_raw'],
     ['storage_device', 'source_StorageDeviceKPI', 'source_HuaweiStorageDeviceAssociationStorageDeviceKPI', false, 'storage_cpu_usage', 'cpuusage', 'source_StorageDeviceKPI__ts'],
-    ['source_FCSwitchDevice', 'source_StorageDeviceKPI', 'source_FCSwitchDevice_StorageDeviceKPI', false, 'storage_cpu_usage', 'cpuusage', 'source_StorageDeviceKPI__ts'],
+    ['fc_switch_device', 'source_StorageDeviceKPI', 'source_FCSwitchDevice_StorageDeviceKPI', false, 'storage_cpu_usage', 'cpuusage', 'source_StorageDeviceKPI__ts'],
     ['pon_device', 'source_PonDeviceKPI', 'source_EntPonElementAssociationPonDeviceKPI', false, 'pon_cpu_usage', 'cpuUsage', 'source_PonDeviceKPI__ts'],
   ];
   for (const [owner, entity, relation, reverse, measure, column, time] of cpuCases) {

@@ -82,7 +82,7 @@ try {
     assert.equal(result.element.fields.n.name, 'Int');
     plans++;
   }
-  const id = device.members.device_id;
+  const id = device.members.id;
   assert.ok(id);
   const type = id.type.kind === 'option' ? id.type.inner : id.type;
   const plan = transform(device, id, left => ({ kind: 'binary', op: '==', left, right: { kind: 'parameter', index: 0, type } }));

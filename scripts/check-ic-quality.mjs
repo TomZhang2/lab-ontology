@@ -44,7 +44,7 @@ for (const dataset of catalog.datasets) for (const field of dataset.fields) {
 
 const onu = {op:'Graph',root:'k',nodes:[{id:'k',entity:'onu_kpi'},{id:'u',entity:'pon_onu_role'},{id:'o',entity:'pon_olt_role'}],
   edges:[{relation:'onu_kpi_of_onu_role',from:'k',to:'u'},{relation:'pon_onu_parent_olt',from:'u',to:'o'}],
-  select:[{node:'o',dimension:'pon_olt_id'}],group_by_identity:['o'],measures:[{node:'k',measure:'onu_cpu'}],limit:500};
+  select:[{node:'o',dimension:'id'}],group_by_identity:['o'],measures:[{node:'k',measure:'onu_cpu'}],limit:500};
 try {
   if (baseline) await withKnowledgeRunner(baseline, async (_,request)=>{
     const before = await request('ic/transform',{intents:[onu]});
@@ -60,10 +60,10 @@ try {
     };
     const expected = db.prepare(`SELECT p.parentOltResId id,avg(k.cpuUsage) cpu FROM PonDeviceOnuKPI k
       JOIN EntPonElement p ON k.resId=p.id WHERE p.classification='ne.category.pon.onu' GROUP BY p.parentOltResId ORDER BY id`).all();
-    const actual = (await run(onu)).sort((a,b)=>a.o_pon_olt_id.localeCompare(b.o_pon_olt_id));
+    const actual = (await run(onu)).sort((a,b)=>a.o_id.localeCompare(b.o_id));
     assert.equal(actual.length,expected.length);
     for(let i=0;i<actual.length;i++){
-      assert.equal(actual[i].o_pon_olt_id,expected[i].id);assert(Math.abs(actual[i].k_onu_cpu-expected[i].cpu)<1e-9);
+      assert.equal(actual[i].o_id,expected[i].id);assert(Math.abs(actual[i].k_onu_cpu-expected[i].cpu)<1e-9);
     }
     // Taking the reverse one-to-many edge duplicates each ONU sample across siblings.
     const unsafe = {...onu,nodes:[...onu.nodes,{id:'sibling',entity:'pon_onu_role'}],
@@ -73,7 +73,7 @@ try {
     const portCount=db.prepare('SELECT count(*) n FROM EnterpriseNetworkLTP').get().n;
     const portQuery = {op:'Graph',root:'k',nodes:[{id:'k',entity:'interface_kpi'},{id:'p',entity:'port'},{id:'d',entity:'device'}],
       edges:[{relation:'interface_kpi_of_port',from:'k',to:'p'},{relation:'port_belongs_to_network_device',from:'p',to:'d'}],
-      select:[{node:'k',dimension:'interface_kpi_res_id'},{node:'p',dimension:'port_name'},{node:'d',dimension:'device_id'}],
+      select:[{node:'k',dimension:'interface_kpi_res_id'},{node:'p',dimension:'port_name'},{node:'d',dimension:'id'}],
       measures:[{node:'k',measure:'interface_tx'}],limit:500};
     const ports = await run(portQuery);
     assert.equal(ports.length,Math.min(portCount,500));

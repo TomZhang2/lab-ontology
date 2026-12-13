@@ -32,7 +32,7 @@ type IEntPonElement = struct {
     @m::column("createTime")
     @g::filterable_field_view("pon_create_ms_time", s::EpochMillis.type, "pon_create_ms")
     create_time: Option(s::EpochMillis),
-    @g::filterable("pon_id")
+    @g::filterable("id")
     id: PonElementById,
     @g::search("pon_name")
     @edsl::field_role(edsl::FieldRole::Appellation)
@@ -55,7 +55,7 @@ type IEntPonElement = struct {
     sn: Option(String),
     @m::column("manufacturer")
     @g::search("manufacturer")
-    raw_manufacturer: Option(String),
+    manufacturer: Option(String),
     @m::column("manufactureDate")
     @g::field_view(
         g::dimension_group("pon_device__manufactureDate_time", s::Date.type, True, g::time_filters),

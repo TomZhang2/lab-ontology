@@ -21,10 +21,10 @@ use ontology::quantity::{Ratio, Megabytes};
 type MeanPortCount = struct(count_quantity::MeanCount);
 @count_quantity::mean_result(MeanPortCount.type)
 type PortCount = struct(count_quantity::Count);
-@domain::subject("FcSwitch", "raw_id")
+@domain::subject("FcSwitch", "id")
 
 @g::dimensions(["unified_status"])
-@domain::dataset("source_FCSwitchDevice", "FCSwitchDevice", ["raw_id"])
+@domain::dataset("fc_switch_device", "FCSwitchDevice", ["id"])
 @domain::relations(relations)
 @domain::alternatives(alternatives)
 type FCSwitchDevice = struct {
@@ -66,7 +66,7 @@ type FCSwitchDevice = struct {
     raw_tenant_id: Option(domain::Reference(i::TenantById)),
     @m::column("id")
     @g::filterable("id")
-    raw_id: FcSwitchById,
+    id: FcSwitchById,
     @m::column("belongSeries")
     @g::search_field
     belong_series: Option(String),
@@ -91,7 +91,7 @@ type FCSwitchDevice = struct {
     total_capacity: Option(Megabytes),
     @m::column("manufacturer")
     @g::search("manufacturer")
-    raw_manufacturer: Option(String),
+    manufacturer: Option(String),
     @m::column("sn")
     @g::search_field
     sn: Option(String),
@@ -125,7 +125,7 @@ type FCSwitchDevice = struct {
     wwn: Option(String),
 };
 
-def subject: r::Endpoint = domain::endpoint(FCSwitchDevice.type, "raw_id");
+def subject: r::Endpoint = domain::endpoint(FCSwitchDevice.type, "id");
 def tenant: r::Endpoint = domain::endpoint(FCSwitchDevice.type, "raw_tenant_id");
 def parent_site: r::Endpoint = domain::endpoint(FCSwitchDevice.type, "raw_parent_res_id");
 def project_site: r::Endpoint = domain::endpoint(FCSwitchDevice.type, "raw_project_id");
