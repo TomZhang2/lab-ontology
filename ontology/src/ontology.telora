@@ -2993,6 +2993,18 @@ fn(ctx, payload, owner, source, spec) {
     })
 };
 
+pub def graph_identity_output: Fn(qb::BuildCtx, PreparedPayload, DimensionEntry, qb::Source) -> Option((qb::BuildCtx, qb::Expr, Array(qb::Join))) =
+fn(ctx, payload, dimension, source) {
+    let owner = payload.entities[dimension.entity].entity_type;
+    match resolved_identity_of(owner, dimension.id) {
+        Some(spec) => Some(graph_resolved_identity(ctx, payload, dimension.entity, source, spec)),
+        None => match unique_reference_of(owner, dimension.id) {
+            Some(spec) => Some(graph_unique_reference(ctx, payload, dimension, source, spec)),
+            None => None
+        }
+    }
+};
+
 def graph_unique_reference: Fn(qb::BuildCtx, PreparedPayload, DimensionEntry, qb::Source, UniqueReference) -> (qb::BuildCtx, qb::Expr, Array(qb::Join)) =
 fn(ctx, payload, dimension, source, spec) {
     let empty = qb::bind(ctx, qb::Val::None);
@@ -6249,14 +6261,11 @@ def lower_graph: Fn(qb::BuildCtx, PreparedPayload, GraphRequest) -> (qb::BuildCt
                         )
                     } else {
                         let entity = payload.entities[instance.entity];
-                        let (next, output, joins) = match resolved_identity_of(entity.entity_type, dimension.id) {
-                            Some(spec) => graph_resolved_identity(state.0, payload, instance.entity, instance.source, spec),
-                            None => match unique_reference_of(entity.entity_type, dimension.id) {
-                                Some(spec) => graph_unique_reference(state.0, payload, dimension, instance.source, spec),
-                                None => {
-                                    let value = dimension_output_with_context(state.0, payload, dimension);
-                                    (value.0, retarget_inner_expr(value.1, entity.alias, instance.source.alias), [])
-                                },
+                        let (next, output, joins) = match graph_identity_output(state.0, payload, dimension, instance.source) {
+                            Some(result) => result,
+                            None => {
+                                let value = dimension_output_with_context(state.0, payload, dimension);
+                                (value.0, retarget_inner_expr(value.1, entity.alias, instance.source.alias), [])
                             },
                         };
                         let projection = array::push(state.1,

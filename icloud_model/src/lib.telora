@@ -301,6 +301,18 @@ def link_sites: RelationPaths = {
     ]
 };
 
+def alarm_device_sites: RelationPaths = {
+    symbol: "ic::ALARM_MAIN_DEVICE_SITE", from: "current_alarm", to: "site",
+    description: "告警主设备在设备台账中的所属站点。覆盖网络、服务器、存储、PON 和光纤交换机。协作设备没有发布站点归属。与告警自身引用的站点独立。",
+    paths: [
+        ("ic::ALARM_MAIN_NETWORK_DEVICE", "ic::NETWORK_DEVICE_LOCATED_AT_SITE"),
+        ("ic::ALARM_MAIN_SERVER_DEVICE", "ic::SERVER_LOCATED_AT_SITE"),
+        ("ic::ALARM_MAIN_STORAGE_DEVICE", "ic::STORAGE_DEVICE_SITE"),
+        ("ic::ALARM_MAIN_PON_DEVICE", "ic::PON_DEVICE_BELONGS_TO_SITE"),
+        ("ic::ALARM_MAIN_FC_SWITCH", "ic::FC_SWITCH_BELONGS_TO_SITE")
+    ]
+};
+
 def virtual_subdatasets: Array(virtual::Subset) = [
     {
         dataset: "pon_olt_role",
@@ -472,7 +484,7 @@ def program: publication::Program = publication::stage_with_knowledge(
     [
         ("ontology.polymorphic_references", codec::encode(references)),
         ("ontology.abstract_dataset_unions", codec::encode([device_all,cpu_all])),
-        ("ontology.relation_paths", codec::encode([link_sites])),
+        ("ontology.relation_paths", codec::encode([link_sites, alarm_device_sites])),
         ("ontology.virtual_subdatasets", codec::encode(virtual_subdatasets))
     ],
     virtual_subdatasets

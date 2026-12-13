@@ -836,8 +836,8 @@ def row_predicate: Fn(
                 ()
             };
             let scoped = predicate_scope(payload, owner, source_alias(node.id));
-            let output = match edsl::resolved_identity_of(payload.entities[owner].entity_type, dimension.id) {
-                Some(spec) => edsl::graph_resolved_identity(ctx, payload, owner, scoped.entities[owner].source, spec),
+            let output = match edsl::graph_identity_output(ctx, payload, dimension, scoped.entities[owner].source) {
+                Some(result) => result,
                 None => {
                     let direct = edsl::dimension_output_with_context(ctx, scoped, dimension);
                     (direct.0, direct.1, [])

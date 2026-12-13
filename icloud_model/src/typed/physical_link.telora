@@ -96,9 +96,11 @@ type EnterprisePhysicalLink = struct {
     raw_alias: Option(String),
     @m::column("aEndME")
     @g::exact_field
+    @edsl::dimension_description("a_end_me", "源端网元本地 ID", "源端网元的本地标识。对应的网元名称见 physical_link_a_ne_name。")
     a_end_me: Option(String),
     @m::column("zEndME")
     @g::exact_field
+    @edsl::dimension_description("z_end_me", "目的端网元本地 ID", "目的端网元的本地标识。对应的网元名称见 physical_link_z_ne_name。")
     z_end_me: Option(String),
     @m::column("createTime")
     @g::filterable_field_view("utc_epoch", s::EpochMillis.type, "create_time")
