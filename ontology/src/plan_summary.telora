@@ -253,13 +253,13 @@ pub def column_origin_meet: Fn(ColumnOrigin, ColumnOrigin) -> ColumnOrigin = fn(
 
 pub type DialectFeature = enum {
     Pivot,
-    RelativeFilter
+    PartitionedRelativeFilter
 };
 
 pub def dialect_supports: Fn(typed::Dialect, DialectFeature) -> Bool = fn(dialect, feature) {
     match feature {
         DialectFeature::Pivot => dialect != typed::Dialect::Uql,
-        DialectFeature::RelativeFilter => dialect != typed::Dialect::Uql
+        DialectFeature::PartitionedRelativeFilter => dialect != typed::Dialect::Uql
     }
 };
 

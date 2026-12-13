@@ -2721,8 +2721,7 @@ fn(input, body, profile, dialect, published_types, quote) {
     let predicate = codec::decode@[Binary](operand).unwrap!();
     let left = codec::decode@[Output](predicate.left).unwrap!();
     let avg = codec::decode@[Call](predicate.right).unwrap!();
-    if !ps::dialect_supports(dialect, ps::DialectFeature::RelativeFilter) ||
-        predicate.kind != "binary" || left.kind != "output" || avg.kind != "call" ||
+    if predicate.kind != "binary" || left.kind != "output" || avg.kind != "call" ||
         avg.name != "avg" || array::length(avg.args) < 1 || array::length(avg.args) > 2 ||
         !array::any(profile.allowed_aggregates, fn(op) { op == qb::AggregateFunction::Avg }) {
         fail!("remote relative filter requires a comparison with avg of a projected numeric column", body)
@@ -2748,6 +2747,9 @@ fn(input, body, profile, dialect, published_types, quote) {
     let field = quote(a.name);
     let measure = quote(b.name);
     let partition = if array::length(avg.args) == 2 {
+        if !ps::dialect_supports(dialect, ps::DialectFeature::PartitionedRelativeFilter) {
+            fail!("UQL does not support remote relative filters with a partition key", body)
+        } else { () };
         let key = column(codec::decode@[Output](avg.args[1]).unwrap!());
         let name = quote(key.name);
         ` WHERE inner_rows.\{name} = outer_rows.\{name} OR (inner_rows.\{name} IS NULL AND outer_rows.\{name} IS NULL)`
