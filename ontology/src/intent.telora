@@ -1941,6 +1941,7 @@ def expression_nullable: Fn(edsl::PreparedPayload, qb::BuildCtx, qb::Plan, qb::E
     expr
 ) {
     match expr {
+        qb::Expr::Exists(_) => False,
         qb::Expr::Parameter(_) => False,
         qb::Expr::AllocatedBind(binding) => ctx.bindings[binding.index - 1] == qb::Val::None,
         qb::Expr::Column(ref) => {

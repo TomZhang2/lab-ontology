@@ -25,7 +25,7 @@ pub type Series = struct {
     columns: String, partition: String, ranking: String, rank: String,
     counts: String, extra: String, count: Int
 };
-pub type Relative = struct { field: String, op: String, measure: String, partition: String };
+pub type Relative = struct { field: String, op: String, measure: String, partition: String, keep_null: Bool };
 pub type Membership = struct { left: String, right: String, predicate: String, anti: Bool, independent: Bool };
 pub type RelPlan = enum {
     Project(Projection),
@@ -39,6 +39,7 @@ pub type RelPlan = enum {
     Partition(Series),
     RelativeFilter(Relative),
     Join(String),
+    InnerJoin(String),
     Membership(Membership),
     Union(Array(Int))
 };
@@ -56,8 +57,12 @@ pub def render: Fn(String, RelPlan) -> String = fn(input, op) {
         RelPlan::Skip(n) => `\{input} OFFSET \{n}`,
         RelPlan::Partition(p) =>
             `SELECT \{p.columns}\{p.extra} FROM (SELECT \{p.columns}, ROW_NUMBER() OVER (PARTITION BY \{p.partition} ORDER BY \{p.ranking}) AS \{p.rank}\{p.counts} FROM (\{input}) AS __dari_partition_input) AS __dari_partition WHERE \{p.rank} <= \{p.count}`,
-        RelPlan::RelativeFilter(r) =>
-            `SELECT * FROM (WITH __dari_relative_input AS (\{input}) SELECT * FROM __dari_relative_input AS outer_rows WHERE outer_rows.\{r.field} \{r.op} (SELECT AVG(inner_rows.\{r.measure}) FROM __dari_relative_input AS inner_rows\{r.partition})) AS __relative_result`,
+        RelPlan::RelativeFilter(r) => do {
+            let condition = `outer_rows.\{r.field} \{r.op} (SELECT AVG(inner_rows.\{r.measure}) FROM __dari_relative_input AS inner_rows\{r.partition})`;
+            let predicate = if r.keep_null { `COALESCE(\{condition}, TRUE)` } else { condition };
+            `SELECT * FROM (WITH __dari_relative_input AS (\{input}) SELECT * FROM __dari_relative_input AS outer_rows WHERE \{predicate}) AS __relative_result`
+        },
+        RelPlan::InnerJoin(predicate) => `SELECT l.*, r.* FROM (\{input}) AS l INNER JOIN __rel_1 AS r ON \{predicate}`,
         RelPlan::Join(predicate) => `SELECT l.*, r.* FROM (\{input}) AS l LEFT JOIN __rel_1 AS r ON \{predicate}`,
         RelPlan::Membership(m) => if m.independent {
             let operator = if m.anti { "NOT IN" } else { "IN" };

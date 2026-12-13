@@ -113,6 +113,7 @@ type Arguments = struct {
 
 pub def emit_expr: Fn(qb::Expr, RenderCtx) -> Emitted = fn(expr, ctx) {
     match expr {
+        qb::Expr::Exists(ex) => render_exists(ex, ctx),
         qb::Expr::Parameter(index) => if index >= 0 {
             {sql: `:__dari_\{index}`, ctx}
         } else {

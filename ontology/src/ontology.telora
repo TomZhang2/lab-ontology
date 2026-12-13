@@ -2550,6 +2550,7 @@ def instantiate_scope: Fn(qb::Expr, String, String, Int) -> qb::Expr = fn(
     offset
 ) {
     match expr {
+        qb::Expr::Exists(_) => fail!("cannot retarget an already correlated predicate"),
         qb::Expr::Parameter(_) => expr,
         qb::Expr::Column(column) => qb::Expr::Column(
             if column.source == previous {
@@ -3305,6 +3306,7 @@ def graph_any_of: Fn(
 
 def retarget_inner_expr: Fn(qb::Expr, String, String) -> qb::Expr = fn(expr, previous, fresh) {
     match expr {
+        qb::Expr::Exists(_) => fail!("cannot retarget an already correlated predicate"),
         qb::Expr::Parameter(_) => expr,
         qb::Expr::Column(column) => qb::Expr::Column(
             if column.source == previous {
@@ -4387,6 +4389,18 @@ def graph_guard_determined: Fn(PreparedRelationGuard, Bool, Fn(Int) -> Bool) -> 
         )
     }
 };
+def identity_determines_join: Fn(EntityEntry, RelationEntry, Bool) -> Bool = fn(entity, relation, forward) {
+    let known: Fn(Int) -> Bool = fn(index) {
+        entity.group_identity == None || graph_group_field(entity, index)
+    };
+    let stable = match relation.guard {
+        None => True,
+        Some(guard) => graph_guard_determined(guard, forward, known)
+    };
+    stable && graph_key_determined(relation.key, forward, known)
+};
+pub use self::{identity_determines_join};
+
 def graph_identity_determined: Fn(PreparedPayload, GraphRequest) -> Array(String) = fn(
     payload,
     request
@@ -4454,22 +4468,7 @@ def graph_identity_determined: Fn(PreparedPayload, GraphRequest) -> Array(String
                                     let entity = payload.entities[
                                         entity_by_id(payload, graph_node(request, source_id).entity)
                                     ];
-                                    let field_known: Fn(Int) -> Bool = fn(index) {
-                                        complete || graph_group_field(entity, index)
-                                    };
-                                    let stable_guard = match relation.guard {
-                                        None => True,
-                                        Some(guard) => graph_guard_determined(
-                                            guard,
-                                            forward,
-                                            field_known
-                                        )
-                                    };
-                                    if stable_guard && graph_key_determined(
-                                        relation.key,
-                                        forward,
-                                        field_known
-                                    ) {
+                                    if complete || identity_determines_join(entity, relation, forward) {
                                         array::push(known, target_id)
                                     } else {
                                         known

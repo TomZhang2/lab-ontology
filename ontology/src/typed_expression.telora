@@ -253,7 +253,7 @@ fn(operator, operands, subject, null_as_false) {
             let right = operands[1];
             let primitives = primitive_number(left.logical, left.storage) && primitive_number(right.logical, right.storage);
             if !primitives && (left.logical != right.logical || left.storage != right.storage || left.encoding != right.encoding) {
-                fail!("projected comparison requires operands of the same business type", subject)
+                fail!(`projected comparison requires operands of the same business type and encoding, got \{left.logical} and \{right.logical}`, subject)
             } else { () };
             let sql_op = filter_sql_operator(op, subject);
             `(\{left.plan} \{sql_op} \{right.plan})`

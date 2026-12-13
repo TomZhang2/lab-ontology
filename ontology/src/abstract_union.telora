@@ -7,10 +7,13 @@ pub type AbstractDatasetUnionMember = struct {
     fields: Array((String, String)),
     constants: Array((String, String))
 };
-pub type AbstractDatasetUnionRelationMember = struct { dataset: String, relation: Option(String), absent: Option(Bool) };
+pub type AbstractDatasetUnionRelationMember = struct { dataset: String, relation: Option(String), reversed: Bool, absent: Option(Bool) };
+pub type UnionCardinality = struct { from: String, to: String };
 pub type AbstractDatasetUnionRelation = struct {
     symbol: String,
     peer: String,
+    description: String,
+    cardinality: Option(UnionCardinality),
     members: Array(AbstractDatasetUnionRelationMember)
 };
 pub type AbstractDatasetUnion = struct {

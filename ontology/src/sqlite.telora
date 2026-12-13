@@ -205,6 +205,7 @@ def render_case_tail: Fn(Expr, BuildCtx) -> String = fn(expr, ctx) {
 
 def render_expr: Fn(Expr, BuildCtx) -> String = fn(expr, ctx) {
     match expr {
+        Expr::Exists(ex) => render_join_condition(JoinCondition::Exists(ex), ctx),
         Expr::Parameter(index) => if index >= 0 {
             `:__dari_\{index}`
         } else {

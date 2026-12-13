@@ -10,8 +10,8 @@ data peaks = query_remote! {
     let observed = linked |> filter(
         ((devices.pon_class == ic::PonClass::Olt) |> unwrap_or(False))
         && samples.ts >= start && samples.ts < end);
-    let alarmed = observed |> exists(ic::ALARM_MAIN_PON_DEVICE, alarms, devices,
-        ((alarms.alarm_name == "OLT 管理通道异常") |> unwrap_or(False)));
+    let alarmed = observed |> filter(exists(ic::ALARM_MAIN_PON_DEVICE, alarms, devices,
+        ((alarms.alarm_name == "OLT 管理通道异常") |> unwrap_or(False))));
     let days = alarmed |> group_by({
         olt: devices.pon_id,
         day: calendar_bucket(samples.ts, CalendarUnit::Day, ctx.tz)

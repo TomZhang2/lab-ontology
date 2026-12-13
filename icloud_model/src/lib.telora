@@ -231,8 +231,23 @@ def device_all: AbstractDatasetUnion = {
         }.ty!(AbstractDatasetUnionMember)
     }),
     relations: [{
+        symbol: "ic::DEVICE_ATTACHED_LINK",
+        peer: "physical_link",
+        description: "设备连接在物理链路的任一端，同一设备匹配多条链路时存在性筛选仍保留一行。", cardinality: Some({from: "Many0", to: "Many0"}.ty!(ontology::abstract_union::UnionCardinality)),
+        members: array::concat([array::map([
+            ("network_device", "ic::PHYSICAL_LINK_ATTACHED_DEVICE"),
+            ("server_device", "ic::PHYSICAL_LINK_ATTACHED_SERVER"),
+            ("storage_device", "ic::STORAGE_DEVICE_ATTACHED_LINK"),
+            ("source_FCSwitchDevice", "ic::FC_SWITCH_ATTACHED_LINK"),
+            ("pon_olt_role", "ic::PON_DEVICE_ATTACHED_LINK"),
+            ("pon_onu_role", "ic::PON_DEVICE_ATTACHED_LINK")
+        ], fn(entry) {
+            {dataset: entry.0, relation: Some(entry.1), reversed: True, absent: None}.ty!(AbstractDatasetUnionRelationMember)
+        }), [{dataset: "source_EntCollaborationElement", relation: None, reversed: False, absent: Some(True)}.ty!(AbstractDatasetUnionRelationMember)]])
+    }, {
         symbol: "ic::DEVICE_BELONGS_TO_SITE",
         peer: "site",
+        description: "设备所在站点。", cardinality: None,
         members: array::concat([array::map([
             ("network_device", "ic::NETWORK_DEVICE_LOCATED_AT_SITE"),
             ("server_device", "ic::SERVER_LOCATED_AT_SITE"),
@@ -240,10 +255,11 @@ def device_all: AbstractDatasetUnion = {
             ("source_FCSwitchDevice", "ic::FC_SWITCH_BELONGS_TO_SITE"),
             ("pon_olt_role", "ic::PON_OLT_BELONGS_TO_SITE"),
             ("pon_onu_role", "ic::PON_ONU_BELONGS_TO_SITE")
-        ], fn(entry) { {dataset: entry.0, relation: Some(entry.1), absent: None}.ty!(AbstractDatasetUnionRelationMember) }), [{dataset: "source_EntCollaborationElement", relation: None, absent: Some(True)}.ty!(AbstractDatasetUnionRelationMember)]])
+        ], fn(entry) { {dataset: entry.0, relation: Some(entry.1), reversed: False, absent: None}.ty!(AbstractDatasetUnionRelationMember) }), [{dataset: "source_EntCollaborationElement", relation: None, reversed: False, absent: Some(True)}.ty!(AbstractDatasetUnionRelationMember)]])
     }, {
         symbol: "ic::DEVICE_BELONGS_TO_TENANT",
         peer: "tenant",
+        description: "设备所属租户。", cardinality: None,
         members: array::map([
             ("network_device", "ic::NETWORK_DEVICE_BELONGS_TO_TENANT"),
             ("server_device", "ic::SERVER_BELONGS_TO_TENANT"),
@@ -252,7 +268,7 @@ def device_all: AbstractDatasetUnion = {
             ("pon_olt_role", "ic::PON_OLT_BELONGS_TO_TENANT"),
             ("pon_onu_role", "ic::PON_ONU_BELONGS_TO_TENANT"),
             ("source_EntCollaborationElement", "ic::COLLABORATION_DEVICE_BELONGS_TO_TENANT")
-        ], fn(entry) { {dataset: entry.0, relation: Some(entry.1), absent: None}.ty!(AbstractDatasetUnionRelationMember) })
+        ], fn(entry) { {dataset: entry.0, relation: Some(entry.1), reversed: False, absent: None}.ty!(AbstractDatasetUnionRelationMember) })
     }]
 };
 

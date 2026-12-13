@@ -200,7 +200,8 @@ type Connect = struct {
     from: String,
     to: String
 };
-type ExistsStep = struct { relation: String, from: String, to: String, predicate: Value, min_count: Option(Int), negated: Option(Bool), any_group: Option(String) };
+type ExistsRef = struct { kind: String, index: Int };
+type ExistsStep = struct { embedded: Option(Bool), relation: String, from: String, to: String, predicate: Value, min_count: Option(Int), negated: Option(Bool), any_group: Option(String) };
 type State = struct {
     required_edges: Array(edsl::GraphEdge),
     optional_edges: Array(edsl::GraphEdge),
@@ -366,8 +367,15 @@ def row_predicate: Fn(RowOperand, Value) -> typed::RowPredicate = fn(operand, su
     }
 };
 
-def source_filter: Fn(Value, Fn(Value) -> BoundMember, Array(typed::TypeRef)) -> RowOperand = fn(value, member, published_types) {
-    let expression = check_expression(Phase::Source, value, True, published_types, fn(body) { row_atom(body, member) },
+def source_filter: Fn(Value, Fn(Value) -> BoundMember, Array(typed::TypeRef), Array(typed::Existence)) -> RowOperand = fn(value, member, published_types, bindings) {
+    let expression = check_expression(Phase::Source, value, True, published_types, fn(body) {
+        if wire_kind(body) == "exists_ref" {
+            let i = codec::decode@[ExistsRef](body).unwrap!().index;
+            if i < 0 || i >= array::length(bindings) || match array::get(bindings,i) { Some(binding) => binding.embedded, None => None } != Some(True) {
+                fail!("unbound existence predicate", body)
+            } else { boolean_expression(RowOperand::Predicate(typed::RowPredicate::Exists(i)), False) }
+        } else { row_atom(body, member) }
+    },
         fn(operator, operands, subject, null_as_false) {
             let predicate = fn(operand: Int) { row_predicate(operands[operand].plan, subject) };
             match (operator, operands[0].plan) {
@@ -1159,7 +1167,7 @@ def check_leaf: Fn(
     let member = fn(value: Value) {
         if expression_kind(value) != "member" {
             fail!(
-                "model expression requires a direct member reference; prepare computed fields in query_remote!",
+                "model expression requires a direct member reference here",
                 value
             )
         } else {
@@ -1308,8 +1316,8 @@ def check_leaf: Fn(
                     anchor,
                     peer: peer_node,
                     edge: {relation: relation.id, from: spec.from, to: spec.to}.ty!(edsl::GraphEdge),
-                    predicate: row_predicate(source_filter(spec.predicate, member, published_types), spec.predicate), min_count: spec.min_count,
-                    negated: spec.negated == Some(True), any_group: spec.any_group
+                    predicate: row_predicate(source_filter(spec.predicate, member, published_types, [].ty!(Array(typed::Existence))), spec.predicate), min_count: spec.min_count,
+                    negated: spec.negated == Some(True), any_group: spec.any_group, embedded: spec.embedded
                 }.ty!(typed::Existence))}
             } else if step.kind == "group_by_identity" {
                 let group = codec::decode@[Group](step.body).unwrap!();
@@ -1334,7 +1342,7 @@ def check_leaf: Fn(
                 } else {
                     ()
                 };
-                match source_filter(step.body, member, published_types) {
+                match source_filter(step.body, member, published_types, state.existence) {
                     RowOperand::Having(threshold) => {
                         require_explicit_count(threshold.measure, step.body);
                         state <~ {predicate: array::push(state.predicate, threshold)}
@@ -2681,7 +2689,17 @@ fn(input, step, profile, dialect, quote) {
     }, counted)
 };
 
-def relative_predicate: Fn(Value) -> Bool = fn(value) {
+def relative_operand: Fn(Value) -> (Value, Bool) = fn(body) {
+    if wire_kind(body) == "call" {
+        let call = codec::decode@[Call](body).unwrap!();
+        if (call.name == "allow_none" || call.name == "deny_none") && array::length(call.args) == 1 {
+            (call.args[0], call.name == "allow_none")
+        } else { (body, False) }
+    } else { (body, False) }
+};
+
+def relative_predicate: Fn(Value) -> Bool = fn(body) {
+    let value = relative_operand(body).0;
     if wire_kind(value) != "binary" { False } else {
         let right = codec::decode@[Binary](value).unwrap!().right;
         wire_kind(right) == "call" && codec::decode@[Call](right).unwrap!().name == "avg"
@@ -2692,7 +2710,8 @@ def filter_relative: Fn(CheckedTemplate, Value, qb::PlanProfile, typed::Dialect,
 fn(input, body, profile, dialect, published_types, quote) {
     let columns = input.summary.columns;
     let input_sql = input.template.sql;
-    let predicate = codec::decode@[Binary](body).unwrap!();
+    let (operand, keep_null) = relative_operand(body);
+    let predicate = codec::decode@[Binary](operand).unwrap!();
     let left = codec::decode@[Output](predicate.left).unwrap!();
     let avg = codec::decode@[Call](predicate.right).unwrap!();
     if !ps::dialect_supports(dialect, ps::DialectFeature::RelativeFilter) ||
@@ -2729,7 +2748,7 @@ fn(input, body, profile, dialect, published_types, quote) {
     let next_summary = ps::infer_summary(ps::SummaryOp::Filter, [input.summary]);
     {
         template: input.template <~ {
-            sql: rel::render(input_sql, RelPlan::RelativeFilter({field, op, measure, partition}.ty!(rel::Relative))),
+            sql: rel::render(input_sql, RelPlan::RelativeFilter({field, op, measure, partition, keep_null}.ty!(rel::Relative))),
             order_clause: None,
             total_sql: None
         },
@@ -3165,9 +3184,21 @@ def finish_projected: Fn(
                         last_group: Some((group, proj_step)),
                         has_grouped: True
                     },
-                    None => if stage.has_partition_counts {
-                        fail!("truncate_per counts describe the selected rows. Use top_per before project", proj_step.body)
-                    } else { stage <~ {result: project_rows(result, proj_step, profile, published_types, quote)} }
+                    None => {
+                        let projected = project_rows(result, proj_step, profile, published_types, quote);
+                        if stage.has_partition_counts {
+                            let record = codec::decode@[Record](proj_step.body).unwrap!();
+                            if required != [] || !array::all(["partition_total_count", "partition_fetched_count"], fn(name) {
+                                array::any(record.fields, fn(field) {
+                                    field.name == name && wire_kind(field.value) == "output" &&
+                                        codec::decode@[Output](field.value).unwrap!().name == name
+                                })
+                            }) {
+                                fail!("truncate_per projection must preserve both partition counts and all selected rows", proj_step.body)
+                            } else { () }
+                        } else { () };
+                        stage <~ {result: projected}
+                    }
                 };
                 next <~ {result: require_present(next.result, required, quote)}
             },
@@ -3349,35 +3380,39 @@ fn(left, right, step, receipt, dialect, quote) {
     let predicate = string::join(array::map(spec.keys, fn(key) {
         let a = field(left.summary.columns, key.left);
         let b = field(right.summary.columns, key.right);
-        if a.nullable || b.nullable || a.logical != b.logical || a.storage != b.storage ||
+        if (a.nullable && spec.mode != "expand" && spec.mode != "expand_optional") || b.nullable || a.logical != b.logical || a.storage != b.storage ||
             a.wire_encoding != b.wire_encoding {
             fail!("identity join requires nonnullable keys with the same business type and encoding", step.body)
         } else { () };
         `l.\{quote(a.name)} = r.\{quote(b.name)}`
     }), " AND ");
-    let left_join = spec.mode == "left_join";
-    if left_join {
+    let left_join = spec.mode == "left_join" || spec.mode == "expand_optional";
+    let expand = spec.mode == "expand" || spec.mode == "expand_optional";
+    let inner_join = spec.mode == "inner_join";
+    if left_join || inner_join || expand {
         let right_keys = array::map(spec.keys, fn(key) { key.right });
         let unique = ps::key_proof_covers(
             right.summary.key_proof,
             right.summary.row_bound,
             right_keys
         );
-        if !unique {
-            fail!(`left_join requires a proven unique right key on [\{string::join(right_keys, ", ")}]. Group the right input by these keys and project them with the aggregate.`, step.body)
+        if !expand && !unique {
+            fail!(`\{spec.mode} requires a proven unique right key on [\{string::join(right_keys, ", ")}]. Group the right input by these keys and project them with the aggregate.`, step.body)
         } else { () };
         if array::any(right.summary.columns, fn(column) {
             array::any(left.summary.columns, fn(other) { other.name == column.name })
-        }) { fail!("left_join requires distinct left and right projection names", step.body) } else { () }
+        }) { fail!(`\{spec.mode} requires distinct left and right projection names`, step.body) } else { () }
     } else if spec.mode != "semi_join" && spec.mode != "anti_join" {
         fail!("unsupported identity join mode", step.body)
     } else { () };
     let lhs = string::join(array::map(spec.keys, fn(key) { `l.\{quote(key.left)}` }), ", ");
     let rhs = string::join(array::map(spec.keys, fn(key) { `r.\{quote(key.right)}` }), ", ");
-    let sql = rel::join(dialect, left_join, spec.mode == "anti_join", predicate, lhs, rhs);
+    let sql = if inner_join || (expand && !left_join) {
+        rel::render("SELECT * FROM __rel_0", RelPlan::InnerJoin(predicate))
+    } else { rel::join(dialect, left_join, spec.mode == "anti_join", predicate, lhs, rhs) };
     let summary = ps::infer_summary(
         ps::SummaryOp::IdentityJoin({
-            left_join,
+            left_join, inner_join, expand,
             matched_keys: if spec.mode == "anti_join" { [] } else { array::map(spec.keys, fn(key) { key.left }) },
             right_keys: array::map(spec.keys, fn(key) { key.right }),
             right_columns: right.summary.columns
@@ -3610,7 +3645,7 @@ def check_plan_internal: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(
                     consumedStepIds: array::map(request.steps, fn(step) { step.id })}.ty!(Receipt);
                 let initial = if joining {
                     let spec = codec::decode@[IdentityJoin](step.body).unwrap!();
-                    let required = if spec.mode == "left_join" { qb::Operator::Join } else { qb::Operator::Exists };
+                    let required = if spec.mode == "inner_join" || spec.mode == "left_join" || spec.mode == "expand" || spec.mode == "expand_optional" { qb::Operator::Join } else { qb::Operator::Exists };
                     if !array::any(payload.profile.allowed_operators, fn(op) { op == required }) {
                         fail!("model query profile does not allow this identity join", step.body)
                     } else { () };

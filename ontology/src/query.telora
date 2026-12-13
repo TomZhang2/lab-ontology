@@ -84,6 +84,7 @@ type ScalarCall = struct {
 };
 
 type Expr = enum {
+    Exists(Exists),
     Parameter(Int),
     Column(ColumnRef),
     AllocatedBind(AllocatedBinding),
@@ -744,6 +745,7 @@ def ops_union: Fn(Array(Operator), Array(Operator)) -> Array(Operator) = fn(left
 def expr_operators: Fn(Expr) -> Array(Operator) = fn(expr) {
     match expr {
         Expr::Column(_) => [Operator::Column],
+        Expr::Exists(ex) => exists_operators([ex]),
         Expr::Parameter(_) => [Operator::Bind],
         Expr::AllocatedBind(_) => [Operator::Bind],
         Expr::Scalar(call) => {
@@ -1241,6 +1243,7 @@ def scalar_call_valid: Fn(ScalarFunction, Array(Expr)) -> Bool = fn(function, ar
 def expr_valid: Fn(Expr, Array(String)) -> Bool = fn(expr, aliases) {
     match expr {
         Expr::Column(ref) => is_sql_identifier(ref.column) && known_alias(aliases, ref.source),
+        Expr::Exists(ex) => exists_structure_ok(ex, aliases),
         Expr::Parameter(index) => index >= 0,
         Expr::AllocatedBind(binding) => binding.index > 0,
         Expr::Scalar(call) => array::all(
@@ -1324,6 +1327,7 @@ def latest_calls: Fn(Plan) -> Array(AggregateCall) = fn(plan) {
 def expr_uses_sample: Fn(Expr, String) -> Bool = fn(expr, source) {
     match expr {
         Expr::Column(ref) => ref.source == source,
+        Expr::Exists(_) => False,
         Expr::Parameter(index) => index >= 0,
         Expr::AllocatedBind(_) => True,
         Expr::Scalar(call) => array::all(
@@ -2445,6 +2449,7 @@ def expr_derived_cols_ok: Fn(Expr, String, Array(String)) -> Bool = fn(expr, ali
         } else {
             True
         },
+        Expr::Exists(_) => False,
         Expr::Parameter(index) => index >= 0,
         Expr::AllocatedBind(_) => True,
         Expr::Scalar(call) => array::all(
@@ -2937,6 +2942,7 @@ def expr_subqueries: Fn(Expr) -> Array(ScalarSubquery) = fn(expr) {
             let empty: Array(ScalarSubquery) = [];
             empty
         },
+        Expr::Exists(_) => [],
         Expr::Parameter(_) => [],
         Expr::AllocatedBind(_) => [],
     }
@@ -3420,6 +3426,7 @@ def operator_allowed: Fn(Operator, Array(Operator)) -> Bool = fn(op, allowed) {
 def expr_scalars_ok: Fn(Expr, Array(ScalarFunction)) -> Bool = fn(expr, allowed) {
     match expr {
         Expr::Column(_) => True,
+        Expr::Exists(ex) => exists_body_scalars_ok(ex, allowed),
         Expr::Parameter(index) => index >= 0,
         Expr::AllocatedBind(_) => True,
         Expr::Scalar(call) => {
@@ -3556,6 +3563,7 @@ def aggregate_profile_accepts: Fn(AggregateCall, PlanProfile) -> Bool = fn(call,
 def expr_profile_accepts: Fn(Expr, PlanProfile) -> Bool = fn(expr, profile) {
     match expr {
         Expr::Column(_) => operator_allowed(Operator::Column, profile.allowed_operators),
+        Expr::Exists(ex) => exists_body_aggregates_ok(ex, profile.allowed_aggregates) && (profile.allow_distinct || exists_body_distinct_ok(ex)) && exists_body_scalars_ok(ex, profile.allowed_scalars) && array::all(exists_operators([ex]), fn(op) { operator_allowed(op, profile.allowed_operators) }),
         Expr::Parameter(_) => operator_allowed(Operator::Bind, profile.allowed_operators),
         Expr::AllocatedBind(_) => operator_allowed(Operator::Bind, profile.allowed_operators),
         Expr::Scalar(call) => operator_allowed(Operator::Scalar, profile.allowed_operators) && array::any(

@@ -56,6 +56,8 @@ type Relation = struct {
     from: String,
     to: String,
     inherited_from: Option(String),
+    fromIdentityDeterminesJoin: Bool,
+    toIdentityDeterminesJoin: Bool,
     fromCardinality: edsl::Cardinality,
     toCardinality: edsl::Cardinality
 };
@@ -69,6 +71,8 @@ def relation_symbols: Fn(edsl::PreparedPayload, String) -> Array(Relation) = fn(
                 from: payload.entities[r.from].id,
                 to: payload.entities[r.to].id,
                 inherited_from: None,
+                fromIdentityDeterminesJoin: edsl::identity_determines_join(payload.entities[r.from], r, True),
+                toIdentityDeterminesJoin: edsl::identity_determines_join(payload.entities[r.to], r, False),
                 fromCardinality: r.cardinality.from,
                 toCardinality: r.cardinality.to
             }.ty!(Relation)
@@ -128,6 +132,7 @@ type BooleanPredicate = struct {
     right: RowPredicate
 };
 type RowPredicate = enum {
+    Exists(Int),
     BoolParameter(Int),
     Comparison(ComparisonPredicate),
     CompareDimensions(DimensionComparison),
@@ -138,7 +143,7 @@ type RowPredicate = enum {
     Or(BooleanPredicate),
     Not(RowPredicate),
 };
-type Existence = struct { anchor: String, peer: edsl::GraphNode, edge: edsl::GraphEdge, predicate: RowPredicate, min_count: Option(Int), negated: Bool, any_group: Option(String) };
+type Existence = struct { anchor: String, peer: edsl::GraphNode, edge: edsl::GraphEdge, predicate: RowPredicate, min_count: Option(Int), negated: Bool, any_group: Option(String), embedded: Option(Bool) };
 type PartitionTerm = struct { direction: qb::Ordering, column: String };
 type Partition = struct { keys: Array(String), terms: Array(PartitionTerm), count: Int, count_rows: Option(Bool) };
 type Request = struct {
@@ -669,6 +674,7 @@ def row_predicate: Fn(
     RowPredicate
 ) -> (qb::BuildCtx, qb::Expr) = fn(payload, nodes, catalog, ctx, plan, source_alias, value) {
     match value {
+        RowPredicate::Exists(index) => (ctx, qb::Expr::Exists(plan.exists[index])),
         RowPredicate::BoolParameter(index) => (ctx, qb::Expr::Parameter(index)),
         RowPredicate::Default(expression) => {
             let inner = row_predicate(payload, nodes, catalog, ctx, plan, source_alias, expression.value);
@@ -1176,6 +1182,16 @@ pub def check_type_with_result_encoding: Fn(edsl::PreparedPayload, Array(Dataset
             }
         }
     );
+    # Embedded correlations have moved into the Boolean tree. Keep only the
+    # standalone constraints and any additional graph-generated conditions.
+    let ast = match ast.plan {
+        qb::QueryPlan::Rows(plan) => ast <~ {plan: qb::QueryPlan::Rows(qb::validate(plan <~ {
+            exists: array::flat_map(array::enumerate(plan.exists), fn(pair) {
+                if match array::get(existence, pair.0) { Some(spec) => spec.embedded, None => None } == Some(True) { [] } else { [pair.1] }
+            })
+        }, payload.profile))},
+        _ => ast
+    };
     let ast = match request.partition {
         None => ast,
         Some(spec) => {

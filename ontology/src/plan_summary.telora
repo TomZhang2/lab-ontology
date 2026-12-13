@@ -314,6 +314,8 @@ pub type GroupProjectSummary = struct {
 };
 
 pub type IdentityJoinSummary = struct {
+    inner_join: Bool,
+    expand: Bool,
     left_join: Bool,
     matched_keys: Array(String),
     right_keys: Array(String),
@@ -536,7 +538,24 @@ pub def infer_summary: Fn(SummaryOp, Array(PlanSummary)) -> PlanSummary = fn(op,
                 let guards = if spec.left_join { spec.right_keys } else { [] };
                 Some({keys: array::concat([spec.matched_keys, guards]), guards, bound: inputs[1].row_bound}.ty!(MatchBound))
             };
-            if spec.left_join {
+            if spec.expand {
+                # A ranked row can have zero or many matching descendants.
+                left <~ {
+                    root_multiplied: True, ordered: False, row_bound: RowBound::Unbounded,
+                    key_proof: KeyProof::Unknown, branch_domains: None, match_bound: None,
+                    single_source: False, root_dataset: None, cast_target: None,
+                    columns: array::concat([left.columns, array::map(spec.right_columns, fn(c) { c <~ {nullable: spec.left_join || c.nullable} })])
+                }
+            } else if spec.inner_join {
+                left <~ {
+                    ordered: False, branch_domains: None,
+                    columns: array::concat([left.columns, spec.right_columns]),
+                    match_bound: Some({
+                        keys: array::concat([spec.matched_keys, spec.right_keys]),
+                        guards: [], bound: inputs[1].row_bound
+                    }.ty!(MatchBound))
+                }
+            } else if spec.left_join {
                 let appended = array::map(spec.right_columns, fn(c) { c <~ {nullable: True} });
                 left <~ {
                     match_bound,
