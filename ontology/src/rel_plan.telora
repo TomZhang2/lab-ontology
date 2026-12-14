@@ -1,4 +1,5 @@
-# 组合计划只接收已检查的列、表达式和有界整数。物理输入按拓扑序在当前查询作用域声明。
+# 组合计划只接收已检查的列、表达式和有界整数。物理输入按拓扑序平铺于顶层 WITH 列表。
+# 拍平后不再存在同名嵌套 WITH，SQLite 把 UNION ALL 分支识别为外层 CTE 自引用的问题随之消失。
 use std::array as array;
 use std::string as string;
 use std::value::{Value};
@@ -94,6 +95,17 @@ pub def project: Fn(String, String, String) -> String = fn(input, fields, alias)
 };
 
 pub def ranked_input: Fn(String) -> String = fn(scope) { `SELECT * FROM \{input_name(scope, 0)}` };
+
+# 纯引用语句（无任何用户文本）：尾部合并可直接展开，无需再包一层派生表。
+pub def plain_reference: Fn(String) -> Option(String) = fn(sql) {
+    let marker = "SELECT * FROM __rel_";
+    if !string::starts_with(sql, marker) { None } else {
+        let rest = string::replace(sql, marker, "");
+        let parts = string::split(rest, "_");
+        let valid = array::all(parts, fn(p) { match string::parse@[Int](p) { Ok(_) => True, Err(_) => False } });
+        if valid { Some(`__rel_\{rest}`) } else { None }
+    }
+};
 
 pub def lookup: Fn(String, String, String) -> String = fn(tag, peer, identity) {
     `WHEN '\{tag}' THEN (SELECT peer.label FROM \{peer} AS peer WHERE peer.identity = ranked.\{identity})`

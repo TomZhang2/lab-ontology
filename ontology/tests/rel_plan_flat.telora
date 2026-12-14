@@ -1,0 +1,268 @@
+use ontology::semantic as s;
+use ontology::ontology as edsl;
+use ontology::publication as p;
+use ontology::query as q;
+use ontology::groups as g;
+use ontology::typed_query;
+use ontology::rel_plan as rel;
+use std::test;
+use std::array;
+use std::codec;
+use std::json;
+use std::string;
+use std::dict;
+use std::value::{Value};
+
+# ---------- Part 1: rel::inputs 将子片段提升为顶层平铺 WITH 列表 ----------
+
+def frag: Fn(String) -> rel::Fragment = fn(sql) {
+    {sql: sql, bindings: None}.ty!(rel::Fragment)
+};
+def bound_frag: Fn(String, String) -> rel::Fragment = fn(sql, tag) {
+    {sql: sql, bindings: Some(codec::encode(tag))}.ty!(rel::Fragment)
+};
+def joined: Fn(Array(rel::Fragment)) -> String = fn(frags) {
+    string::join(array::map(frags, fn(f) { f.sql }), "")
+};
+def bound_tags: Fn(Array(rel::Fragment)) -> Array(Value) = fn(frags) {
+    array::flat_map(frags, fn(f) {
+        match f.bindings {
+            Some(v) => [v],
+            None => []
+        }
+    })
+};
+
+# 子片段提升到顶层 WITH 逗号列表：名字沿用作用域路径，输入名由 scope 派生。
+pub def inputs_hoists_children_to_flat_with_list: test::Test = test::should_ok(fn() {
+    let sources = [
+        {
+            prefix: Some([frag("WITH "), frag("__rel_0_0 AS ("), frag("SELECT 1"), frag(") ")]),
+            statement: frag("SELECT x FROM __rel_0_0")
+        }.ty!(rel::Input),
+        {
+            prefix: None,
+            statement: frag("SELECT 2")
+        }.ty!(rel::Input)
+    ];
+    let sql = joined(rel::inputs("__rel", sources));
+    if array::length(string::split(sql, "WITH")) == 2 &&
+        string::contains(sql, "__rel_0_0 AS (SELECT 1") &&
+        string::contains(sql, "__rel_0 AS (SELECT x FROM __rel_0_0") &&
+        string::contains(sql, "__rel_1 AS (SELECT 2") &&
+        !string::contains(sql, "AS (WITH") {
+        ()
+    } else {
+        fail!(sql)
+    }
+});
+
+# 子计划自带多个 WITH 条目时全部并入同一顶层逗号列表。
+pub def inputs_flattens_multi_entry_child_prefixes: test::Test = test::should_ok(fn() {
+    let sources = [
+        {
+            prefix: Some([
+                frag("WITH "),
+                frag("__rel_0_0 AS ("),
+                frag("SELECT a FROM __rel_0_0"),
+                frag(") "),
+                frag(", "),
+                frag("__rel_0_1 AS ("),
+                frag("SELECT z FROM __rel_0_1"),
+                frag(") ")
+            ]),
+            statement: frag("SELECT c FROM __rel_0_0 JOIN __rel_0_1")
+        }.ty!(rel::Input)
+    ];
+    let sql = joined(rel::inputs("__rel", sources));
+    if array::length(string::split(sql, "WITH")) == 2 &&
+        string::contains(sql, "WITH __rel_0_0 AS (SELECT a FROM __rel_0_0") &&
+        string::contains(sql, ", __rel_0_1 AS (SELECT z FROM __rel_0_1") &&
+        string::contains(sql, "__rel_0 AS (SELECT c FROM __rel_0_0 JOIN __rel_0_1") &&
+        !string::contains(sql, "AS (WITH") {
+        ()
+    } else {
+        fail!(sql)
+    }
+});
+
+# 提升不改变带绑定片段的相对顺序：子片段先于外层语句。
+pub def inputs_preserves_binding_order: test::Test = test::should_ok(fn() {
+    let sources = [
+        {
+            prefix: Some([frag("WITH "), frag("__rel_0_0 AS ("), bound_frag("SELECT ?", "a"), frag(") ")]),
+            statement: bound_frag("SELECT x FROM __rel_0_0 WHERE y = ?", "b")
+        }.ty!(rel::Input),
+        {
+            prefix: None,
+            statement: frag("SELECT 2")
+        }.ty!(rel::Input)
+    ];
+    let frags = rel::inputs("__rel", sources);
+    let tags = bound_tags(frags);
+    if array::length(tags) == 2 &&
+        tags[0] == codec::encode("a") &&
+        tags[1] == codec::encode("b") {
+        ()
+    } else {
+        fail!(joined(frags))
+    }
+});
+
+# 兄弟输入各自子计划的作用域名字互不冲突，也不与父层输入名碰撞。
+pub def inputs_assigns_distinct_scoped_names_per_sibling: test::Test = test::should_ok(fn() {
+    let sources = [
+        {
+            prefix: Some([frag("WITH "), frag("__rel_0_0 AS ("), frag("SELECT p"), frag(") ")]),
+            statement: frag("SELECT x FROM __rel_0_0")
+        }.ty!(rel::Input),
+        {
+            prefix: Some([frag("WITH "), frag("__rel_1_0 AS ("), frag("SELECT q"), frag(") ")]),
+            statement: frag("SELECT y FROM __rel_1_0")
+        }.ty!(rel::Input)
+    ];
+    let sql = joined(rel::inputs("__rel", sources));
+    if array::length(string::split(sql, "WITH")) == 2 &&
+        string::contains(sql, "__rel_0_0 AS (SELECT p") &&
+        string::contains(sql, "__rel_0 AS (SELECT x FROM __rel_0_0") &&
+        string::contains(sql, "__rel_1_0 AS (SELECT q") &&
+        string::contains(sql, "__rel_1 AS (SELECT y FROM __rel_1_0") &&
+        !string::contains(sql, "AS (WITH") {
+        ()
+    } else {
+        fail!(sql)
+    }
+});
+
+# ---------- Part 2: regroup 组合产物平铺，尾部合并单层 ----------
+
+@s::dataset("flat_metric_item", "flat_metric_items", ["id"])
+type FlatMetricItem = struct {
+    @g::exact("id")
+    id: String,
+    @g::exact("site_name")
+    site_name: String,
+    @g::exact("cpu_val")
+    cpu_val: Int,
+    @g::exact("region")
+    region: Option(String)
+};
+
+def flat_profile: q::PlanProfile = {
+    allowed_operators: [
+        q::Operator::Group, q::Operator::Aggregate,
+        q::Operator::Source,
+        q::Operator::Column,
+        q::Operator::Project,
+        q::Operator::Order,
+        q::Operator::Limit,
+        q::Operator::Bind,
+        q::Operator::Scalar,
+        q::Operator::Filter
+    ],
+    allowed_join_kinds: [],
+    allowed_aggregates: [q::AggregateFunction::Count, q::AggregateFunction::Sum],
+    allowed_scalars: [
+        q::ScalarFunction::Eq,
+        q::ScalarFunction::IsNotNull,
+        q::ScalarFunction::And,
+        q::ScalarFunction::Or
+    ],
+    allow_distinct: False
+};
+def flat_payload: edsl::PreparedPayload = s::payload("rel-plan-flat-metric", [FlatMetricItem.type], flat_profile);
+def flat_aliases: Array((String, typed_query::TypeRef)) = [];
+def flat_program: p::Program = p::prepare(flat_payload, "lab", flat_aliases);
+
+def parse: Fn(String) -> Value = fn(text) {
+    json::parse(text).unwrap!()
+};
+type Request = struct { method: String, input: Value };
+def request: Fn(String, Value) -> Value = fn(method, input) {
+    codec::encode({method, input}.ty!(Request))
+};
+def sql_text: Fn(Value) -> String = fn(checked) {
+    match checked {
+        Value::Object(fields) => match dict::get(fields, "sql") {
+            Some(Value::String(text)) => text,
+            _ => fail!("expected sql text")
+        },
+        _ => fail!("expected object")
+    }
+};
+def prefix_text: Fn(Value) -> String = fn(checked) {
+    match checked {
+        Value::Object(fields) => match dict::get(fields, "prefix") {
+            Some(Value::Array(parts)) => string::join(array::map(parts, sql_text), ""),
+            _ => fail!("expected regroup prefix")
+        },
+        _ => fail!("expected checked SQL")
+    }
+};
+def total_text: Fn(Value) -> String = fn(checked) {
+    match checked {
+        Value::Object(fields) => match dict::get(fields, "total_sql") {
+            Some(Value::String(text)) => text,
+            _ => fail!("expected total SQL")
+        },
+        _ => fail!("expected object")
+    }
+};
+def flat_member: Fn(String) -> String = fn(id) {
+    let contract = codec::decode@[p::Contract](flat_program.contract).unwrap!();
+    match array::find(contract.datasets[0].members, fn(m) { m.id == id }) {
+        Some(m) => m.symbol,
+        None => fail!("missing flat member", id)
+    }
+};
+
+# regroup 组合：前缀平铺单 WITH 列表；过滤+排序+限量合并为单层尾部，ORDER BY 只渲染一遍。
+pub def regroup_compose_renders_flat_with_and_single_tail: test::Test = test::should_ok(fn() {
+    let key_member = flat_member("site_name");
+    let val_member = flat_member("cpu_val");
+    let branch = `{"source":{"kind":"scan","root":"m","nodes":[{"id":"m","dataset":"lab::flat_metric_item"}]},"steps":[{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"k","value":{"kind":"member","node":"m","member":"\{key_member}"}},{"name":"v","value":{"kind":"member","node":"m","member":"\{val_member}"}}]}}]}`;
+    let intent = parse(`{"dialect":"Uql","intent":{"source":{"kind":"regroup","inputs":[\{branch}]},"steps":[{"id":"g","kind":"group_by","body":{"kind":"record","fields":[{"name":"k","value":{"kind":"output","name":"k"}}]}},{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"site","value":{"kind":"output","name":"k"}},{"name":"avg_cpu","value":{"kind":"call","name":"sum","args":[{"kind":"output","name":"v"}]}}]}},{"id":"f","kind":"filter","body":{"kind":"call","name":"is_some","args":[{"kind":"output","name":"avg_cpu"}]}},{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"site"}}]}},{"id":"t","kind":"take","body":{"count":5}}]}}`);
+    let checked = p::dispatch(flat_program, request("transform", intent));
+    let prefix = prefix_text(checked);
+    let sql = sql_text(checked);
+    let total = total_text(checked);
+    if array::length(string::split(prefix, "WITH")) == 2 &&
+        !string::contains(prefix, "AS (WITH") &&
+        string::contains(sql, "AS __dari_tail WHERE") &&
+        array::length(string::split(sql, "ORDER BY")) == 2 &&
+        !string::contains(sql, "__dari_filtered") &&
+        !string::contains(sql, "__dari_ordered") &&
+        !string::contains(sql, "__dari_limited") &&
+        string::contains(sql, "IS NOT NULL") &&
+        string::ends_with(sql, "LIMIT 5") &&
+        string::contains(total, "IS NOT NULL") &&
+        !string::contains(total, "ORDER BY") {
+        ()
+    } else {
+        fail!(`\{prefix} || \{sql} || \{total}`)
+    }
+});
+
+# 单分支组合的最终语句是 __rel_N 纯引用：尾部合并后不引入任何包装层。
+pub def single_branch_tail_flushes_without_wrapper: test::Test = test::should_ok(fn() {
+    let key_member = flat_member("site_name");
+    let region_member = flat_member("region");
+    let branch = `{"source":{"kind":"scan","root":"m","nodes":[{"id":"m","dataset":"lab::flat_metric_item"}]},"steps":[{"id":"p","kind":"project","body":{"kind":"record","fields":[{"name":"k","value":{"kind":"member","node":"m","member":"\{key_member}"}},{"name":"r","value":{"kind":"member","node":"m","member":"\{region_member}"}}]}}]}`;
+    let intent = parse(`{"dialect":"Uql","intent":{"source":{"kind":"regroup","inputs":[\{branch}]},"steps":[{"id":"f","kind":"filter","body":{"kind":"call","name":"is_some","args":[{"kind":"output","name":"r"}]}},{"id":"o","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"k"}}]}},{"id":"t","kind":"take","body":{"count":5}}]}}`);
+    let checked = p::dispatch(flat_program, request("transform", intent));
+    let prefix = prefix_text(checked);
+    let sql = sql_text(checked);
+    if array::length(string::split(prefix, "WITH")) == 2 &&
+        string::starts_with(sql, "SELECT * FROM __rel_0 WHERE") &&
+        array::length(string::split(sql, "ORDER BY")) == 2 &&
+        !string::contains(sql, "__dari_tail") &&
+        !string::contains(sql, "__dari_filtered") &&
+        !string::contains(sql, "__dari_ordered") &&
+        !string::contains(sql, "__dari_limited") &&
+        string::contains(sql, "IS NOT NULL") &&
+        string::ends_with(sql, "LIMIT 5") {
+        ()
+    } else {
+        fail!(`\{prefix} || \{sql}`)
+    }
+});

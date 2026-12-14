@@ -3516,16 +3516,46 @@ type ProjectedStage = struct {
     last_group: Option((Step, Step)),
     pivot: Option(Step),
     has_grouped: Bool,
-    materialized_order_input: Option(String)
+    materialized_order_input: Option(String),
+    pending_where: Option(String),
+    tail_order: Option(String)
 };
 
-def limit_projected: Fn(UnionTemplate, Option(String), Int) -> String = fn(template, materialized_order_input, limit) {
-    match materialized_order_input {
-        Some(_) => `\{template.sql} LIMIT \{limit}`,
-        None => {
-            let order = match template.order_clause { Some(clause) => ` ORDER BY \{clause}`, None => "" };
-            rel::render(template.sql, RelPlan::Limit({order, count: limit}.ty!(rel::Selection)))
-        },
+def bake_where: Fn(String, Option(String)) -> String = fn(base, pending) {
+    match pending {
+        None => base,
+        Some(predicate) => match rel::plain_reference(base) {
+            Some(name) => `SELECT * FROM \{name} WHERE \{predicate}`,
+            None => `SELECT * FROM (\{base}) AS __dari_tail WHERE \{predicate}`
+        }
+    }
+};
+
+# 尾部的过滤、排序与限量合并为最终 SELECT；纯输入引用直接展开，不再逐算子包装。
+# 返回的第二个元素是不含 ORDER BY 与 LIMIT 的计数基底，供 total_sql 使用。
+def flush_tail: Fn(ProjectedStage, Option(Int)) -> (ProjectedStage, String) = fn(stage, limit) {
+    let base = stage.result.template.sql;
+    let idle = stage.pending_where == None && stage.tail_order == None;
+    if idle && limit == None {
+        (stage, base)
+    } else {
+        let where_part = match stage.pending_where { Some(p) => ` WHERE \{p}`, None => "" };
+        let order_part = match stage.tail_order { Some(c) => ` ORDER BY \{c}`, None => "" };
+        let limit_part = match limit { Some(n) => ` LIMIT \{n}`, None => "" };
+        let sql = if idle { `\{base}\{limit_part}` } else {
+            match rel::plain_reference(base) {
+                Some(name) => `SELECT * FROM \{name}\{where_part}\{order_part}\{limit_part}`,
+                None => `SELECT * FROM (\{base}) AS __dari_tail\{where_part}\{order_part}\{limit_part}`
+            }
+        };
+        let count_sql = if idle { base } else {
+            match rel::plain_reference(base) {
+                Some(name) => `SELECT * FROM \{name}\{where_part}`,
+                None => `SELECT * FROM (\{base}) AS __dari_tail\{where_part}`
+            }
+        };
+        let cleared = stage <~ {pending_where: None, tail_order: None};
+        (cleared <~ {result: cleared.result <~ {template: cleared.result.template <~ {sql}}}, count_sql)
     }
 };
 
@@ -3534,7 +3564,7 @@ def finish_projected: Fn(
 ) -> ProjectedStage = fn(scope, input, steps, profile, dialect, published_types, quote, catalog, casts) {
     let explicit_nulls = dialect != typed::Dialect::Sqlite;
     let initial: ProjectedStage = {result: input, partition: None, has_partition_counts: False, ranked_order: None, materialized_order_input: None, terminal: False,
-        pending_group: None, last_group: None, pivot: None, has_grouped: False};
+        pending_group: None, last_group: None, pivot: None, has_grouped: False, pending_where: None, tail_order: None};
     let state = array::fold(array::enumerate(steps), initial, fn(previous, entry) {
         let step = entry.1;
         let stage = previous <~ {last_group: None, materialized_order_input: None};
@@ -3544,30 +3574,33 @@ def finish_projected: Fn(
         match op {
             ProjectedOp::Project(projection) => {
                 let (proj_step, required) = required_columns(projection);
-                let next = match stage.pending_group {
-                    Some(group) => stage <~ {
-                        result: project_group(result, group, proj_step, profile, dialect, published_types, quote, catalog),
+                let flush0 = flush_tail(stage, None);
+                let stage0 = flush0.0;
+                let result0 = stage0.result;
+                let next = match stage0.pending_group {
+                    Some(group) => stage0 <~ {
+                        result: project_group(result0, group, proj_step, profile, dialect, published_types, quote, catalog),
                         pending_group: None,
                         last_group: Some((group, proj_step)),
                         has_grouped: True
                     },
                     None => {
-                        let projected = project_rows(result, proj_step, profile, published_types, quote, dialect);
-                        let selected = if stage.terminal {
+                        let projected = project_rows(result0, proj_step, profile, published_types, quote, dialect);
+                        let selected = if stage0.terminal {
                             let fields = codec::decode@[Record](proj_step.body).unwrap!().fields;
                             if required != [] || !array::all(fields, fn(f) { wire_kind(f.value) == "output" }) {
                                 fail!("After ranking, project can only select or rename result columns", proj_step.body)
                             } else { () };
                             # Qualify input columns even if a new alias shadows a hidden ordering key.
-                            let order = match stage.ranked_order { Some(order) => order, None => fail!("missing selection order", step.body) };
-                            let columns = result.summary.columns;
+                            let order = match stage0.ranked_order { Some(order) => order, None => fail!("missing selection order", step.body) };
+                            let columns = result0.summary.columns;
                             let terms = projected_order_terms(order, columns, quote, explicit_nulls, False);
                             let sql = if dialect == typed::Dialect::Uql && array::any(terms, fn(t) { t.enum_rank }) {
                                 let selection = string::join(array::map(fields, fn(field) {
                                     let source = codec::decode@[Output](field.value).unwrap!();
                                     `__dari_ordered.\{quote(source.name)} AS \{quote(field.name)}`
                                 }), ", ");
-                                materialize_projected_order(result.template.sql, terms, columns, quote, Some(selection))
+                                materialize_projected_order(result0.template.sql, terms, columns, quote, Some(selection))
                             } else {
                                 let clause = render_projected_order(projected_order_terms(order, columns,
                                     fn(name) { `__dari_projected.\{quote(name)}` }, explicit_nulls, False));
@@ -3577,11 +3610,11 @@ def finish_projected: Fn(
                                 summary: projected.summary <~ {ordered: True},
                                 template: projected.template <~ {
                                     sql,
-                                    total_sql: result.template.total_sql
+                                    total_sql: result0.template.total_sql
                                 }
                             }
                         } else { projected };
-                        if stage.has_partition_counts {
+                        if stage0.has_partition_counts {
                             let record = codec::decode@[Record](proj_step.body).unwrap!();
                             if required != [] || !array::all(["partition_total_count", "partition_fetched_count"], fn(name) {
                                 array::any(record.fields, fn(field) {
@@ -3592,7 +3625,7 @@ def finish_projected: Fn(
                                 fail!("truncate_per projection must preserve both partition counts and all selected rows", proj_step.body)
                             } else { () }
                         } else { () };
-                        stage <~ {result: selected, ranked_order: None}
+                        stage0 <~ {result: selected, ranked_order: None}
                     }
                 };
                 next <~ {result: require_present(next.result, required, quote)}
@@ -3604,7 +3637,10 @@ def finish_projected: Fn(
                 match op {
                     ProjectedOp::Project(_) => fail!("unreachable project state", step.body),
                     ProjectedOp::IncludeEmpty => match previous.last_group {
-                        Some(pair) => stage <~ {result: complete_groups(result, pair.0, pair.1, published_types, quote)},
+                        Some(pair) => {
+                            let flushedE = flush_tail(stage, None);
+                            flushedE.0 <~ {result: complete_groups(flushedE.0.result, pair.0, pair.1, published_types, quote)}
+                        },
                         None => fail!("include_empty follows group_by and project for a single enum key", step.body)
                     },
                     ProjectedOp::Pivot(pivot_step) => match previous.last_group {
@@ -3615,19 +3651,22 @@ def finish_projected: Fn(
                         if stage.partition != None {
                             fail!("partition ranking requires a final order_by and top or truncate", group_step.body)
                         } else {
+                            let flush0 = flush_tail(stage, None);
+                            let stage0 = flush0.0;
+                            let result0 = stage0.result;
                             let grouping = if wire_kind(group_step.body) == "call" {
                                 let call = codec::decode@[Call](group_step.body).unwrap!();
                                 if call.name != "identity" { fail!("unknown grouping expression", group_step.body) } else { () };
                                 let scope = array::map(call.args, fn(arg) { codec::decode@[Output](arg).unwrap!().name });
-                                let keys = identity_columns(catalog, casts, result.summary.columns, scope, "分组", group_step.body);
+                                let keys = identity_columns(catalog, casts, result0.summary.columns, scope, "分组", group_step.body);
                                 let fields = array::map(keys, fn(name) {
                                     {name, value:codec::encode({kind:"output", name}.ty!(Output))}.ty!(Field)
                                 });
                                 group_step <~ {body:codec::encode({kind:"record", fields}.ty!(Record))}
                             } else { group_step };
-                            let (prepared, prepared_group) = prepare_keys(result, grouping, published_types, quote, dialect);
+                            let (prepared, prepared_group) = prepare_keys(result0, grouping, published_types, quote, dialect);
                             let (group, required) = required_columns(prepared_group);
-                            stage <~ {pending_group: Some(group), result: require_present(prepared, required, quote)}
+                            stage0 <~ {pending_group: Some(group), result: require_present(prepared, required, quote)}
                         }
                     },
                     ProjectedOp::OrderBy(order_step) => {
@@ -3637,17 +3676,29 @@ def finish_projected: Fn(
                         let terms = projected_order_terms(order, columns, quote, explicit_nulls, False);
                         let clause = render_projected_order(terms);
                         let materialize = dialect == typed::Dialect::Uql && array::any(terms, fn(term) { term.enum_rank });
-                        let input = result.template.sql;
-                        let sql = if materialize { materialize_projected_order(input, terms, columns, quote, None) }
-                            else { rel::render(input, RelPlan::Order(clause)) };
                         let next_summary = ps::infer_summary(ps::SummaryOp::OrderBy, [result.summary]);
-                        stage <~ {
-                            last_group: previous.last_group,
-                            ranked_order: Some(order),
-                            materialized_order_input: if materialize { Some(input) } else { None },
-                            result: result <~ {
-                                template: result.template <~ {sql, order_clause: Some(clause)},
-                                summary: next_summary
+                        if materialize {
+                            let input = bake_where(result.template.sql, stage.pending_where);
+                            let sql = materialize_projected_order(input, terms, columns, quote, None);
+                            stage <~ {
+                                last_group: previous.last_group,
+                                pending_where: None,
+                                ranked_order: Some(order),
+                                materialized_order_input: Some(input),
+                                result: result <~ {
+                                    template: result.template <~ {sql, order_clause: Some(clause)},
+                                    summary: next_summary
+                                }
+                            }
+                        } else {
+                            stage <~ {
+                                last_group: previous.last_group,
+                                ranked_order: Some(order),
+                                tail_order: Some(clause),
+                                result: result <~ {
+                                    template: result.template <~ {order_clause: Some(clause)},
+                                    summary: next_summary
+                                }
                             }
                         }
                     },
@@ -3665,46 +3716,57 @@ def finish_projected: Fn(
                             None => ()
                         };
                         let next_summary = ps::infer_summary(ps::SummaryOp::Take(limit), [result.summary]);
-                        let count_input = match previous.materialized_order_input {
-                            Some(input) => input,
-                            None => result.template.sql,
-                        };
-                        stage <~ {terminal: True, result: result <~ {
-                            template: result.template <~ {
-                                sql: limit_projected(result.template, previous.materialized_order_input, limit),
-                                total_sql: Some(rel::render(count_input, RelPlan::Count))
-                            },
-                            summary: next_summary
-                        }}
+                        match previous.materialized_order_input {
+                            Some(input) => stage <~ {terminal: True, result: result <~ {
+                                template: result.template <~ {
+                                    sql: `\{result.template.sql} LIMIT \{limit}`,
+                                    total_sql: Some(rel::render(input, RelPlan::Count))
+                                },
+                                summary: next_summary
+                            }},
+                            None => {
+                                let flushed = flush_tail(stage, Some(limit));
+                                let taken = flushed.0;
+                                taken <~ {terminal: True, result: taken.result <~ {
+                                    template: taken.result.template <~ {
+                                        total_sql: Some(rel::render(flushed.1, RelPlan::Count))
+                                    },
+                                    summary: next_summary
+                                }}
+                            }
+                        }
                     },
                     ProjectedOp::Filter(filter_step) => {
                         if stage.has_partition_counts {
                             fail!("truncate_per counts describe the selected rows. Use top_per before filter", filter_step.body)
                         } else { () };
-                        let filtered = if relative_predicate(filter_step.body) {
-                            filter_relative(`\{scope}_relative_\{entry.0}`, result, filter_step.body, profile, dialect, published_types, quote)
+                        if relative_predicate(filter_step.body) {
+                            let flushed = flush_tail(stage, None);
+                            let relative = filter_relative(`\{scope}_relative_\{entry.0}`, flushed.0.result, filter_step.body, profile, dialect, published_types, quote);
+                            flushed.0 <~ {result: relative}
                         } else {
                             let predicate = projected_filter_sql(filter_step.body, result.summary.columns, published_types, quote, dialect);
                             let next_summary = ps::refine(result.summary, predicate_facts(filter_step.body));
-                            result <~ {
-                                template: result.template <~ {
-                                    sql: rel::render(result.template.sql, RelPlan::Filter(predicate)),
-                                    order_clause: None,
-                                    total_sql: None
-                                },
-                                summary: next_summary
+                            stage <~ {
+                                pending_where: Some(predicate),
+                                result: result <~ {
+                                    template: result.template <~ {order_clause: None, total_sql: None},
+                                    summary: next_summary
+                                }
                             }
-                        };
-                        stage <~ {result: filtered}
+                        }
                     },
                     ProjectedOp::CountDistinct(distinct_step) => {
                         if stage.partition != None {
                             fail!("partition ranking requires a final order_by and top or truncate", distinct_step.body)
                         } else { () };
-                        let (sql, output_col) = count_projected_distinct(result.template.sql, result.summary.columns, distinct_step, profile, quote);
-                        let next_summary = ps::infer_summary(ps::SummaryOp::CountDistinct(output_col), [result.summary]);
-                        stage <~ {terminal: True, result: result <~ {
-                            template: result.template <~ {
+                        let flush0 = flush_tail(stage, None);
+                        let stage0 = flush0.0;
+                        let result0 = stage0.result;
+                        let (sql, output_col) = count_projected_distinct(result0.template.sql, result0.summary.columns, distinct_step, profile, quote);
+                        let next_summary = ps::infer_summary(ps::SummaryOp::CountDistinct(output_col), [result0.summary]);
+                        stage0 <~ {terminal: True, result: result0 <~ {
+                            template: result0.template <~ {
                                 sql,
                                 order_clause: None,
                                 total_sql: None
@@ -3718,12 +3780,15 @@ def finish_projected: Fn(
                         } else if stage.has_partition_counts {
                             fail!("truncate_per counts describe the selected rows. Use top_per before distinct", distinct_step.body)
                         } else { () };
-                        let next_summary = ps::infer_summary(ps::SummaryOp::Distinct, [result.summary]);
-                        stage <~ {result: result <~ {
-                            template: result.template <~ {
+                        let flush0 = flush_tail(stage, None);
+                        let stage0 = flush0.0;
+                        let result0 = stage0.result;
+                        let next_summary = ps::infer_summary(ps::SummaryOp::Distinct, [result0.summary]);
+                        stage0 <~ {result: result0 <~ {
+                            template: result0.template <~ {
                                 order_clause: None,
                                 total_sql: None,
-                                sql: rel::render(result.template.sql, RelPlan::Distinct)
+                                sql: rel::render(result0.template.sql, RelPlan::Distinct)
                             },
                             summary: next_summary
                         }}
@@ -3732,13 +3797,15 @@ def finish_projected: Fn(
                         if stage.partition != None {
                             fail!("projected stage already has partition ranking", top_step.body)
                         } else { () };
+                        let flushed = flush_tail(stage, None);
+                        let resultF = flushed.0.result;
                         let partition = codec::decode@[typed::Partition](top_step.body).unwrap!();
                         let top_step = if partition.by_identity == Some(True) {
-                            let keys = identity_columns(catalog, casts, result.summary.columns, partition.keys, "分区", top_step.body);
+                            let keys = identity_columns(catalog, casts, resultF.summary.columns, partition.keys, "分区", top_step.body);
                             top_step <~ {body:codec::encode(partition <~ {keys})}
                         } else { top_step };
-                        let (ranked, counted) = rank_projected(result, top_step, profile, dialect, quote);
-                        stage <~ {result: ranked, partition: if top_step.kind == "wide_per" { None } else { Some(top_step) }, has_partition_counts: counted}
+                        let (ranked, counted) = rank_projected(resultF, top_step, profile, dialect, quote);
+                        flushed.0 <~ {result: ranked, partition: if top_step.kind == "wide_per" { None } else { Some(top_step) }, has_partition_counts: counted}
                     }
                 }
             }
@@ -3748,12 +3815,14 @@ def finish_projected: Fn(
         Some(step) => fail!("group_by must be followed by project", step.body),
         None => ()
     };
-    match state.partition {
+    let settled = match state.partition {
         Some(step) => if state.has_partition_counts && !state.terminal {
             fail!("truncate_per requires a final order_by and top or truncate", step.body)
         } else { state },
         None => state
-    }
+    };
+    let finished = flush_tail(settled, None);
+    finished.0
 };
 
 type IdentityKey = struct {left: String, right: String};
