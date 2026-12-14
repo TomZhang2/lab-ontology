@@ -19,7 +19,7 @@ use ontology::relations as r;
 use ontology::ontology as edsl;
 use ontology::query as qb;
 type AlarmOperator = struct(String);
-@edsl::resolved_identity("main_device_id", [
+@edsl::resolved_identity("main_device_id", classes::DeviceById.type, [
     "alarm_main_network_device",
     "alarm_main_server_device",
     "alarm_main_storage_device",

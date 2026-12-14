@@ -2133,6 +2133,7 @@ def path_condition_ok: Fn(JoinCondition, Array(String), String) -> Bool = fn(
             ) || (known_alias(visible, pair.left.source) && known_alias(visible, pair.right.source))
         ),
         JoinCondition::Predicate(expr) => expr_valid(expr, array::push(visible, next)),
+        JoinCondition::Exists(ex) => exists_structure_ok(ex, array::push(visible, next)),
         JoinCondition::And(parts) => array::length(parts) > 0 && array::all(
             parts,
             fn(part) {
@@ -2145,7 +2146,6 @@ def path_condition_ok: Fn(JoinCondition, Array(String), String) -> Bool = fn(
                 path_condition_ok(part, visible, next)
             }
         ),
-        _ => False,
     }
 };
 

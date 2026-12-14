@@ -210,15 +210,16 @@ pub def key_proof_union: Fn(Array(KeyProof)) -> KeyProof = fn(proofs) {
 };
 
 pub def key_proof_covers: Fn(KeyProof, RowBound, Array(String)) -> Bool = fn(proof, bound, required_keys) {
-    match proof {
+    let singleton = match bound {
+        RowBound::Zero => True,
+        RowBound::AtMost(n) => n <= 1,
+        RowBound::Unbounded => False
+    };
+    singleton || match proof {
         KeyProof::Unique(key) => array::all(key.keys, fn(name) {
             array::any(required_keys, fn(k) { k == name })
         }),
-        KeyProof::Unknown => match bound {
-            RowBound::Zero => True,
-            RowBound::AtMost(n) => n <= 1,
-            RowBound::Unbounded => False
-        }
+        KeyProof::Unknown => False
     }
 };
 
@@ -229,15 +230,18 @@ pub def order_strategy_meet: Fn(OrderStrategy, OrderStrategy) -> OrderStrategy =
 };
 
 pub type MemberOrigin = struct {
+    determines: Array(String),
     node: String,
     dataset: String,
     member: String,
     is_root: Bool,
     direct_member: Bool,
-    count_preserves_grain: Bool
+    required_node: Bool,
+    preserves_grain: Bool
 };
 
 pub type CastFieldOrigin = struct {
+    source: String,
     target: String,
     field: String
 };
@@ -273,6 +277,119 @@ pub type ColumnSummary = struct {
     domain: ValueDomain,
     order_strategy: OrderStrategy,
     origin: ColumnOrigin
+};
+
+# The catalog declares identity domains. Names and physical ordering of
+# result columns do not determine identity or imply row uniqueness.
+pub type CollectionIdentity = struct {target: String, keys: Array(String)};
+pub type DatasetIdentity = struct {domain: String, columns: Array(ColumnSummary)};
+
+# A key is carried by its original node and member, independently of output aliases.
+pub def dataset_identities: Fn(Array(typed::Dataset), Array(CollectionIdentity), Array(ColumnSummary)) -> Array(DatasetIdentity) = fn(catalog, casts, columns) {
+    array::flat_map(columns, fn(column) {
+        let complete = fn(domain: String, keys: Array(String), source: Fn(ColumnSummary) -> String) {
+            if array::length(keys) == 0 || source(column) != keys[0] { [] } else {
+                let parts = array::flat_map(keys, fn(key) {
+                    let matches = array::filter(columns, fn(c) { source(c) == key });
+                    if array::length(matches) == 1 { matches } else { [] }
+                });
+                if array::length(parts) != array::length(keys) { [] }
+                else { [{domain, columns: parts}.ty!(DatasetIdentity)] }
+            }
+        };
+        match column.origin {
+            ColumnOrigin::Member(m) => {
+                let dataset = match array::find(catalog, fn(d) { d.symbol == m.dataset }) { Some(d) => d, None => fail!("unknown projected source", m.dataset) };
+                let source = fn(c: ColumnSummary) {
+                    match c.origin {
+                        ColumnOrigin::Member(other) => if other.node == m.node && other.dataset == m.dataset { other.member } else { "" },
+                        _ => ""
+                    }
+                };
+                let own = match dataset.identity_keys {
+                    Some(keys) => complete(match dataset.identity_parent { Some(parent) => parent, None => dataset.id }, keys, source),
+                    None => []
+                };
+                let references = array::flat_map(dataset.dimensions, fn(d) {
+                    match (d.lookup_domain, d.lookup_identity) {
+                        (Some(tag), Some(id)) => complete("resolved", [tag,id], source),
+                        _ => []
+                    }
+                });
+                array::concat([own, references])
+            },
+            ColumnOrigin::CastField(f) => match array::find(casts, fn(c) { c.target == f.target }) {
+                Some(cast) => complete("resolved", cast.keys, fn(c) {
+                    match c.origin {
+                        ColumnOrigin::CastField(other) => if other.source == f.source && other.target == f.target { other.field } else { "" },
+                        _ => ""
+                    }
+                }),
+                None => []
+            },
+            _ => []
+        }
+    })
+};
+
+# A dependent attribute can be dropped from a uniqueness proof only when
+# the grouping retains its own source node's complete identity.
+# Eliminate one dependent at a time so mutually determining keys cannot both disappear.
+# Only complete non-null record keys can start a path across relation instances.
+def record_determines: Fn(Array(typed::Dataset), Array(ColumnSummary), MemberOrigin) -> Bool = fn(catalog, keys, target) {
+    array::any(keys, fn(key) {
+        match key.origin {
+            ColumnOrigin::Member(owner) => owner.required_node &&
+                array::any(owner.determines, fn(id) { id == target.node }) &&
+                array::any(catalog, fn(dataset) {
+                    dataset.symbol == owner.dataset && match dataset.grain_keys {
+                        None => False,
+                        Some(grain) => grain != [] && array::all(grain, fn(field) {
+                            array::any(keys, fn(candidate) {
+                                !candidate.nullable && match candidate.origin {
+                                    ColumnOrigin::Member(m) => m.node == owner.node && m.dataset == owner.dataset && m.member == field,
+                                    _ => False
+                                }
+                            })
+                        })
+                    }
+                }),
+            _ => False
+        }
+    })
+};
+
+pub def independent_columns: Fn(Array(typed::Dataset), Array(ColumnSummary), Bool) -> Array(String) = fn(catalog, columns, single_source) {
+    let identities = dataset_identities(catalog, [], columns);
+    let candidates = array::flat_map(columns, fn(column) {
+        let dependent = match column.origin {
+            ColumnOrigin::Member(member) => array::any(identities, fn(identity) {
+                identity.domain != "resolved" && match identity.columns[0].origin {
+                    ColumnOrigin::Member(owner) => owner.node == member.node && owner.dataset == member.dataset &&
+                        !array::any(identity.columns, fn(key) { key.name == column.name }) &&
+                        array::any(catalog, fn(dataset) {
+                            dataset.symbol == member.dataset && match dataset.identity_attributes {
+                                Some(attrs) => array::any(attrs, fn(attr) { attr == member.member }),
+                                None => False
+                            }
+                        }),
+                    _ => False
+                }
+            }),
+            _ => False
+        };
+        if dependent { [] } else { [column] }
+    });
+    let basis = if !single_source { candidates } else {
+        array::fold(candidates, candidates, fn(remaining, column) {
+            let others = array::filter(remaining, fn(c) { c.name != column.name });
+            match column.origin {
+                ColumnOrigin::Member(m) => if record_determines(catalog, others, m) { others } else { remaining },
+                _ => remaining
+            }
+        })
+    };
+    array::map(basis, fn(c) { c.name })
 };
 
 pub type BranchColumnDomain = struct {
@@ -333,6 +450,7 @@ pub type SummaryOp = enum {
     UnionAll,
     IdentityJoin(IdentityJoinSummary),
     LookupIdentity(ColumnSummary),
+    ProjectRows(Array((ColumnSummary, Option(String)))),
     GroupProject(GroupProjectSummary),
     Filter,
     RequirePresent(Array(String)),
@@ -425,6 +543,14 @@ def collect_branch_domains: Fn(Array(PlanSummary)) -> Option(Array(Array(BranchC
     }
 };
 
+# Combining independent populations or multiplying rows invalidates prior per-node counts.
+def clear_grain_proof: Fn(ColumnSummary) -> ColumnSummary = fn(column) {
+    match column.origin {
+        ColumnOrigin::Member(m) => column <~ {origin:ColumnOrigin::Member(m <~ {preserves_grain:False})},
+        _ => column
+    }
+};
+
 def union_summary: Fn(Array(PlanSummary)) -> PlanSummary = fn(inputs) {
     let first = inputs[0];
     let columns = array::map(array::enumerate(first.columns), fn(entry) {
@@ -455,7 +581,7 @@ def union_summary: Fn(Array(PlanSummary)) -> PlanSummary = fn(inputs) {
         None => None
     };
     {
-        columns,
+        columns: if array::length(inputs) == 1 { columns } else { array::map(columns, clear_grain_proof) },
         row_bound,
         key_proof,
         aggregated: False,
@@ -540,12 +666,17 @@ pub def infer_summary: Fn(SummaryOp, Array(PlanSummary)) -> PlanSummary = fn(op,
                 Some({keys: array::concat([spec.matched_keys, guards]), guards, bound: inputs[1].row_bound}.ty!(MatchBound))
             };
             if spec.expand {
-                # A ranked row can have zero or many matching descendants.
+                # An unmatched outer row still produces one result row.
+                let per_left = match inputs[1].row_bound {
+                    RowBound::Zero => if spec.left_join { RowBound::AtMost(1) } else { RowBound::Zero },
+                    bound => bound
+                };
+                let bound = row_bound_mul_capped(left.row_bound, per_left, 500);
                 left <~ {
-                    root_multiplied: True, ordered: False, row_bound: RowBound::Unbounded,
+                    root_multiplied: True, ordered: False, row_bound: bound,
                     key_proof: KeyProof::Unknown, branch_domains: None, match_bound: None,
                     single_source: False, root_dataset: None, cast_target: None,
-                    columns: array::concat([left.columns, array::map(spec.right_columns, fn(c) { c <~ {nullable: spec.left_join || c.nullable} })])
+                    columns: array::concat([array::map(left.columns, clear_grain_proof), array::map(spec.right_columns, fn(c) { c <~ {nullable: spec.left_join || c.nullable} })])
                 }
             } else if spec.inner_join {
                 left <~ {
@@ -588,6 +719,7 @@ pub def infer_summary: Fn(SummaryOp, Array(PlanSummary)) -> PlanSummary = fn(op,
                 branch_domains: None
             }
         },
+        SummaryOp::ProjectRows(outputs) => project_rows(inputs[0], outputs),
         SummaryOp::GroupProject(spec) => {
             let input = inputs[0];
             let domain_bound = if spec.empty_group {
@@ -597,7 +729,7 @@ pub def infer_summary: Fn(SummaryOp, Array(PlanSummary)) -> PlanSummary = fn(op,
             } else {
                 group_domain_bound(input, spec.key_refs, 500)
             };
-            let row_bound = row_bound_min(input.row_bound, domain_bound);
+            let row_bound = if spec.empty_group { domain_bound } else { row_bound_min(input.row_bound, domain_bound) };
             let key_proof = if spec.empty_group {
                 KeyProof::Unique({keys: [], tags: []}.ty!(UniqueKey))
             } else {
@@ -656,7 +788,10 @@ pub def infer_summary: Fn(SummaryOp, Array(PlanSummary)) -> PlanSummary = fn(op,
             let input = inputs[0];
             let all_cols = array::map(input.columns, fn(c) { c.name });
             input <~ {
-                key_proof: KeyProof::Unique({keys: all_cols, tags: []}.ty!(UniqueKey)),
+                key_proof: match input.key_proof {
+                    KeyProof::Unknown => KeyProof::Unique({keys: all_cols, tags: []}.ty!(UniqueKey)),
+                    proof => proof
+                },
                 ordered: False
             }
         },

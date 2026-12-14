@@ -591,7 +591,8 @@ type GraphOrder = struct {
 };
 type GraphRowGrain = enum {
     Root,
-    Association
+    Association,
+    AggregateInput
 };
 type GraphRequest = struct {
     root: String,
@@ -877,12 +878,12 @@ type BusinessLinkEntry = struct {
 };
 
 @prelude::property(PropertyTarget::Type)
-type ResolvedIdentity = struct { dimension: String, relations: Array(String),
+type ResolvedIdentity = struct { dimension: String, key_type: Type, relations: Array(String),
     discriminator: String, label_members: Array(String) };
 
-pub def resolved_identity: Fn(String, Array(String), String, Array(String)) -> Fn(Type, Option(ResolvedIdentity)) -> ResolvedIdentity =
-    fn(dimension, relations, discriminator, label_members) {
-        fn(ctx, previous) { {dimension, relations, discriminator, label_members}.ty!(ResolvedIdentity) }
+pub def resolved_identity: Fn(String, Type, Array(String), String, Array(String)) -> Fn(Type, Option(ResolvedIdentity)) -> ResolvedIdentity =
+    fn(dimension, key_type, relations, discriminator, label_members) {
+        fn(ctx, previous) { {dimension, key_type, relations, discriminator, label_members}.ty!(ResolvedIdentity) }
     };
 
 pub def resolved_identity_of: Fn(Type, String) -> Option(ResolvedIdentity) = fn(owner, dimension) {
@@ -928,7 +929,7 @@ pub def lookup_identity_of: Fn(Type, String) -> Option((ResolvedIdentity, Array(
         None => match unique_reference_of(owner, dimension) {
             Some(spec) => if spec.identity != dimension { None } else {
                 let identity = {
-                    dimension, discriminator: spec.discriminator,
+                    dimension, key_type: spec.key_type, discriminator: spec.discriminator,
                     relations: array::map(spec.targets, fn(target) { target.0 }),
                     label_members: array::map(spec.targets, fn(target) { target.2 })
                 }.ty!(ResolvedIdentity);
@@ -943,7 +944,7 @@ pub def resolved_type: Fn(Type, String) -> Option(Type) = fn(owner, dimension) {
         Some(spec) => if spec.discriminator == dimension { Some(spec.kind) }
             else if spec.resolution == dimension { Some(ReferenceResolution.type) }
             else { Some(spec.key_type) },
-        None => if resolved_identity_of(owner, dimension) != None { Some(String.type) } else { None },
+        None => match resolved_identity_of(owner, dimension) { Some(spec) => Some(spec.key_type), None => None },
     }
 };
 
@@ -3993,13 +3994,28 @@ def graph_existence: Fn(
         ) {
             Some(link) => graph_link_existence(ctx, payload, instances, anchor, spec, link),
             None => do {
+                # A preferred match needs the full guarded join, including its
+                # uniqueness probe. Correlate on the anchor grain before joining
+                # so peer filters never change which alternative wins.
+                let first_relation = request_relation(payload, spec.edges[0].relation);
+                let (start_ctx, start, correlations) = match first_relation.key {
+                    RelationKey::Prefer(_) => {
+                        let entity = payload.entities[anchor.entity];
+                        let local = entity_source_at_with_context(ctx, payload, entity, `\{anchor.id}_match`);
+                        let pairs = array::map(graph_identity_columns(entity, anchor.id), fn(column) {
+                            qb::column_eq(prepared_column_ref(anchor.source, column), prepared_column_ref(local.1, column))
+                        });
+                        (local.0, anchor <~ {source:local.1}, [pairs])
+                    },
+                    _ => (ctx, anchor, [])
+                };
                 let initial: (
                     qb::BuildCtx,
                     Array(GraphInstance),
                     Array(Array(qb::ColumnEq)),
                     Array(qb::Join),
                     Array(qb::Expr)
-                ) = (ctx, [anchor], [], [], []);
+                ) = (start_ctx, [start], correlations, [], []);
                 let built = array::fold(
                     spec.edges,
                     initial,
@@ -4195,7 +4211,7 @@ def graph_existence: Fn(
                     }
                 );
                 let first_instance = built.1[1];
-                let first = first_instance.source;
+                let first = if correlations == [] { first_instance.source } else { start.source };
                 let sample = if array::length(spec.having) == 0 {
                     first_instance
                 } else {
@@ -4443,13 +4459,18 @@ def graph_identity_determined: Fn(PreparedPayload, GraphRequest) -> Array(String
             )
         }
     );
+    determined_rows(payload, request.nodes, request.edges, records, request.group_by_identity)
+};
+
+pub def determined_rows: Fn(PreparedPayload, Array(GraphNode), Array(GraphEdge), Array(String), Array(String)) -> Array(String) =
+fn(payload, nodes, edges, records, identities) {
     # Monotone closure: at most one new complete row per graph node.
     array::fold(
-        request.nodes,
+        nodes,
         records,
         fn(known, node) {
             array::fold(
-                request.edges,
+                edges,
                 known,
                 fn(known, edge) {
                     if array::any(
@@ -4482,7 +4503,7 @@ def graph_identity_determined: Fn(PreparedPayload, GraphRequest) -> Array(String
                                     }
                                 );
                                 let grouped = array::any(
-                                    request.group_by_identity,
+                                    identities,
                                     fn(id) {
                                         id == source_id
                                     }
@@ -4496,7 +4517,10 @@ def graph_identity_determined: Fn(PreparedPayload, GraphRequest) -> Array(String
                                     known
                                 } else {
                                     let entity = payload.entities[
-                                        entity_by_id(payload, graph_node(request, source_id).entity)
+                                        entity_by_id(payload, match array::find(nodes, fn(item) { item.id == source_id }) {
+                                            Some(source) => source.entity,
+                                            None => fail!("unknown graph source", source_id)
+                                        })
                                     ];
                                     if complete || identity_determines_join(entity, relation, forward) {
                                         array::push(known, target_id)
@@ -5741,7 +5765,7 @@ def lower_graph: Fn(qb::BuildCtx, PreparedPayload, GraphRequest) -> (qb::BuildCt
         fail!(
             `graph raw take requires ordered raw rows without DISTINCT, aggregates or partitioned Top-N`
         )
-    } else if request.row_grain == GraphRowGrain::Association && (
+    } else if request.row_grain != GraphRowGrain::Root && (
         request.take != None || request.count != None || request.count_value != None || array::length(
             request.measures
         ) > 0 || request.top_per != None || request.top_by_measure != None || array::length(
@@ -6221,7 +6245,7 @@ def lower_graph: Fn(qb::BuildCtx, PreparedPayload, GraphRequest) -> (qb::BuildCt
             }
         ) {
             fail!("unsupported graph include_empty existence outside counted instance lineage")
-        } else if graph_raw_row_fanout(payload, request) && !array::all(
+        } else if request.row_grain != GraphRowGrain::AggregateInput && graph_raw_row_fanout(payload, request) && !array::all(
             graph_unsafe_edges(payload, request, request.root).1,
             fn(edge) {
                 graph_multiplying_projection(request, edge)
@@ -6233,12 +6257,12 @@ def lower_graph: Fn(qb::BuildCtx, PreparedPayload, GraphRequest) -> (qb::BuildCt
                 Some(edge) => fail!(`graph raw joins multiply root rows: \{edge.relation}`, request.root, edge),
                 None => fail!("graph raw joins multiply root rows", request.root),
             }
-        } else if graph_raw_row_fanout(payload, request) && request.row_grain != GraphRowGrain::Association {
+        } else if graph_raw_row_fanout(payload, request) && request.row_grain == GraphRowGrain::Root {
             match graph_count_subject_grain(payload, request, request.root).1 {
                 Some(edge) => fail!(`graph raw projection crosses a multiplying relation: \{edge.relation}`, request.root, edge),
                 None => fail!("graph raw projection crosses a multiplying relation", request.root),
             }
-        } else if request.row_grain == GraphRowGrain::Association && !graph_raw_row_fanout(
+        } else if request.row_grain != GraphRowGrain::Root && !graph_raw_row_fanout(
             payload,
             request
         ) {

@@ -118,7 +118,8 @@ def prepare_with_alignments: Fn(edsl::PreparedPayload, String, Array((String, ty
                 let inherited = array::filter(parent.dimensions, fn(dimension) {
                     !array::any(dataset.dimensions, fn(own) { own.name == dimension.name })
                 });
-                dataset <~ {dimensions: array::concat([dataset.dimensions, inherited])}
+                dataset <~ {identity_parent: if dataset.identity_keys == parent.identity_keys { Some(parent.id) } else { None },
+                    dimensions: array::concat([dataset.dimensions, inherited])}
             },
         }
     });

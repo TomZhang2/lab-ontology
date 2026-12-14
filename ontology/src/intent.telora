@@ -662,7 +662,8 @@ def lower_graph_object: Fn(
                 None => edsl::GraphRowGrain::Root,
                 Some(Value::String("Root")) => edsl::GraphRowGrain::Root,
                 Some(Value::String("Association")) => edsl::GraphRowGrain::Association,
-                Some(value) => fail!(`graph row_grain must be Root or Association`, value),
+                Some(Value::String("AggregateInput")) => edsl::GraphRowGrain::AggregateInput,
+                Some(value) => fail!(`graph row_grain must be Root, Association or AggregateInput`, value),
             },
             distinct: match dict::get(obj, "distinct") {
                 None => False,

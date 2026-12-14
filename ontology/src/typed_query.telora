@@ -47,6 +47,7 @@ type Dataset = struct {
     id: String,
     symbol: String,
     members: Array(Member),
+    identity_parent: Option(String),
     row_type: Option(String),
     identity_keys: Option(Array(String)),
     grain_keys: Option(Array(String)),
@@ -149,7 +150,7 @@ type RowPredicate = enum {
 };
 type Existence = struct { nested: Bool, anchor: String, peer: edsl::GraphNode, edge: edsl::GraphEdge, predicate: RowPredicate, min_count: Option(Int), negated: Bool, any_group: Option(String), embedded: Option(Bool) };
 type PartitionTerm = struct { direction: qb::Ordering, column: String };
-type Partition = struct { keys: Array(String), terms: Array(PartitionTerm), count: Int, count_rows: Option(Bool) };
+type Partition = struct { keys: Array(String), by_identity: Option(Bool), terms: Array(PartitionTerm), count: Int, count_rows: Option(Bool) };
 type Request = struct {
     required_edges: Array(edsl::GraphEdge),
     optional_edges: Array(edsl::GraphEdge),
@@ -437,8 +438,8 @@ def collect: Fn(edsl::PreparedPayload, String) -> Collected = fn(payload, namesp
                         fail!("dataset dimension requires projectable keys", entity.id, name, keys)
                     } else { () };
                     let identity = array::find(keys, fn(key) {
-                        match edsl::resolved_identity_of(entity.entity_type, key) {
-                            Some(spec) => array::any(keys, fn(other) { other == spec.discriminator }),
+                        match edsl::lookup_identity_of(entity.entity_type, key) {
+                            Some(spec) => array::any(keys, fn(other) { other == spec.0.discriminator }),
                             None => False
                         }
                     });
@@ -449,8 +450,8 @@ def collect: Fn(edsl::PreparedPayload, String) -> Collected = fn(payload, namesp
                         }),
                         lookup_identity: identity,
                         lookup_domain: match identity {
-                            Some(key) => match edsl::resolved_identity_of(entity.entity_type, key) {
-                                Some(spec) => Some(spec.discriminator),
+                            Some(key) => match edsl::lookup_identity_of(entity.entity_type, key) {
+                                Some(spec) => Some(spec.0.discriminator),
                                 None => None
                             },
                             None => None
@@ -464,6 +465,7 @@ def collect: Fn(edsl::PreparedPayload, String) -> Collected = fn(payload, namesp
                     identity_attributes: Some(array::map(array::filter(attributes, fn(d) {
                         identity.2 || array::any(array::concat([identity.0, identity.1]), fn(index) { d.field == index })
                     }), fn(d) { d.id })),
+                    identity_parent: None,
                     row_type: None,
                     symbol: string::join([namespace, string::replace(entity.id, "-", "_")], "::"),
                     members,
@@ -672,8 +674,13 @@ def comparison_function: Fn(edsl::FilterOp) -> qb::ScalarFunction = fn(op) {
 };
 
 def bind_peer: Fn(edsl::PreparedPayload, Array(Dataset), qb::BuildCtx, qb::Plan, qb::Exists, Existence) -> (qb::BuildCtx, qb::Exists) = fn(payload, catalog, ctx, plan, item, spec) {
-    let scoped = plan <~ {sources: [item.source], joins: []};
-    let predicate = row_predicate(payload, [spec.peer], catalog, ctx, scoped, fn(id) { item.source.alias }, spec.predicate);
+    # A preferred relation first correlates a local copy of the anchor.
+    let peer = match array::find(item.path, fn(join) { join.source.alias == spec.peer.id }) {
+        Some(join) => join.source,
+        None => item.source
+    };
+    let scoped = plan <~ {sources: [peer], joins: []};
+    let predicate = row_predicate(payload, [spec.peer], catalog, ctx, scoped, fn(id) { peer.alias }, spec.predicate);
     let filter = match item.filter {
         Some(previous) => qb::scalar(qb::ScalarFunction::And, [previous, predicate.1]),
         None => predicate.1
@@ -957,14 +964,14 @@ pub def build_query_projected: Fn(Dialect, qb::QueryAst, Array(String), Array((S
     }
 };
 
-pub def check_type_with_result_encoding: Fn(edsl::PreparedPayload, Array(Dataset), Request, Dialect, Bool, Option(String), Bool) -> (Value, Bool) = fn(
+pub def check_type_with_result_encoding: Fn(edsl::PreparedPayload, Array(Dataset), Request, Dialect, Bool, Option(String), edsl::GraphRowGrain) -> (Value, Bool) = fn(
     payload,
     catalog,
     request,
     dialect,
     encode_result,
     distinct_column,
-    association_rows
+    grain
 ) {
     let existence = match request.existence { Some(value) => value, None => [] };
     let outer_nodes = array::filter(request.nodes, fn(node) {
@@ -1086,11 +1093,11 @@ pub def check_type_with_result_encoding: Fn(edsl::PreparedPayload, Array(Dataset
         }
     );
     # All these values are structural literals carried by the intent type.
-    let root_multiplied = association_rows && edsl::unsafe_edges(payload, outer_nodes, request.edges, request.node).1 != [];
+    let root_multiplied = grain != edsl::GraphRowGrain::Root && edsl::unsafe_edges(payload, outer_nodes, request.edges, request.node).1 != [];
     let graph = codec::encode(
         {
             row_grain: if root_multiplied {
-                "Association"
+                if grain == edsl::GraphRowGrain::AggregateInput { "AggregateInput" } else { "Association" }
             } else { "Root" },
             op: "Graph",
             include_empty: request.include_empty,
@@ -1436,7 +1443,7 @@ pub def check_type_with_result_encoding: Fn(edsl::PreparedPayload, Array(Dataset
     ), root_multiplied)
 };
 def check_type: Fn(edsl::PreparedPayload, Array(Dataset), Request, Dialect) -> Value = fn(payload, catalog, request, dialect) {
-    check_type_with_result_encoding(payload, catalog, request, dialect, True, None, False).0
+    check_type_with_result_encoding(payload, catalog, request, dialect, True, None, edsl::GraphRowGrain::Root).0
 };
 
 pub use self::{

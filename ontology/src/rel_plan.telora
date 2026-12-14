@@ -1,5 +1,4 @@
 # 组合计划只接收已检查的列、表达式和有界整数。物理输入按拓扑序在当前查询作用域声明。
-use crate::typed_query as typed;
 use std::array as array;
 use std::string as string;
 use std::value::{Value};
@@ -12,9 +11,14 @@ pub def inputs: Fn(Array(Input)) -> Array(Fragment) = fn(sources) {
         let head = if entry.0 == 0 { "WITH " } else { ", " };
         let input = entry.1;
         let children = match input.prefix { Some(parts) => parts, None => [] };
+        # SQLite 会把同名嵌套 WITH 的 UNION ALL 分支识别为外层 CTE 自引用。
+        # 子计划在独立的派生表中解析自己的输入名。
+        let nested = array::length(children) > 0;
+        let open = if nested { "SELECT * FROM (" } else { "" };
+        let close = if nested { ") AS __nested_input) " } else { ") " };
         array::concat([[
-            {sql: `\{head}__rel_\{entry.0} AS (`, bindings: None}.ty!(Fragment)
-        ], children, [input.statement, {sql: ") ", bindings: None}.ty!(Fragment)]])
+            {sql: `\{head}__rel_\{entry.0} AS (\{open}`, bindings: None}.ty!(Fragment)
+        ], children, [input.statement, {sql: close, bindings: None}.ty!(Fragment)]])
     })
 };
 
@@ -25,7 +29,8 @@ pub type Series = struct {
     columns: String, partition: String, ranking: String, rank: String,
     counts: String, extra: String, count: Int
 };
-pub type Relative = struct { field: String, op: String, measure: String, partition: String, keep_null: Bool };
+pub type Relative = struct { field: String, op: String, measure: String, aggregate: String, partition: String, keep_null: Bool };
+pub type JoinSelection = struct { fields: String, outer: Bool, predicate: String };
 pub type Membership = struct { left: String, right: String, predicate: String, anti: Bool, independent: Bool };
 pub type RelPlan = enum {
     Project(Projection),
@@ -38,8 +43,7 @@ pub type RelPlan = enum {
     Skip(Int),
     Partition(Series),
     RelativeFilter(Relative),
-    Join(String),
-    InnerJoin(String),
+    Join(JoinSelection),
     Membership(Membership),
     Union(Array(Int))
 };
@@ -58,12 +62,14 @@ pub def render: Fn(String, RelPlan) -> String = fn(input, op) {
         RelPlan::Partition(p) =>
             `SELECT \{p.columns}\{p.extra} FROM (SELECT \{p.columns}, ROW_NUMBER() OVER (PARTITION BY \{p.partition} ORDER BY \{p.ranking}) AS \{p.rank}\{p.counts} FROM (\{input}) AS __dari_partition_input) AS __dari_partition WHERE \{p.rank} <= \{p.count}`,
         RelPlan::RelativeFilter(r) => do {
-            let condition = `outer_rows.\{r.field} \{r.op} (SELECT AVG(inner_rows.\{r.measure}) FROM __dari_relative_input AS inner_rows\{r.partition})`;
+            let condition = `outer_rows.\{r.field} \{r.op} (SELECT \{r.aggregate}(inner_rows.\{r.measure}) FROM __dari_relative_input AS inner_rows\{r.partition})`;
             let predicate = if r.keep_null { `COALESCE(\{condition}, TRUE)` } else { condition };
             `SELECT * FROM (WITH __dari_relative_input AS (\{input}) SELECT * FROM __dari_relative_input AS outer_rows WHERE \{predicate}) AS __relative_result`
         },
-        RelPlan::InnerJoin(predicate) => `SELECT l.*, r.* FROM (\{input}) AS l INNER JOIN __rel_1 AS r ON \{predicate}`,
-        RelPlan::Join(predicate) => `SELECT l.*, r.* FROM (\{input}) AS l LEFT JOIN __rel_1 AS r ON \{predicate}`,
+        RelPlan::Join(j) => do {
+            let kind = if j.outer { "LEFT" } else { "INNER" };
+            `SELECT \{j.fields} FROM (\{input}) AS l \{kind} JOIN __rel_1 AS r ON \{j.predicate}`
+        },
         RelPlan::Membership(m) => if m.independent {
             let operator = if m.anti { "NOT IN" } else { "IN" };
             `SELECT l.* FROM (\{input}) AS l WHERE (\{m.left}) \{operator} (SELECT \{m.right} FROM __rel_1 AS r)`
@@ -83,14 +89,4 @@ pub def ranked_input: String = "SELECT * FROM __rel_0";
 
 pub def lookup: Fn(String, Int, String) -> String = fn(tag, index, identity) {
     `WHEN '\{tag}' THEN (SELECT peer.label FROM __rel_\{index} AS peer WHERE peer.identity = ranked.\{identity})`
-};
-
-pub def join: Fn(typed::Dialect, Bool, Bool, String, String, String) -> String =
-fn(dialect, outer, anti, predicate, left, right) {
-    # SQLite 可对已证非空的等值键一次构造独立集合。
-    let op = if outer { RelPlan::Join(predicate) } else {
-        RelPlan::Membership({independent: dialect == typed::Dialect::Sqlite, left,
-            right, predicate, anti}.ty!(Membership))
-    };
-    render("SELECT * FROM __rel_0", op)
 };

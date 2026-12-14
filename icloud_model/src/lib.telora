@@ -302,7 +302,7 @@ def device_scope: Fn(Bool) -> AbstractDatasetUnion = fn(managed) {
         id: if managed { "ic::DeviceBase::MANAGED" } else { "ic::DeviceBase::ALL" },
         all: if managed { None } else { Some("ic::DeviceBase::ALL") },
         rowType: device_base_symbol,
-        identityKeys: ["resource_kind", "device_id"],
+        identityKeys: ["resource_kind", "device_id"], subjectKeys: [], referenceKeys: [],
         description: if managed {
             "六域受管设备。光接入域仅含 OLT 和 ONU，排除无源分光器和接入终端。跨域身份由 resource_kind 与 device_id 共同确定。"
         } else {
@@ -327,6 +327,23 @@ def device_scope: Fn(Bool) -> AbstractDatasetUnion = fn(managed) {
             }.ty!(AbstractDatasetUnionMember)
         }),
         relations: [{
+            symbol: "ic::DEVICE_HAS_MAIN_ALARM",
+            peer: "current_alarm",
+            description: "设备作为主设备的告警。每条告警至多匹配一台主设备，按设备域和租户解析台账身份。",
+            cardinality: Some({from: "Optional", to: "Many0"}.ty!(ontology::abstract_union::UnionCardinality)),
+            members: array::map(array::filter([
+                ("network_device", "ic::ALARM_MAIN_NETWORK_DEVICE"),
+                ("server_device", "ic::ALARM_MAIN_SERVER_DEVICE"),
+                ("storage_device", "ic::ALARM_MAIN_STORAGE_DEVICE"),
+                ("fc_switch_device", "ic::ALARM_MAIN_FC_SWITCH"),
+                ("pon_device", "ic::ALARM_MAIN_PON_DEVICE"),
+                ("pon_olt_role", "ic::ALARM_MAIN_PON_DEVICE"),
+                ("pon_onu_role", "ic::ALARM_MAIN_PON_DEVICE"),
+                ("collaboration_device", "ic::ALARM_MAIN_COLLABORATION_DEVICE")
+            ], fn(entry) { included(entry.0) }), fn(entry) {
+                {dataset: entry.0, relation: Some(entry.1), reversed: True, absent: None}.ty!(AbstractDatasetUnionRelationMember)
+            })
+        }, {
             symbol: "ic::DEVICE_ATTACHED_LINK",
             peer: "physical_link",
             description: "物理链路连接两端设备。设备侧展开得到链路，链路侧展开得到两端的设备台账，包含本端。按设备身份归并可去除多条并行链路造成的重复。", cardinality: Some({from: "Many0", to: "Many0"}.ty!(ontology::abstract_union::UnionCardinality)),
@@ -378,7 +395,7 @@ def sample_scope: Fn(Array(protocol::DeviceCast),Array(String),String) -> Abstra
     let rowType = sources[0].target;
     let id = `\{rowType}::ALL`;
     let observation = "每台设备的最新采样按 resource_kind 与 device_id 分区，取 ts 最大的记录，保留缺测值。先排除空值再取最新得到的是最近有效采样。";
-    {id,all:Some(id),rowType,identityKeys:[],names,description:`\{description}\{observation}`,
+    {id,all:Some(id),rowType,identityKeys:[],subjectKeys:["resource_kind","device_id"],referenceKeys:[],names,description:`\{description}\{observation}`,
         datasets:array::map(sources, fn(cast) { cast.dataset }),
         members:array::map(sources,fn(cast) {
             let attrs = array::map(cast.attributes,fn(a) { (a.name,match a.member { Some(key) => key, None => "" }) });
@@ -398,7 +415,7 @@ def component_scope: Fn(Bool,Bool) -> AbstractDatasetUnion = fn(fan, modules) {
     let rowType = sources[0].target;
     let id = if modules { `\{rowType}::MODULES` } else { `\{rowType}::ALL` };
     let power_status = "unified_health_status 表示健康状态。存储电源另有独立的运行状态 ic::STORAGE_POWER_SUPPLY 的 running_status，健康正常时也可能运行离线。运行状态条件可在存储分支合并前筛选。";
-    {id, all:if modules {None} else {Some(id)}, rowType, identityKeys:[],
+    {id, all:if modules {None} else {Some(id)}, rowType, identityKeys:[], subjectKeys:[], referenceKeys:["resource_kind","device_id"],
         names:if fan { ["fan","fans","风扇"] } else if modules { ["power supply","power module","power","psu","电源模块"] } else { ["power supply","power","psu","电源"] },
         description:if fan {
             "每个风扇一行，覆盖网络风扇插槽、服务器和存储风扇。component_name 为风扇名，unified_health_status 为统一健康状态，name 为宿主名，site_name 为宿主站点。"

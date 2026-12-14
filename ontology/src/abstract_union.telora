@@ -22,6 +22,8 @@ pub type AbstractDatasetUnion = struct {
     all: Option(String),
     rowType: String,
     identityKeys: Array(String),
+    subjectKeys: Array(String),
+    referenceKeys: Array(String),
     description: String,
     names: Array(String),
     datasets: Array(String),
