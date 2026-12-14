@@ -35,6 +35,18 @@ def resource_class: Fn(Option(String), Array((String, classes::ResourceClass)), 
             mapping: array::map(mapping, fn(pair) { (pair.0, enum_name(codec::encode(pair.1))) }),
             constant: match constant { Some(value) => Some(enum_name(codec::encode(value))), None => None }}
     };
+def component_traits: Fn(String) -> Array(protocol::CollectionTrait) = fn(dataset) {
+    let collections = fn(fan: String, power: String) {
+        [
+            {symbol: "ic::WithFan", member: "fans", relation: fan}.ty!(protocol::CollectionTrait),
+            {symbol: "ic::WithPower", member: "power_supplies", relation: power}.ty!(protocol::CollectionTrait)
+        ]
+    };
+    if dataset == "server_device" { collections("fan_parent_server", "psu_parent_server") }
+    else if dataset == "storage_device" {
+        collections("source_HuaweiStorageDeviceAssociationSYS_Fan", "source_HuaweiStorageDeviceAssociationSYS_PowerSupply")
+    } else { [] }
+};
 def device_cast: Fn(String, String, String, String, classes::ResourceKind, String, Option(String), protocol::CastAttribute) -> protocol::DeviceCast =
     fn(dataset, identity, label, ip, kind, model, vendor, classification) {
         let attributes: Array(protocol::CastAttribute) = [
@@ -46,7 +58,7 @@ def device_cast: Fn(String, String, String, String, classes::ResourceKind, Strin
         ];
         {dataset, symbol: "", target: device_base_symbol, target_shape: DeviceBase.type, identity, label, ip,
             identity_type: identity_ref.logical, variant_type: resource_kind_ref.logical,
-            variant_enum: classes::ResourceKind.type, variant: enum_name(codec::encode(kind)), variant_name: "resource_kind", paths: [], attributes}.ty!(protocol::DeviceCast)
+            variant_enum: classes::ResourceKind.type, variant: enum_name(codec::encode(kind)), variant_name: "resource_kind", paths: [], traits: component_traits(dataset), attributes}.ty!(protocol::DeviceCast)
     };
 def dataset_symbols: Array((String, String, String)) = [
     ("network_device", "ic::NETWORK_DEVICE", "ic::NetworkDevice"),
@@ -177,7 +189,7 @@ fn(dataset, time, cpu, paths) {
     ];
     {dataset, symbol:"", target:"ic::DeviceCpuSample", target_shape:DeviceCpuSample.type,
         identity:"", label:"", ip:"", identity_type:identity_ref.logical, variant_type:resource_kind_ref.logical,
-        variant_enum:classes::ResourceKind.type,variant:paths[0].variant,variant_name:"resource_kind",paths,attributes}.ty!(protocol::DeviceCast)
+        variant_enum:classes::ResourceKind.type,variant:paths[0].variant,variant_name:"resource_kind",paths,traits:[],attributes}.ty!(protocol::DeviceCast)
 };
 def samples: Array(protocol::DeviceCast) = [
     cpu_sample("device_kpi","device_kpi_ts_raw","device_cpu_sample",[
@@ -239,6 +251,7 @@ def device_scope: Fn(Bool) -> AbstractDatasetUnion = fn(managed) {
             });
             {
                 dataset: cast.dataset,
+                traits: array::map(cast.traits, fn(t) { (t.symbol, t.member) }),
                 fields: array::concat([[
                     ("device_id", cast.identity), ("name", cast.label), ("ip", cast.ip), (cast.variant_name, "")
                 ], attributes]),
@@ -300,7 +313,7 @@ def cpu_all: AbstractDatasetUnion = {
     datasets:array::map(samples, fn(cast) { cast.dataset }),
     members:array::map(samples,fn(cast) {
         let attrs = array::map(cast.attributes,fn(a) { (a.name,match a.member { Some(key) => key, None => "" }) });
-        {dataset:cast.dataset,fields:array::concat([[("device_id",""),("name",""),("ip",""),("resource_kind","")],attrs]),
+        {dataset:cast.dataset, traits:[],fields:array::concat([[("device_id",""),("name",""),("ip",""),("resource_kind","")],attrs]),
             constants:if array::length(cast.paths) == 1 { [("resource_kind",`ic::ResourceKind::\{cast.variant}`)] } else { [] }
         }.ty!(AbstractDatasetUnionMember)
     }),

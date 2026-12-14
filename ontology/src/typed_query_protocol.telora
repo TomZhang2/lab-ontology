@@ -1845,14 +1845,16 @@ pub type CastPath = struct {
     identity: String, label: String, ip: String,
     extra_dataset: String, extra_relation: String, extra: Array(String)
 };
+pub type CollectionTrait = struct { symbol: String, member: String, relation: String };
 pub type DeviceCast = struct {
+    traits: Array(CollectionTrait),
     paths: Array(CastPath),
     dataset: String, symbol: String, target: String, target_shape: Type, identity: String, label: String, ip: String,
     identity_type: String, variant_type: String, variant_enum: Type, variant: String, variant_name: String,
     attributes: Array(CastAttribute)
 };
-pub def cast_fingerprint: Fn(DeviceCast) -> (String, String, String, String, String, String, String, String, String, String, Array(CastAttribute), Array(CastPath)) = fn(c) {
-    (c.dataset, c.symbol, c.target, c.identity, c.label, c.ip, c.identity_type, c.variant_type, c.variant, c.variant_name, c.attributes, c.paths)
+pub def cast_fingerprint: Fn(DeviceCast) -> (String, String, String, String, String, String, String, String, String, String, Array(CastAttribute), Array(CastPath), Array(CollectionTrait)) = fn(c) {
+    (c.dataset, c.symbol, c.target, c.identity, c.label, c.ip, c.identity_type, c.variant_type, c.variant, c.variant_name, c.attributes, c.paths, c.traits)
 };
 pub type CastMember = struct { name: String, type_name: String };
 pub type CastContract = struct { target: String, source: String, dimensions: Array(CastMember), measures: Array(CastMember) };
@@ -1896,7 +1898,12 @@ pub def cast_contract: Fn(DeviceCast, Array(typed::PublishedType)) -> CastContra
     {target: cast.target, source: cast.symbol, dimensions,
         measures: []}.ty!(CastContract)
 };
-type CastTarget = struct { target: String, node: Option(String) };
+type CastTarget = struct { target: String, node: Option(String), traits: Option(Array(String)), optional_traits: Option(Array(String)) };
+type CollectionCount = struct { kind: String, member: String };
+
+def trait_names: Fn(Option(Array(String))) -> Array(String) = fn(names) {
+    match names { Some(values) => values, None => [] }
+};
 
 def cast_projection: Fn(Intent) -> Option(Step) = fn(plan) {
     match array::find(array::enumerate(plan.steps), fn(entry) { entry.1.kind == "cast_as" }) {
@@ -1980,6 +1987,18 @@ def lower_cast: Fn(Intent, Array(DeviceCast)) -> (Intent, Option(DeviceCast)) = 
                 Some(mapping) => mapping,
                 None => fail!("no published cast for this source and target", step.body),
             };
+            let requested = trait_names(target.traits);
+            let optional = trait_names(target.optional_traits);
+            if !array::all(optional, fn(name) {
+                !array::any(requested, fn(required) { required == name }) &&
+                array::any(casts, fn(c) { c.target == target.target && array::any(c.traits, fn(t) { t.symbol == name }) })
+            }) { fail!("invalid optional trait for union target", step.body) } else { () };
+            if !array::all(requested, fn(name) { array::any(mapping.traits, fn(t) { t.symbol == name }) }) {
+                fail!("source does not implement every requested trait", step.body)
+            } else { () };
+            let mapping = mapping <~ {traits: array::filter(mapping.traits, fn(t) {
+                array::any(requested, fn(name) { t.symbol == name }) || array::any(optional, fn(name) { t.symbol == name })
+            })};
             let field = fn(name: String, member: String) {
                 {name, value: codec::encode({kind: "member", node: node.id, member}.ty!(Member))}.ty!(Field)
             };
@@ -2232,10 +2251,57 @@ def cast_result: Fn(CheckedLeaf, Option(DeviceCast), typed::Dialect, Bool, Array
 };
 
 type CastNull = struct { kind: String, dataset: String, member: String };
-def project_cast: Fn(CheckedLeaf, Intent, typed::Dialect, Array(typed::Dataset), Array(typed::TypeRef)) -> CheckedLeaf = fn(checked, plan, dialect, catalog, published_types) {
+# Count each collection independently. A second collection must never multiply the first.
+def collection_count: Fn(edsl::PreparedPayload, DeviceCast, typed::Dialect, String) -> String = fn(payload, cast, dialect, member) {
+    let capability = match array::find(cast.traits, fn(t) { t.member == member }) {
+        Some(t) => t, None => fail!("collection requires a declared trait", member)
+    };
+    let edge = match array::find(payload.relations, fn(r) { r.id == capability.relation }) {
+        Some(r) => r, None => fail!("missing collection relation", capability.relation)
+    };
+    let forward = payload.entities[edge.from].id == cast.dataset;
+    let owner = payload.entities[if forward { edge.from } else { edge.to }];
+    let child = payload.entities[if forward { edge.to } else { edge.from }];
+    let many = if forward { edge.cardinality.to } else { edge.cardinality.from };
+    let one = if forward { edge.cardinality.from } else { edge.cardinality.to };
+    if owner.id != cast.dataset || owner.scope != [] || child.scope != [] || edge.guard != None ||
+        owner.source_scope.expression != None || child.source_scope.expression != None ||
+        (many != edsl::Cardinality::Many0 && many != edsl::Cardinality::Many1) ||
+        (one != edsl::Cardinality::Optional && one != edsl::Cardinality::One) ||
+        array::length(owner.grain_fields) != 1 || array::length(child.grain_fields) == 0 {
+        fail!("collection count requires an unguarded one-to-many identity relation", capability.relation)
+    } else { () };
+    let quote = fn(name: String) { typed::quote(dialect, name) };
+    let id = owner.fields[owner.grain_fields[0]];
+    let keys = match edge.key {
+        edsl::RelationKey::Eq(pair) => if forward { (pair.from, pair.to) } else { (pair.to, pair.from) },
+        _ => fail!("collection count requires a single equality", capability.relation)
+    };
+    let fk = quote(child.fields[keys.1].column);
+    let key = quote(owner.fields[keys.0].column);
+    let identity = quote(id.column);
+    let outer = quote("device_id");
+    `(SELECT COUNT(*) FROM \{quote(child.table)} c JOIN \{quote(owner.table)} o ON c.\{fk} = o.\{key} WHERE o.\{identity} = __cast_projection.\{outer})`
+};
+
+def project_cast: Fn(edsl::PreparedPayload, Array(DeviceCast), Option(DeviceCast), CheckedLeaf, Intent, typed::Dialect, Array(typed::Dataset), Array(typed::TypeRef)) -> CheckedLeaf = fn(payload, casts, cast, checked, plan, dialect, catalog, published_types) {
     match cast_projection(plan) {
         None => checked,
         Some(step) => {
+            let optional_members = match array::find(plan.steps, fn(s) { s.kind == "cast_as" }) {
+                None => [],
+                Some(s) => {
+                    let target = codec::decode@[CastTarget](s.body).unwrap!();
+                    let optional = trait_names(target.optional_traits);
+                    array::flat_map(casts, fn(c) {
+                        if c.target != target.target { [] } else {
+                            array::flat_map(c.traits, fn(t) {
+                                if array::any(optional, fn(name) { name == t.symbol }) { [t.member] } else { [] }
+                            })
+                        }
+                    })
+                }
+            };
             let result = checked.leaf;
             let cols = checked.summary.columns;
             let fields = codec::decode@[Record](step.body).unwrap!().fields;
@@ -2247,7 +2313,22 @@ def project_cast: Fn(CheckedLeaf, Intent, typed::Dialect, Array(typed::Dataset),
                     fail!("cast projection requires unique output names", field.value)
                 } else { () };
                 let alias = typed::quote(dialect, field.name);
-                if wire_kind(field.value) == "cast_null" {
+                if wire_kind(field.value) == "collection_count" {
+                    let spec = codec::decode@[CollectionCount](field.value).unwrap!();
+                    let nullable = array::any(optional_members, fn(name) { name == spec.member });
+                    let sql = match cast {
+                        Some(owner) => if nullable && !array::any(owner.traits, fn(t) { t.member == spec.member }) {
+                            "CAST(NULL AS BIGINT)"
+                        } else { collection_count(payload, owner, dialect, spec.member) },
+                        None => fail!("collection count requires an aligned owner", field.value)
+                    };
+                    let summary: ps::ColumnSummary = {
+                        name: field.name, storage: intent::ResultType::Int, logical: "Int", nullable,
+                        wire_encoding: None, domain: ps::ValueDomain::Infinite,
+                        order_strategy: ps::OrderStrategy::Direct, origin: ps::ColumnOrigin::None
+                    };
+                    (`\{sql} AS \{alias}`, summary)
+                } else if wire_kind(field.value) == "cast_null" {
                     let missing = codec::decode@[CastNull](field.value).unwrap!();
                     let members = array::flat_map(catalog, fn(dataset) {
                         if dataset.symbol == missing.dataset { dataset.members } else { [] }
@@ -3618,7 +3699,7 @@ def check_plan_internal: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(
             } else {
                 let projected = match mapping {
                     None => checked,
-                    Some(_) => project_cast(cast_result(checked, mapping, dialect, cast_projection(source) != None, published_types), source, dialect, catalog, published_types),
+                    Some(_) => project_cast(payload, casts, mapping, cast_result(checked, mapping, dialect, cast_projection(source) != None, published_types), source, dialect, catalog, published_types),
                 };
                 let receipt = {contractId: contract_id, inputDigest: hash::sha256(json::stringify(envelope.intent)),
                     consumedStepIds: array::map(request.steps, fn(step) { step.id })}.ty!(Receipt);
@@ -3879,7 +3960,7 @@ def check_plan_internal: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(
                         pivot_rank: leaf_checked.pivot_rank,
                         summary: leaf_checked.summary <~ {columns}
                     };
-                    project_cast(cast_result(reselected, mapping, dialect, cast_projection(original) != None, published_types), original, dialect, catalog, published_types)
+                    project_cast(payload, casts, mapping, cast_result(reselected, mapping, dialect, cast_projection(original) != None, published_types), original, dialect, catalog, published_types)
                 }
             });
             let first = checked[0];
