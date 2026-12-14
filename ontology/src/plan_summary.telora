@@ -233,7 +233,8 @@ pub type MemberOrigin = struct {
     dataset: String,
     member: String,
     is_root: Bool,
-    direct_member: Bool
+    direct_member: Bool,
+    count_preserves_grain: Bool
 };
 
 pub type CastFieldOrigin = struct {

@@ -902,9 +902,9 @@ pub type ReferenceResolution = enum {
 # 多个外键目标共享一个来源键时，仅唯一匹配携带目标域和身份。
 @prelude::property(PropertyTarget::Type)
 type UniqueReference = struct {
-    identity: String, key_type: Type, discriminator: String, kind: Type, resolution: String, targets: Array((String, String))
+    identity: String, key_type: Type, discriminator: String, kind: Type, resolution: String, targets: Array((String, String, String))
 };
-pub def unique_reference: Fn(String, Type, String, Type, String, Array((String, String))) -> Fn(Type, Option(UniqueReference)) -> UniqueReference =
+pub def unique_reference: Fn(String, Type, String, Type, String, Array((String, String, String))) -> Fn(Type, Option(UniqueReference)) -> UniqueReference =
     fn(identity, key_type, discriminator, kind, resolution, targets) {
         fn(ctx, previous) {
             if targets == [] || !array::all(targets, fn(item) {
@@ -918,6 +918,24 @@ def unique_reference_of: Fn(Type, String) -> Option(UniqueReference) = fn(owner,
     match property::get_type_prop(owner, UniqueReference.type) {
         Some(spec) => if dimension == spec.identity || dimension == spec.discriminator || dimension == spec.resolution { Some(spec) } else { None },
         None => None,
+    }
+};
+# Unique references emit their own canonical tags after disambiguation.
+# Guarded identities derive their tags from the source discriminator.
+pub def lookup_identity_of: Fn(Type, String) -> Option((ResolvedIdentity, Array(String))) = fn(owner, dimension) {
+    match resolved_identity_of(owner, dimension) {
+        Some(spec) => Some((spec, [].ty!(Array(String)))),
+        None => match unique_reference_of(owner, dimension) {
+            Some(spec) => if spec.identity != dimension { None } else {
+                let identity = {
+                    dimension, discriminator: spec.discriminator,
+                    relations: array::map(spec.targets, fn(target) { target.0 }),
+                    label_members: array::map(spec.targets, fn(target) { target.2 })
+                }.ty!(ResolvedIdentity);
+                Some((identity, array::map(spec.targets, fn(target) { target.1 })))
+            },
+            None => None
+        }
     }
 };
 pub def resolved_type: Fn(Type, String) -> Option(Type) = fn(owner, dimension) {

@@ -1739,7 +1739,9 @@ def check_leaf: Fn(
                     dataset: req_node.dataset,
                     member: decl.symbol,
                     is_root: p.node == request.root,
-                    direct_member: !p.deny_none
+                    direct_member: !p.deny_none,
+                    count_preserves_grain: root_multiplied && p.node != request.root &&
+                        edsl::unsafe_edges(payload, lowered_request.nodes, lowered_request.edges, p.node).1 == []
                 }.ty!(ps::MemberOrigin));
                 {
                     name: col.name,
@@ -2630,22 +2632,22 @@ fn(payload, catalog, relations, envelope, step, ranked, receipt, published_types
         Some(member) => member,
         None => fail!("resolved identity member is missing", step.body)
     };
-    let published = match edsl::resolved_identity_of(owner.entity_type, member.id) {
-        Some(published) => published,
+    let (identity, tags) = match edsl::lookup_identity_of(owner.entity_type, member.id) {
+        Some(spec) => spec,
         None => fail!("identity lookup requires a published resolved identity", step.body)
     };
     let discriminator = match array::find(payload.dimensions, fn(d) {
-        d.entity == owner.index && d.id == published.discriminator
+        d.entity == owner.index && d.id == identity.discriminator
     }) {
         Some(dimension) => dimension,
         None => fail!("resolved identity discriminator is missing", step.body)
     };
     if dom_origin.node != id_origin.node || dom_origin.dataset != id_origin.dataset || !array::any(dataset.members, fn(member) {
         member.symbol == dom_origin.member && member.id == discriminator.id
-    }) || array::length(published.relations) != array::length(published.label_members) {
+    }) || array::length(identity.relations) != array::length(identity.label_members) {
         fail!("identity lookup requires the discriminator attached to the resolved identity", step.body)
     } else { () };
-    let targets = array::map(array::enumerate(published.relations), fn(entry) {
+    let targets = array::map(array::enumerate(identity.relations), fn(entry) {
         let relation = match array::find(payload.relations, fn(relation) { relation.id == entry.1 }) {
             Some(relation) => relation,
             None => fail!("resolved identity relation is missing", entry.1)
@@ -2655,19 +2657,21 @@ fn(payload, catalog, relations, envelope, step, ranked, receipt, published_types
             Some(dataset) => dataset,
             None => fail!("resolved identity target dataset is missing", entry.1)
         };
-        let guard = match relation.guard {
-            Some(edsl::PreparedRelationGuard::Predicate(guard)) =>
-                if !guard.target && guard.predicate.op == edsl::FilterOp::Eq &&
-                    (guard.predicate.field == discriminator.id ||
-                     guard.predicate.index == discriminator.field) { guard.predicate.input }
-                else { fail!("identity lookup requires a mutually exclusive domain guard", entry.1) },
-            _ => fail!("identity lookup requires a mutually exclusive domain guard", entry.1),
-        };
-        let tag = match array::find(discriminator.canonical_values, fn(value) {
-            array::any(value.wires, fn(wire) { wire == guard })
-        }) {
-            Some(value) => value.id,
-            None => fail!("identity lookup guard has no canonical domain value", entry.1)
+        let tag = if array::length(tags) > 0 { tags[entry.0] } else {
+            let guard = match relation.guard {
+                Some(edsl::PreparedRelationGuard::Predicate(guard)) =>
+                    if !guard.target && guard.predicate.op == edsl::FilterOp::Eq &&
+                        (guard.predicate.field == discriminator.id ||
+                         guard.predicate.index == discriminator.field) { guard.predicate.input }
+                    else { fail!("identity lookup requires a mutually exclusive domain guard", entry.1) },
+                _ => fail!("identity lookup requires a mutually exclusive domain guard", entry.1),
+            };
+            match array::find(discriminator.canonical_values, fn(value) {
+                array::any(value.wires, fn(wire) { wire == guard })
+            }) {
+                Some(value) => value.id,
+                None => fail!("identity lookup guard has no canonical domain value", entry.1)
+            }
         };
         if relation.from != owner.index || array::length(target.grain_fields) != 1 {
             fail!("identity lookup target requires a single-column model key", entry.1)
@@ -2683,7 +2687,7 @@ fn(payload, catalog, relations, envelope, step, ranked, receipt, published_types
             Some(member) => member.symbol,
             None => fail!("identity lookup target key is unavailable", entry.1)
         };
-        let label = published.label_members[entry.0];
+        let label = identity.label_members[entry.0];
         let label_member = match array::find(peer.members, fn(member) {
             member.kind == "dimension" && member.id == label && member.logical == "String" && member.projectable
         }) {
@@ -3013,7 +3017,14 @@ def project_group: Fn(
         } else {
             let agg = codec::decode@[Call](value).unwrap!();
             if input.summary.root_multiplied && agg.name != "count_distinct" {
-                fail!("a multiplying path requires count_distinct on the complete root key", value)
+                let safe_count = agg.name == "count" && array::length(agg.args) == 1 && input.summary.single_source &&
+                    wire_kind(agg.args[0]) == "output" && match source(agg.args[0]).origin {
+                        ps::ColumnOrigin::Member(m) => m.count_preserves_grain,
+                        _ => False
+                    };
+                if !safe_count {
+                    fail!("关联可能展开记录，无法证明聚合输入的粒度。按身份去重计数时可对被计数节点的完整单列键使用 count_distinct。", value)
+                } else { () }
             } else { () };
             let count = agg.kind == "call" && agg.args == [] && agg.name == "count";
             let sum = agg.kind == "call" && agg.name == "sum" && array::length(agg.args) == 1;
@@ -3635,8 +3646,8 @@ fn(left, right, step, receipt, dialect, quote) {
     }
 };
 
-# Group keys alone deduplicate association rows. A distinct count additionally
-# requires the complete key of the counted node. Other aggregates remain guarded.
+# Admit identity counts for graph checking. project_group verifies the counted
+# node’s grain before emitting a non-distinct count.
 def safe_association_group: Fn(Array(typed::Dataset), Intent, Record, Array(Step)) -> Bool = fn(catalog, plan, fields, steps) {
     if array::length(steps) < 2 || steps[0].kind != "group_by" || steps[1].kind != "project" ||
         !array::any(plan.steps, fn(step) { step.kind == "connect" }) { False } else {
@@ -3645,7 +3656,7 @@ def safe_association_group: Fn(Array(typed::Dataset), Intent, Record, Array(Step
         array::all(aggregates, fn(field) {
             if wire_kind(field.value) != "call" { False } else {
                 let call = codec::decode@[Call](field.value).unwrap!();
-                call.name == "count_distinct" && array::length(call.args) == 1 && wire_kind(call.args[0]) == "output" && do {
+                (call.name == "count_distinct" || call.name == "count") && array::length(call.args) == 1 && wire_kind(call.args[0]) == "output" && do {
                     let column = codec::decode@[Output](call.args[0]).unwrap!().name;
                     array::any(fields.fields, fn(f) {
                         if f.name != column || wire_kind(f.value) != "member" { False } else {

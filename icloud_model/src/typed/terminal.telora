@@ -14,8 +14,8 @@ type TerminalId = struct(String);
 @domain::entity_by("Terminal")
 type TerminalById = struct(TerminalId);
 @edsl::unique_reference("access_target_id", classes::DeviceById.type, "access_resource_kind", classes::ResourceKind.type, "access_resolution", [
-    ("source_EntTerminalElement_EntNetworkElement", "NetworkDevice"),
-    ("source_EntTerminalElement_EntPonElement", "PonElement")
+    ("source_EntTerminalElement_EntNetworkElement", "NetworkDevice", "device_name"),
+    ("source_EntTerminalElement_EntPonElement", "PonElement", "pon_name")
 ])
 @g::composite_dimension("access_target", ["access_resource_kind", "access_target_id"], "接入设备。网络和 PON 台账中仅一个目标匹配时确定身份，缺失或歧义时两列均为空。")
 @domain::subject("Terminal", "raw_res_id")
