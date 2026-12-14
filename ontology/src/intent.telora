@@ -1537,7 +1537,9 @@ def final_order_key: Fn(
     let expr = qb::Expr::Column({source: "__q_result", column});
     match dimension {
         None => (ctx, expr),
-        Some(d) => if !dimension_orderable(d) {
+        Some(d) => if d.canonical_values != [] && d.canonical_order == [] {
+            (ctx, expr)
+        } else if !dimension_orderable(d) {
             fail!(`final order column \{column} has no declared business ordering; enum sorting requires order_by_itag and distinct integer tags`, column)
         } else if d.canonical_order == [] {
             (ctx, expr)

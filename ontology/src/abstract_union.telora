@@ -6,6 +6,7 @@ pub type AbstractDatasetUnionMember = struct {
     traits: Array((String, String)),
     dataset: String,
     fields: Array((String, String)),
+    variants: Array((String, Array((String, String)))),
     domains: Array((String, Array(String))),
     constants: Array((String, String))
 };

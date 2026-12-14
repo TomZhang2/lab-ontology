@@ -135,6 +135,11 @@ type BooleanPredicate = struct {
     left: RowPredicate,
     right: RowPredicate
 };
+pub def comparable_logical: Fn(edsl::FilterOp, String, String) -> Bool = fn(op, left, right) {
+    left == right || ((op == edsl::FilterOp::Eq || op == edsl::FilterOp::Ne) &&
+        (left == `Reference(\{right})` || right == `Reference(\{left})`))
+};
+
 type RowPredicate = enum {
     Exists(Int),
     Nested(Existence),
@@ -875,7 +880,7 @@ def row_predicate: Fn(
             let (right_node, right_id) = predicate.right;
             let (left_owner, left, left_dimension) = filter_dimension(payload, nodes, catalog, left_node, left_id, predicate.op);
             let (right_owner, right, right_dimension) = filter_dimension(payload, nodes, catalog, right_node, right_id, predicate.op);
-            if left.logical != right.logical || left.storage != right.storage {
+            if !comparable_logical(predicate.op, left.logical, right.logical) || left.storage != right.storage {
                 fail!("dimension comparison requires operands of the same business type", left_id, right_id)
             } else { () };
             let a = edsl::dimension_output_with_context(ctx, predicate_scope(payload, left_owner, source_alias(left_node)), left_dimension);

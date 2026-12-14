@@ -83,7 +83,8 @@ type EnterprisePhysicalLink = struct {
     @g::ipv4_view("physical_link_a_port_ip_ipv4")
     a_port_ip: Option(String),
     @m::column("zPortName")
-    @g::search("physical_link_z_port_name")
+    @g::search_field
+    @edsl::dimension_description("z_port_name", "目的端接口名称", "链路 Z 端的接口名，涵盖跨设备域的物理端点。")
     @edsl::field_role(edsl::FieldRole::Appellation)
     z_port_name: Option(String),
     @m::column("aNeIp")
@@ -130,6 +131,7 @@ type EnterprisePhysicalLink = struct {
     a_port_alias: Option(String),
     @m::column("aPortName")
     @g::search_field
+    @edsl::dimension_description("a_port_name", "源端接口名称", "链路 A 端的接口名，涵盖跨设备域的物理端点。")
     a_port_name: Option(String),
     @m::column("aPortDn")
     @g::filterable("a_port_dn")

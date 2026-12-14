@@ -6364,11 +6364,9 @@ def lower_graph: Fn(qb::BuildCtx, PreparedPayload, GraphRequest) -> (qb::BuildCt
                                 fn(kind) {
                                     kind == FilterInputKind::Ipv4
                                 }
-                            ) || dimension.output_type == OutputType::Boolean || (
-                                dimension.canonical_values != [] && dimension.canonical_order == []
-                            ) {
+                            ) || dimension.output_type == OutputType::Boolean {
                                 fail!(
-                                    "graph order dimension has no declared business ordering; use a plain ordered dimension or declare order_by_itag with distinct integer tags on its enum",
+                                    "graph order requires a sortable dimension",
                                     item.node,
                                     item.dimension
                                 )

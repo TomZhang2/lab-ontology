@@ -232,14 +232,14 @@ type Receipt = struct {
 };
 
 
-def check_parameter: Fn(BoundMember, Parameter, Value) -> () = fn(field, parameter, subject) {
+def check_parameter: Fn(BoundMember, Parameter, Value, edsl::FilterOp) -> () = fn(field, parameter, subject, op) {
     let actual = match parameter.logical {
         Some(logical) => logical, None => typed::storage_name(parameter.input_type)
     };
     let widened = field.storage == intent::ResultType::Float && parameter.input_type == intent::ResultType::Int;
     if parameter.input_type != field.storage && !widened {
         fail!(`filter parameter type does not match member \{field.symbol}: expected \{field.logical}, got \{actual}`, subject)
-    } else if actual != field.logical && !(widened && parameter.logical == None && field.logical == "Float") {
+    } else if !typed::comparable_logical(op, field.logical, actual) && !(widened && parameter.logical == None && field.logical == "Float") {
         fail!(`filter parameter business type does not match member \{field.symbol}: expected \{field.logical}, got \{actual}`, subject)
     } else { () }
 };
@@ -335,7 +335,7 @@ def row_atom: Fn(Value, Fn(Value) -> BoundMember) -> CheckedExpression(RowOperan
         };
         let field = member(call.args[0]);
         let parameter = codec::decode@[Parameter](call.args[1]).unwrap!();
-        check_parameter(field, parameter, call.args[1]);
+        check_parameter(field, parameter, call.args[1], edsl::FilterOp::Contains);
         if field.kind != "dimension" || parameter.index < 0 || parameter.input_type != intent::ResultType::String {
             fail!("text filter requires a dimension and a String parameter", call.args[1])
         } else {
@@ -395,7 +395,7 @@ def source_filter: Fn(Value, Fn(Value) -> BoundMember, Array(typed::TypeRef), Ar
                         RowOperand::Parameter(p) => p,
                         _ => fail!("aggregate threshold requires a parameter on the right", expr.right)
                     };
-                    check_parameter(field, parameter, expr.right);
+                    check_parameter(field, parameter, expr.right, op);
                     if parameter.nullable {
                         fail!("aggregate thresholds require a nonnullable typed parameter", expr.right)
                     } else { () };
@@ -430,7 +430,7 @@ def source_filter: Fn(Value, Fn(Value) -> BoundMember, Array(typed::TypeRef), Ar
                         (RowOperand::Dimension(field), RowOperand::Parameter(parameter)) => {
                             let expr = codec::decode@[Binary](subject).unwrap!();
                             check_operation(field, op, expr.op, expr.left);
-                            check_parameter(field, parameter, expr.right);
+                            check_parameter(field, parameter, expr.right, op);
                             typed::RowPredicate::Comparison({node: field.node, dimension: field.id,
                                 op, parameter: parameter.index, input_type: parameter.input_type, subnet: None})
                         },
@@ -438,7 +438,7 @@ def source_filter: Fn(Value, Fn(Value) -> BoundMember, Array(typed::TypeRef), Ar
                             let expr = codec::decode@[Binary](subject).unwrap!();
                             check_operation(left, op, expr.op, expr.left);
                             check_operation(right, op, expr.op, expr.right);
-                            if left.logical != right.logical || left.storage != right.storage {
+                            if !typed::comparable_logical(op, left.logical, right.logical) || left.storage != right.storage {
                                 fail!("dimension comparison requires operands of the same business type", subject)
                             } else { () };
                             typed::RowPredicate::CompareDimensions({
@@ -2454,13 +2454,13 @@ pub type ProjectionAlignment = struct {
 };
 type ProjectedOrderTerm = struct { key: String, suffix: String, enum_rank: Bool };
 
-def projected_order_terms: Fn(Ordering, Array(ps::ColumnSummary), Fn(String) -> String, Bool, String) -> Array(ProjectedOrderTerm) =
-fn(order, columns, quote, explicit_nulls, subject) {
+def projected_order_terms: Fn(Ordering, Array(ps::ColumnSummary), Fn(String) -> String, Bool, Bool) -> Array(ProjectedOrderTerm) =
+fn(order, columns, quote, explicit_nulls, ranking) {
     array::map(order.terms, fn(term) {
         let key = codec::decode@[Output](term.value).unwrap!();
         let column = match array::find(columns, fn(c) { key.kind == "output" && c.name == key.name }) {
             Some(c) => c,
-            None => fail!(`\{subject}ordering requires a projected output`, term.value)
+            None => fail!(`ordering requires a projected output`, term.value)
         };
         let name = quote(key.name);
         let (order_key, enum_rank) = match column.order_strategy {
@@ -2472,9 +2472,11 @@ fn(order, columns, quote, explicit_nulls, subject) {
                 }), " ");
                 (`(CASE \{name} \{cases} END)`, True)
             },
-            ps::OrderStrategy::UnorderedEnum => fail!(`Enum \{column.logical} has no declared business ordering`, term.value),
-            ps::OrderStrategy::MissingCompare => fail!(`\{subject}ordering requires Compare`, term.value),
-            ps::OrderStrategy::Unsupported => fail!(`\{subject}ordering requires a projected scalar with declared ordering`, term.value),
+            ps::OrderStrategy::UnorderedEnum => if ranking {
+                fail!(`Enum \{column.logical} has no declared business ordering`, term.value)
+            } else { (name, False) },
+            ps::OrderStrategy::MissingCompare => fail!(`ordering requires Compare`, term.value),
+            ps::OrderStrategy::Unsupported => fail!(`ordering requires a projected scalar with declared ordering`, term.value),
         };
         let direction = match term.direction { qb::Ordering::Asc => "ASC", qb::Ordering::Desc => "DESC" };
         let nulls = if explicit_nulls {
@@ -2883,7 +2885,7 @@ fn(input, step, profile, dialect, quote) {
     let terms = array::map(spec.terms, fn(term) {
         {direction: term.direction, value: codec::encode({kind: "output", name: term.column}.ty!(Output))}.ty!(Term)
     });
-    let ranking = render_projected_order(projected_order_terms({terms}.ty!(Ordering), columns, quote, dialect != typed::Dialect::Sqlite, ""));
+    let ranking = render_projected_order(projected_order_terms({terms}.ty!(Ordering), columns, quote, dialect != typed::Dialect::Sqlite, True));
     let rank = quote("__dari_partition_rank");
     let total = quote("partition_total_count");
     let fetched = quote("partition_fetched_count");
@@ -3161,7 +3163,10 @@ def project_group: Fn(
                     }
                 } else { False };
                 if !safe {
-                    fail!(`关联可能展开记录，无法证明 \{agg.name} 的输入粒度。`, value)
+                    let advice = if agg.name == "count" && agg.args == [] {
+                        "count() 会计入展开后的每一行。若要统计具有单列唯一键的对象，可用 count_distinct(该键)。"
+                    } else { "" };
+                    fail!(`关联可能展开记录，无法证明 \{agg.name} 的输入粒度。\{advice}`, value)
                 } else { () }
             } else { () };
             let count = agg.kind == "call" && agg.args == [] && agg.name == "count";
@@ -3460,7 +3465,69 @@ fn(input, required, quote) {
     }
 };
 
+# Complete a single closed enumeration from its declared values. The
+# filtered input may be empty, so its bound cannot cap the completed rows.
+def complete_groups: Fn(CheckedTemplate, Step, Step, Array(typed::TypeRef), Fn(String) -> String) -> CheckedTemplate =
+fn(input, group, projection, published, quote) {
+    let keys = codec::decode@[Record](group.body).unwrap!().fields;
+    let fields = codec::decode@[Record](projection.body).unwrap!().fields;
+    let dimensions = array::filter(fields, fn(f) { wire_kind(f.value) == "output" });
+    if array::length(keys) != 1 || array::length(dimensions) != 1 {
+        fail!("include_empty requires one projected enum key and counts", group.body)
+    } else { () };
+    let key = dimensions[0].name;
+    let column = match array::find(input.summary.columns, fn(c) { c.name == key }) {
+        Some(c) => c, None => fail!("missing grouped key", group.body)
+    };
+    let ty = match array::find(published, fn(t) { t.logical == column.logical && t.storage == column.storage }) {
+        Some(t) => t.ty, None => fail!("include_empty requires a closed enum", group.body)
+    };
+    let variants = types::describe(ty).variants;
+    if variants == [] || array::any(variants, fn(v) { v.payload != None }) || array::length(variants) > 500 {
+        fail!("include_empty requires a finite payload-free enum within the result bound", group.body)
+    } else { () };
+    let quoted = quote(key);
+    let tags = ev::integer_tags(ty);
+    let rows = array::map(variants, fn(v) {
+        let literal = match column.storage {
+            intent::ResultType::Int => match array::find(tags, fn(pair) { pair.0 == v.name }) {
+                Some(pair) => `\{pair.1}`,
+                None => fail!("missing enum integer tag", group.body)
+            },
+            intent::ResultType::String => {
+                let label = string::replace(v.name, "'", "''");
+                `'\{label}'`
+            },
+            _ => fail!("unsupported enum storage for include_empty", group.body)
+        };
+        `SELECT \{literal} AS \{quoted}`
+    });
+    let outputs = array::map(fields, fn(field) {
+        let name = quote(field.name);
+        if field.name == key { `d.\{name} AS \{name}` } else {
+            if wire_kind(field.value) != "call" { fail!("include_empty requires count aggregates", field.value) } else { () };
+            let aggregate = codec::decode@[Call](field.value).unwrap!();
+            if aggregate.name != "count" && aggregate.name != "count_if" && aggregate.name != "count_distinct" {
+                fail!("include_empty requires count, count_if or count_distinct", field.value)
+            } else { `COALESCE(g.\{name}, 0) AS \{name}` }
+        }
+    });
+    let domain = string::join(rows, " UNION ALL ");
+    let select = string::join(outputs, ", ");
+    let completed = `SELECT \{select} FROM (\{domain}) AS d LEFT JOIN (\{input.template.sql}) AS g ON d.\{quoted} = g.\{quoted}`;
+    let sql = if column.nullable {
+        `\{completed} UNION ALL SELECT * FROM (\{input.template.sql}) AS missing WHERE missing.\{quoted} IS NULL`
+    } else { completed };
+    let size = array::length(rows) + if column.nullable { 1 } else { 0 };
+    let columns = array::map(input.summary.columns, fn(c) { if c.name == key {
+        c <~ {domain: ps::value_domain_finite(array::map(variants, fn(v) { v.name }))}
+    } else { c } });
+    input <~ {summary: input.summary <~ {columns, row_bound: ps::RowBound::AtMost(size)},
+        template: input.template <~ {sql, columns: array::map(columns, to_wire_column), max_rows: Some(size)}}
+};
+
 type ProjectedOp = enum {
+    IncludeEmpty,
     GroupBy(Step),
     Project(Step),
     Filter(Step),
@@ -3475,6 +3542,7 @@ type ProjectedOp = enum {
 
 def parse_projected_op: Fn(Step) -> ProjectedOp = fn(step) {
     match step.kind {
+        "include_empty" => ProjectedOp::IncludeEmpty,
         "group_by" => ProjectedOp::GroupBy(step),
         "project" => ProjectedOp::Project(step),
         "filter" => ProjectedOp::Filter(step),
@@ -3544,7 +3612,7 @@ def finish_projected: Fn(
                             # Qualify input columns even if a new alias shadows a hidden ordering key.
                             let order = match stage.ranked_order { Some(order) => order, None => fail!("missing selection order", step.body) };
                             let columns = result.summary.columns;
-                            let terms = projected_order_terms(order, columns, quote, explicit_nulls, "");
+                            let terms = projected_order_terms(order, columns, quote, explicit_nulls, False);
                             let sql = if dialect == typed::Dialect::Uql && array::any(terms, fn(t) { t.enum_rank }) {
                                 let selection = string::join(array::map(fields, fn(field) {
                                     let source = codec::decode@[Output](field.value).unwrap!();
@@ -3553,7 +3621,7 @@ def finish_projected: Fn(
                                 materialize_projected_order(result.template.sql, terms, columns, quote, Some(selection))
                             } else {
                                 let clause = render_projected_order(projected_order_terms(order, columns,
-                                    fn(name) { `__dari_projected.\{quote(name)}` }, explicit_nulls, ""));
+                                    fn(name) { `__dari_projected.\{quote(name)}` }, explicit_nulls, False));
                                 `\{projected.template.sql} ORDER BY \{clause}`
                             };
                             projected <~ {
@@ -3586,6 +3654,10 @@ def finish_projected: Fn(
                 } else { () };
                 match op {
                     ProjectedOp::Project(_) => fail!("unreachable project state", step.body),
+                    ProjectedOp::IncludeEmpty => match previous.last_group {
+                        Some(pair) => stage <~ {result: complete_groups(result, pair.0, pair.1, published_types, quote)},
+                        None => fail!("include_empty follows group_by and project for a single enum key", step.body)
+                    },
                     ProjectedOp::Pivot(pivot_step) => match previous.last_group {
                         Some(_) => previous <~ {terminal: True, pivot: Some(pivot_step)},
                         None => fail!("pivot requires a grouped projection", pivot_step.body)
@@ -3613,7 +3685,7 @@ def finish_projected: Fn(
                         let order = codec::decode@[Ordering](order_step.body).unwrap!();
                         if order.terms == [] { fail!("order_by requires a sort key", order_step.body) } else { () };
                         let columns = result.summary.columns;
-                        let terms = projected_order_terms(order, columns, quote, explicit_nulls, "");
+                        let terms = projected_order_terms(order, columns, quote, explicit_nulls, False);
                         let clause = render_projected_order(terms);
                         let materialize = dialect == typed::Dialect::Uql && array::any(terms, fn(term) { term.enum_rank });
                         let input = result.template.sql;

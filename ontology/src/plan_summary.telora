@@ -742,8 +742,6 @@ pub def infer_summary: Fn(SummaryOp, Array(PlanSummary)) -> PlanSummary = fn(op,
             let input = inputs[0];
             let domain_bound = if spec.empty_group {
                 RowBound::AtMost(1)
-            } else if input.aggregated {
-                RowBound::Unbounded
             } else {
                 group_domain_bound(input, spec.key_refs, 500)
             };
