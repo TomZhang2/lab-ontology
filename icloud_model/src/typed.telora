@@ -72,6 +72,8 @@ def roots: Array(Type) = [
     storage::HuaweiStorageDevice.type,
     frame::IEnterpriseFrame.type,
     network_slot::IEnterpriseSlot.type,
+    network_slot::NetworkFan.type,
+    network_slot::NetworkPower.type,
     pon_device::IEntPonElement.type,
     pon_onu::IEntPonElement.type,
     pon_olt::IEntPonElement.type,

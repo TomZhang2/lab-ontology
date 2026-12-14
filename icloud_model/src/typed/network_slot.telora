@@ -174,3 +174,28 @@ pub use self::{relations};
 pub use self::{IEnterpriseSlot, NetworkSlotById, NetworkSlotByNativeId};
 
 pub use self::{NetworkSlotOperstatus, NetworkSlotAdminstatus, NetworkSlotFunctionType, SlotCardKind};
+
+@domain::subject("NetworkSlot", "id")
+@domain::dataset("network_fan", "EnterpriseSlot", ["id"])
+@edsl::dataset_description("网络设备风扇", "功能类型为风扇的插槽。")
+type NetworkFan = struct {
+    @g::filterable("slot_id")
+    id: NetworkSlotById,
+    @m::column("functionType")
+    @g::filterable("function_type")
+    @domain::scope_equal(NetworkSlotFunctionType::Fan)
+    function_type: Option(NetworkSlotFunctionType)
+};
+
+@domain::subject("NetworkSlot", "id")
+@domain::dataset("network_power", "EnterpriseSlot", ["id"])
+@edsl::dataset_description("网络设备电源", "功能类型为电源的插槽。")
+type NetworkPower = struct {
+    @g::filterable("slot_id")
+    id: NetworkSlotById,
+    @m::column("functionType")
+    @g::filterable("function_type")
+    @domain::scope_equal(NetworkSlotFunctionType::Pwr)
+    function_type: Option(NetworkSlotFunctionType)
+};
+pub use self::{NetworkFan, NetworkPower};

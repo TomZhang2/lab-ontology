@@ -2072,6 +2072,9 @@ fn(checked, cast, dialect, published_types) {
         }
     };
     let paths = array::enumerate(cast.paths);
+    # A nullable owner preserves the original row even when its sole owner is missing.
+    let optional_owner = cast_target_nullable(cast.target_shape, "device_id");
+    if optional_owner && array::length(paths) != 1 { fail!("optional owner requires one declared path") } else { () };
     let matched = fn(i: Int) { string::join(array::map(paths, fn(item) {
         let field = quote(`cast_owner_\{item.0}_device_id`);
         if item.0 == i { `\{field} IS NOT NULL` } else { `\{field} IS NULL` }
@@ -2103,21 +2106,30 @@ fn(checked, cast, dialect, published_types) {
         } else { path.variant }
     });
     let kind = base[0].0 <~ {
-        name:cast.variant_name, logical:cast.variant_type, domain:ps::value_domain_finite(variants),
+        name:cast.variant_name, nullable:False, logical:cast.variant_type, domain:ps::value_domain_finite(variants),
         order_strategy:ps::order_strategy_for(cast.variant_type,intent::ResultType::String,published_types),
         origin:ps::ColumnOrigin::CastField({target:cast.target,field:cast.variant_name}.ty!(ps::CastFieldOrigin))
     };
-    let tag = cases(fn(i) { `'\{variants[i]}'` });
+    let tag = if optional_owner { `'\{variants[0]}'` } else { cases(fn(i) { `'\{variants[i]}'` }) };
     let attrs = array::map(cast.attributes, fn(attr) {
         match attr.member {
             None => choice(attr.name, attr.logical),
             Some(_) => {
                 let column = raw(attr.name);
-                if column.logical != attr.logical || (column.nullable && !attr.nullable) {
+                if (column.logical != attr.logical && attr.mapping == []) || (column.nullable && !attr.nullable) {
                     fail!("incompatible observation type", attr.name)
                 } else { () };
                 let origin = ps::ColumnOrigin::CastField({target:cast.target,field:attr.name}.ty!(ps::CastFieldOrigin));
-                (column <~ {origin}, quote(attr.name))
+                if attr.mapping == [] { (column <~ {origin}, quote(attr.name)) } else {
+                    if column.storage != intent::ResultType::String || !array::all(attr.mapping, fn(pair) {
+                        qb::is_sql_identifier(pair.0) && qb::is_sql_identifier(pair.1)
+                    }) { fail!("invalid enum alignment", attr.name) } else { () };
+                    let arms = string::join(array::map(attr.mapping, fn(pair) { `WHEN '\{pair.0}' THEN '\{pair.1}'` }), " ");
+                    let field = quote(attr.name);
+                    let domain = ps::value_domain_finite(array::map(attr.mapping, fn(pair) {pair.1}));
+                    let order_strategy = ps::order_strategy_for(attr.logical,column.storage,published_types);
+                    (column <~ {origin,logical:attr.logical,domain,order_strategy}, `CASE \{field} \{arms} ELSE \{field} END AS \{field}`)
+                }
             }
         }
     });
@@ -2125,7 +2137,8 @@ fn(checked, cast, dialect, published_types) {
     let columns = array::map(outputs, fn(item) { item.0 });
     let select = string::join(array::map(outputs, fn(item) { item.1 }), ", ");
     let guard = string::join(array::map(paths, fn(item) { `(\{matched(item.0)})` }), " OR ");
-    let sql = rel::project(rel::render(checked.leaf.sql, RelPlan::Filter(guard)), select, "__observations");
+    let rows = if optional_owner { checked.leaf.sql } else { rel::render(checked.leaf.sql, RelPlan::Filter(guard)) };
+    let sql = rel::project(rows, select, "__observations");
     checked <~ {
         leaf:checked.leaf <~ {sql,columns:array::map(columns,to_wire_column)},
         summary:checked.summary <~ {columns,key_proof:ps::KeyProof::Unknown,cast_target:Some(cast.target)}
@@ -2264,8 +2277,8 @@ def collection_count: Fn(edsl::PreparedPayload, DeviceCast, typed::Dialect, Stri
     let child = payload.entities[if forward { edge.to } else { edge.from }];
     let many = if forward { edge.cardinality.to } else { edge.cardinality.from };
     let one = if forward { edge.cardinality.from } else { edge.cardinality.to };
-    if owner.id != cast.dataset || owner.scope != [] || child.scope != [] || edge.guard != None ||
-        owner.source_scope.expression != None || child.source_scope.expression != None ||
+    if owner.id != cast.dataset || owner.scope != [] || edge.guard != None ||
+        owner.source_scope.expression != None ||
         (many != edsl::Cardinality::Many0 && many != edsl::Cardinality::Many1) ||
         (one != edsl::Cardinality::Optional && one != edsl::Cardinality::One) ||
         array::length(owner.grain_fields) != 1 || array::length(child.grain_fields) == 0 {
@@ -2281,7 +2294,19 @@ def collection_count: Fn(edsl::PreparedPayload, DeviceCast, typed::Dialect, Stri
     let key = quote(owner.fields[keys.0].column);
     let identity = quote(id.column);
     let outer = quote("device_id");
-    `(SELECT COUNT(*) FROM \{quote(child.table)} c JOIN \{quote(owner.table)} o ON c.\{fk} = o.\{key} WHERE o.\{identity} = __cast_projection.\{outer})`
+    let scope = if child.scope == [] && child.source_scope.expression == None { "" } else {
+        match equality_scope(child) {
+            Some((column, value)) => match codec::decode@[qb::Val](value).unwrap!() {
+                qb::Val::String(text) => {
+                    let escaped = string::replace(text, "'", "''");
+                    ` AND c.\{quote(column)} = '\{escaped}'`
+                },
+                _ => fail!("collection scope requires a text equality", member)
+            },
+            None => fail!("unsupported collection scope", member)
+        }
+    };
+    `(SELECT COUNT(*) FROM \{quote(child.table)} c JOIN \{quote(owner.table)} o ON c.\{fk} = o.\{key} WHERE o.\{identity} = __cast_projection.\{outer}\{scope})`
 };
 
 def project_cast: Fn(edsl::PreparedPayload, Array(DeviceCast), Option(DeviceCast), CheckedLeaf, Intent, typed::Dialect, Array(typed::Dataset), Array(typed::TypeRef)) -> CheckedLeaf = fn(payload, casts, cast, checked, plan, dialect, catalog, published_types) {
@@ -3611,17 +3636,13 @@ fn(left, right, step, receipt, dialect, quote) {
 };
 
 # Group keys alone deduplicate association rows. A distinct count additionally
-# requires the complete root key. Other aggregates remain guarded.
+# requires the complete key of the counted node. Other aggregates remain guarded.
 def safe_association_group: Fn(Array(typed::Dataset), Intent, Record, Array(Step)) -> Bool = fn(catalog, plan, fields, steps) {
     if array::length(steps) < 2 || steps[0].kind != "group_by" || steps[1].kind != "project" ||
         !array::any(plan.steps, fn(step) { step.kind == "connect" }) { False } else {
-        let keys = array::flat_map(catalog, fn(dataset) {
-            if !array::any(plan.nodes, fn(n) { n.id == plan.root && n.dataset == dataset.symbol }) { [] }
-            else { match dataset.grain_keys { Some(found) => found, None => [] } }
-        });
         let outputs = codec::decode@[Record](steps[1].body).unwrap!().fields;
         let aggregates = array::filter(outputs, fn(field) { wire_kind(field.value) != "output" });
-        aggregates == [] || array::length(keys) == 1 && array::all(aggregates, fn(field) {
+        array::all(aggregates, fn(field) {
             if wire_kind(field.value) != "call" { False } else {
                 let call = codec::decode@[Call](field.value).unwrap!();
                 call.name == "count_distinct" && array::length(call.args) == 1 && wire_kind(call.args[0]) == "output" && do {
@@ -3629,7 +3650,11 @@ def safe_association_group: Fn(Array(typed::Dataset), Intent, Record, Array(Step
                     array::any(fields.fields, fn(f) {
                         if f.name != column || wire_kind(f.value) != "member" { False } else {
                             let member = codec::decode@[Member](f.value).unwrap!();
-                            member.node == plan.root && member.member == keys[0]
+                            array::any(plan.nodes, fn(node) {
+                                node.id == member.node && array::any(catalog, fn(dataset) {
+                                    dataset.symbol == node.dataset && dataset.grain_keys == Some([member.member])
+                                })
+                            })
                         }
                     })
                 }
@@ -3901,7 +3926,10 @@ def check_plan_internal: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(
                     let leaf_checked = check_leaf(
                         payload, catalog, relations, contract_id, published_types,
                         envelope <~ {intent: codec::encode(narrowed_intent)}, narrowed_intent, !distinct, None,
-                        !grouped || safe_association_group(catalog, plan, record, request.steps)
+                        !grouped || safe_association_group(catalog, original, match cast_projection(original) {
+                            Some(output) => codec::decode@[Record](output.body).unwrap!(),
+                            None => record
+                        }, request.steps)
                     );
                     let columns = array::map(record.fields, fn(field) {
                         if !qb::is_sql_identifier(field.name) || array::length(array::filter(record.fields, fn(f) { f.name == field.name })) != 1 {
