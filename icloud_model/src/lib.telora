@@ -377,7 +377,8 @@ def device_managed: AbstractDatasetUnion = device_scope(True);
 def sample_scope: Fn(Array(protocol::DeviceCast),Array(String),String) -> AbstractDatasetUnion = fn(sources,names,description) {
     let rowType = sources[0].target;
     let id = `\{rowType}::ALL`;
-    {id,all:Some(id),rowType,identityKeys:[],names,description,
+    let observation = "每台设备的最新采样按 resource_kind 与 device_id 分区，取 ts 最大的记录，保留缺测值。先排除空值再取最新得到的是最近有效采样。";
+    {id,all:Some(id),rowType,identityKeys:[],names,description:`\{description}\{observation}`,
         datasets:array::map(sources, fn(cast) { cast.dataset }),
         members:array::map(sources,fn(cast) {
             let attrs = array::map(cast.attributes,fn(a) { (a.name,match a.member { Some(key) => key, None => "" }) });
