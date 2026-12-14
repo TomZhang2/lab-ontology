@@ -1896,7 +1896,7 @@ pub def cast_contract: Fn(DeviceCast, Array(typed::PublishedType)) -> CastContra
     {target: cast.target, source: cast.symbol, dimensions,
         measures: []}.ty!(CastContract)
 };
-type CastTarget = struct { target: String };
+type CastTarget = struct { target: String, node: Option(String) };
 
 def cast_projection: Fn(Intent) -> Option(Step) = fn(plan) {
     match array::find(array::enumerate(plan.steps), fn(entry) { entry.1.kind == "cast_as" }) {
@@ -1960,14 +1960,20 @@ def lower_cast: Fn(Intent, Array(DeviceCast)) -> (Intent, Option(DeviceCast)) = 
                     s.kind != "order_by" && s.kind != "take" &&
                     s.kind != "take_opt" && s.id != step.id && Some(s) != projection
                 }) {
-                fail!("cast_as requires a filtered source at device identity grain", step.body)
+                fail!("Union alignment requires an ungrouped source", step.body)
             } else { () };
-            # The raw root projection below uses the graph validator's identity
-            # grain proof for joins. Correlated existence does not multiply rows.
-            let node = match array::find(plan.nodes, fn(n) { n.id == plan.root }) {
-                Some(root) => root,
-                None => fail!("cast_as requires a declared source root", step.body),
+            # Alignment selects the current row without changing the join root.
+            let selected = match target.node { Some(id) => id, None => plan.root };
+            let node = match array::find(plan.nodes, fn(n) { n.id == selected }) {
+                Some(n) => n,
+                None => fail!("Union alignment requires a declared node", step.body),
             };
+            if selected != plan.root && !array::any(plan.steps, fn(s) {
+                if s.kind != "connect" { False } else {
+                    let edge = codec::decode@[Connect](s.body).unwrap!();
+                    edge.required == Some(True) && (edge.from == selected || edge.to == selected)
+                }
+            }) { fail!("Union alignment requires a matched endpoint", step.body) } else { () };
             let mapping = match array::find(casts, fn(c) {
                 c.symbol == node.dataset && c.target == target.target
             }) {
@@ -1983,7 +1989,7 @@ def lower_cast: Fn(Intent, Array(DeviceCast)) -> (Intent, Option(DeviceCast)) = 
                     None => [],
                 }
             });
-            let paths = cast_paths(plan, mapping);
+            let paths = cast_paths(plan <~ {root: node.id}, mapping);
             let base_fields = if mapping.paths == [] {
                 [field("device_id", mapping.identity), field("name", mapping.label), field("ip", mapping.ip)]
             } else { paths.2 };
@@ -1994,7 +2000,7 @@ def lower_cast: Fn(Intent, Array(DeviceCast)) -> (Intent, Option(DeviceCast)) = 
                     if wire_kind(output.value) != "member" { [] } else {
                         let member = codec::decode@[Member](output.value).unwrap!();
                         let name = cast_projection_key(output, entry.0);
-                        if member.node == plan.root || !array::any(plan.steps, fn(edge) {
+                        if member.node == node.id || !array::any(plan.steps, fn(edge) {
                             if edge.kind != "connect" { False } else {
                                 let connection = codec::decode@[Connect](edge.body).unwrap!();
                                 connection.from == member.node || connection.to == member.node
@@ -3523,9 +3529,9 @@ fn(left, right, step, receipt, dialect, quote) {
     }
 };
 
-# A multiplying path can feed a grouped distinct count when each counted
-# column carries the complete source grain. Other aggregates remain guarded.
-def deduplicates_root: Fn(Array(typed::Dataset), Intent, Record, Array(Step)) -> Bool = fn(catalog, plan, fields, steps) {
+# Group keys alone deduplicate association rows. A distinct count additionally
+# requires the complete root key. Other aggregates remain guarded.
+def safe_association_group: Fn(Array(typed::Dataset), Intent, Record, Array(Step)) -> Bool = fn(catalog, plan, fields, steps) {
     if array::length(steps) < 2 || steps[0].kind != "group_by" || steps[1].kind != "project" ||
         !array::any(plan.steps, fn(step) { step.kind == "connect" }) { False } else {
         let keys = array::flat_map(catalog, fn(dataset) {
@@ -3534,7 +3540,7 @@ def deduplicates_root: Fn(Array(typed::Dataset), Intent, Record, Array(Step)) ->
         });
         let outputs = codec::decode@[Record](steps[1].body).unwrap!().fields;
         let aggregates = array::filter(outputs, fn(field) { wire_kind(field.value) != "output" });
-        array::length(keys) == 1 && aggregates != [] && array::all(aggregates, fn(field) {
+        aggregates == [] || array::length(keys) == 1 && array::all(aggregates, fn(field) {
             if wire_kind(field.value) != "call" { False } else {
                 let call = codec::decode@[Call](field.value).unwrap!();
                 call.name == "count_distinct" && array::length(call.args) == 1 && wire_kind(call.args[0]) == "output" && do {
@@ -3814,7 +3820,7 @@ def check_plan_internal: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(
                     let leaf_checked = check_leaf(
                         payload, catalog, relations, contract_id, published_types,
                         envelope <~ {intent: codec::encode(narrowed_intent)}, narrowed_intent, !distinct, None,
-                        !grouped || deduplicates_root(catalog, plan, record, request.steps)
+                        !grouped || safe_association_group(catalog, plan, record, request.steps)
                     );
                     let columns = array::map(record.fields, fn(field) {
                         if !qb::is_sql_identifier(field.name) || array::length(array::filter(record.fields, fn(f) { f.name == field.name })) != 1 {
@@ -3920,7 +3926,7 @@ def check_plan_internal: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(
                 array::map(array::enumerate(checked), fn(entry) {
                     match entry.1.summary.cast_target {
                         Some(target) => if alignment_target == Some(target) { () } else {
-                            fail!("union_all source branches must cast_as the same published target", branches[entry.0])
+                            fail!("union_all! branches must align to the same published type", branches[entry.0])
                         },
                         None => {
                             let source = match entry.1.summary.root_dataset { Some(ds) => ds, None => "" };

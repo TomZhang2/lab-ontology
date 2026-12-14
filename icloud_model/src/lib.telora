@@ -142,6 +142,12 @@ def casts: Array(protocol::DeviceCast) = [
         ], None)),
     device_cast("fc_switch_device", "id", "name", "ip_address", classes::ResourceKind::FcSwitch, "product_model", Some("manufacturer"),
         resource_class(None, [], None)),
+    device_cast("pon_device", "id", "pon_name", "ip_address", classes::ResourceKind::PonElement, "product_name", Some("manufacturer"),
+        resource_class(Some("pon_class"), [
+            ("Olt", classes::ResourceClass::PonOlt),
+            ("Onu", classes::ResourceClass::PonOnu),
+            ("Spl", classes::ResourceClass::PonSplitter),
+        ], None)),
     device_cast("pon_olt_role", "id", "pon_olt_name", "ip_address", classes::ResourceKind::PonElement, "product_name", Some("manufacturer"),
         resource_class(None, [], Some(classes::ResourceClass::PonOlt))),
     device_cast("pon_onu_role", "id", "pon_onu_name", "ip_address", classes::ResourceKind::PonElement, "product_name", Some("manufacturer"),
@@ -208,72 +214,87 @@ def input_declarations: Array((String, typed_query::TypeRef)) = [
 ];
 
 use ontology::abstract_union::{AbstractDatasetUnion, AbstractDatasetUnionMember, AbstractDatasetUnionRelationMember, expand};
-def device_all: AbstractDatasetUnion = {
-    id: "ic::DeviceBase::ALL",
-    all: "ic::DeviceBase::ALL",
-    rowType: device_base_symbol,
-    description: "受管设备台账。网络、服务器、存储、光纤交换、光接入和协作共六域。光接入域包含 OLT 和 ONU 两个子集。接入终端和无源分光器在此集合外。跨域身份由 resource_kind 与 device_id 共同确定。",
-    names: ["device", "managed device", "受管设备"],
-    datasets: array::map(casts, fn(cast) { cast.dataset }),
-    members: array::map(casts, fn(cast) {
-        let attributes = array::flat_map(cast.attributes, fn(attribute) {
-            match attribute.member {
-                Some(member) => [(attribute.name, member)],
-                None => if attribute.name == "resource_class" { [(attribute.name, "")] } else { [] },
-            }
-        });
-        {
-            dataset: cast.dataset,
-            fields: array::concat([[
-                ("device_id", cast.identity), ("name", cast.label), ("ip", cast.ip), (cast.variant_name, "")
-            ], attributes]),
-            constants: [(cast.variant_name, `ic::ResourceKind::\{cast.variant}`)]
-        }.ty!(AbstractDatasetUnionMember)
-    }),
-    relations: [{
-        symbol: "ic::DEVICE_ATTACHED_LINK",
-        peer: "physical_link",
-        description: "设备连接在物理链路的任一端，同一设备匹配多条链路时存在性筛选仍保留一行。", cardinality: Some({from: "Many0", to: "Many0"}.ty!(ontology::abstract_union::UnionCardinality)),
-        members: array::concat([array::map([
-            ("network_device", "ic::PHYSICAL_LINK_ATTACHED_DEVICE"),
-            ("server_device", "ic::PHYSICAL_LINK_ATTACHED_SERVER"),
-            ("storage_device", "ic::STORAGE_DEVICE_ATTACHED_LINK"),
-            ("fc_switch_device", "ic::FC_SWITCH_ATTACHED_LINK"),
-            ("pon_olt_role", "ic::PON_DEVICE_ATTACHED_LINK"),
-            ("pon_onu_role", "ic::PON_DEVICE_ATTACHED_LINK")
-        ], fn(entry) {
-            {dataset: entry.0, relation: Some(entry.1), reversed: True, absent: None}.ty!(AbstractDatasetUnionRelationMember)
-        }), [{dataset: "collaboration_device", relation: None, reversed: False, absent: Some(True)}.ty!(AbstractDatasetUnionRelationMember)]])
-    }, {
-        symbol: "ic::DEVICE_BELONGS_TO_SITE",
-        peer: "site",
-        description: "设备所在站点。", cardinality: None,
-        members: array::concat([array::map([
-            ("network_device", "ic::NETWORK_DEVICE_LOCATED_AT_SITE"),
-            ("server_device", "ic::SERVER_LOCATED_AT_SITE"),
-            ("storage_device", "ic::STORAGE_DEVICE_SITE"),
-            ("fc_switch_device", "ic::FC_SWITCH_BELONGS_TO_SITE"),
-            ("pon_olt_role", "ic::PON_OLT_BELONGS_TO_SITE"),
-            ("pon_onu_role", "ic::PON_ONU_BELONGS_TO_SITE")
-        ], fn(entry) { {dataset: entry.0, relation: Some(entry.1), reversed: False, absent: None}.ty!(AbstractDatasetUnionRelationMember) }), [{dataset: "collaboration_device", relation: None, reversed: False, absent: Some(True)}.ty!(AbstractDatasetUnionRelationMember)]])
-    }, {
-        symbol: "ic::DEVICE_BELONGS_TO_TENANT",
-        peer: "tenant",
-        description: "设备所属租户。", cardinality: None,
-        members: array::map([
-            ("network_device", "ic::NETWORK_DEVICE_BELONGS_TO_TENANT"),
-            ("server_device", "ic::SERVER_BELONGS_TO_TENANT"),
-            ("storage_device", "ic::STORAGE_DEVICE_BELONGS_TO_TENANT"),
-            ("fc_switch_device", "ic::FC_SWITCH_BELONGS_TO_TENANT"),
-            ("pon_olt_role", "ic::PON_OLT_BELONGS_TO_TENANT"),
-            ("pon_onu_role", "ic::PON_ONU_BELONGS_TO_TENANT"),
-            ("collaboration_device", "ic::COLLABORATION_DEVICE_BELONGS_TO_TENANT")
-        ], fn(entry) { {dataset: entry.0, relation: Some(entry.1), reversed: False, absent: None}.ty!(AbstractDatasetUnionRelationMember) })
-    }]
+def device_scope: Fn(Bool) -> AbstractDatasetUnion = fn(managed) {
+    let included = fn(dataset: String) {
+        if managed { dataset != "pon_device" } else { dataset != "pon_olt_role" && dataset != "pon_onu_role" }
+    };
+    let selected = array::filter(casts, fn(cast) { included(cast.dataset) });
+    {
+        id: if managed { "ic::DeviceBase::MANAGED" } else { "ic::DeviceBase::ALL" },
+        all: if managed { None } else { Some("ic::DeviceBase::ALL") },
+        rowType: device_base_symbol,
+        description: if managed {
+            "六域受管设备。光接入域仅含 OLT 和 ONU，排除无源分光器和接入终端。跨域身份由 resource_kind 与 device_id 共同确定。"
+        } else {
+            "网络、服务器、存储、光纤交换、光接入和协作六域设备台账。光接入域含 OLT、ONU 和无源分光器。接入终端在集合外。受管设备用 ic::DeviceBase::MANAGED。跨域身份由 resource_kind 与 device_id 共同确定。"
+        },
+        names: if managed { ["managed device", "受管设备"] } else { ["device", "设备", "全量设备"] },
+        datasets: array::map(selected, fn(cast) { cast.dataset }),
+        members: array::map(selected, fn(cast) {
+            let attributes = array::flat_map(cast.attributes, fn(attribute) {
+                match attribute.member {
+                    Some(member) => [(attribute.name, member)],
+                    None => if attribute.name == "resource_class" { [(attribute.name, "")] } else { [] },
+                }
+            });
+            {
+                dataset: cast.dataset,
+                fields: array::concat([[
+                    ("device_id", cast.identity), ("name", cast.label), ("ip", cast.ip), (cast.variant_name, "")
+                ], attributes]),
+                constants: [(cast.variant_name, `ic::ResourceKind::\{cast.variant}`)]
+            }.ty!(AbstractDatasetUnionMember)
+        }),
+        relations: [{
+            symbol: "ic::DEVICE_ATTACHED_LINK",
+            peer: "physical_link",
+            description: "设备连接在物理链路的任一端，同一设备匹配多条链路时存在性筛选仍保留一行。", cardinality: Some({from: "Many0", to: "Many0"}.ty!(ontology::abstract_union::UnionCardinality)),
+            members: array::concat([array::map(array::filter([
+                ("network_device", "ic::PHYSICAL_LINK_ATTACHED_DEVICE"),
+                ("server_device", "ic::PHYSICAL_LINK_ATTACHED_SERVER"),
+                ("storage_device", "ic::STORAGE_DEVICE_ATTACHED_LINK"),
+                ("fc_switch_device", "ic::FC_SWITCH_ATTACHED_LINK"),
+                ("pon_device", "ic::PON_DEVICE_ATTACHED_LINK"),
+                ("pon_olt_role", "ic::PON_DEVICE_ATTACHED_LINK"),
+                ("pon_onu_role", "ic::PON_DEVICE_ATTACHED_LINK")
+            ], fn(entry) { included(entry.0) }), fn(entry) {
+                {dataset: entry.0, relation: Some(entry.1), reversed: True, absent: None}.ty!(AbstractDatasetUnionRelationMember)
+            }), [{dataset: "collaboration_device", relation: None, reversed: False, absent: Some(True)}.ty!(AbstractDatasetUnionRelationMember)]])
+        }, {
+            symbol: "ic::DEVICE_BELONGS_TO_SITE",
+            peer: "site",
+            description: "设备所在站点。", cardinality: None,
+            members: array::concat([array::map(array::filter([
+                ("network_device", "ic::NETWORK_DEVICE_LOCATED_AT_SITE"),
+                ("server_device", "ic::SERVER_LOCATED_AT_SITE"),
+                ("storage_device", "ic::STORAGE_DEVICE_SITE"),
+                ("fc_switch_device", "ic::FC_SWITCH_BELONGS_TO_SITE"),
+                ("pon_device", "ic::PON_DEVICE_BELONGS_TO_SITE"),
+                ("pon_olt_role", "ic::PON_OLT_BELONGS_TO_SITE"),
+                ("pon_onu_role", "ic::PON_ONU_BELONGS_TO_SITE")
+            ], fn(entry) { included(entry.0) }), fn(entry) { {dataset: entry.0, relation: Some(entry.1), reversed: False, absent: None}.ty!(AbstractDatasetUnionRelationMember) }), [{dataset: "collaboration_device", relation: None, reversed: False, absent: Some(True)}.ty!(AbstractDatasetUnionRelationMember)]])
+        }, {
+            symbol: "ic::DEVICE_BELONGS_TO_TENANT",
+            peer: "tenant",
+            description: "设备所属租户。", cardinality: None,
+            members: array::map(array::filter([
+                ("network_device", "ic::NETWORK_DEVICE_BELONGS_TO_TENANT"),
+                ("server_device", "ic::SERVER_BELONGS_TO_TENANT"),
+                ("storage_device", "ic::STORAGE_DEVICE_BELONGS_TO_TENANT"),
+                ("fc_switch_device", "ic::FC_SWITCH_BELONGS_TO_TENANT"),
+                ("pon_device", "ic::PON_DEVICE_BELONGS_TO_TENANT"),
+                ("pon_olt_role", "ic::PON_OLT_BELONGS_TO_TENANT"),
+                ("pon_onu_role", "ic::PON_ONU_BELONGS_TO_TENANT"),
+                ("collaboration_device", "ic::COLLABORATION_DEVICE_BELONGS_TO_TENANT")
+            ], fn(entry) { included(entry.0) }), fn(entry) { {dataset: entry.0, relation: Some(entry.1), reversed: False, absent: None}.ty!(AbstractDatasetUnionRelationMember) })
+        }]
+    }.ty!(AbstractDatasetUnion)
 };
+def device_all: AbstractDatasetUnion = device_scope(False);
+def device_managed: AbstractDatasetUnion = device_scope(True);
 
 def cpu_all: AbstractDatasetUnion = {
-    id:"ic::DeviceCpuSample::ALL",all:"ic::DeviceCpuSample::ALL",rowType:"ic::DeviceCpuSample",
+    id:"ic::DeviceCpuSample::ALL",all:Some("ic::DeviceCpuSample::ALL"),rowType:"ic::DeviceCpuSample",
     description:"网络、服务器、存储、光纤交换和 PON 的整机 CPU 利用率原始采样。每条采样按资源键唯一匹配台账设备，未匹配或多重匹配的采样不纳入。设备身份为 resource_kind 与 device_id，ts 表示实际采样时刻，cpu_usage 为可空百分比。站点和状态来自当前台账。",
     names:["CPU 利用率","整机 CPU","device cpu samples"],
     datasets:array::map(samples, fn(cast) { cast.dataset }),
@@ -483,7 +504,7 @@ def program: publication::Program = publication::stage_with_knowledge(
     }.ty!(protocol::ProjectionAlignment)],
     [
         ("ontology.polymorphic_references", codec::encode(references)),
-        ("ontology.abstract_dataset_unions", codec::encode([device_all,cpu_all])),
+        ("ontology.abstract_dataset_unions", codec::encode([device_all, device_managed, cpu_all])),
         ("ontology.relation_paths", codec::encode([link_sites, alarm_device_sites])),
         ("ontology.virtual_subdatasets", codec::encode(virtual_subdatasets))
     ],
@@ -500,7 +521,7 @@ impl service::TransformService for ModelService {
     transform: fn(self, input) {
         let request = codec::decode@[ModelRequest](input).unwrap!();
         if request.method == "expand_union" {
-            expand([device_all, cpu_all], request.input)
+            expand([device_all, device_managed, cpu_all], request.input)
         } else { publication::dispatch(self.program, input) }
     },
 };

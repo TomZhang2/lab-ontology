@@ -18,7 +18,7 @@ pub type AbstractDatasetUnionRelation = struct {
 };
 pub type AbstractDatasetUnion = struct {
     id: String,
-    all: String,
+    all: Option(String),
     rowType: String,
     description: String,
     names: Array(String),

@@ -14,7 +14,7 @@ type PonElementById = struct(PonId);
 
 @domain::subject("PonElement", "id")
 @g::dimensions(["manufacturer", "unified_status", "pon_class", "admin_state"])
-@edsl::dataset_description("PON 资源台账", "光接入资源包含 OLT、ONU 及无源分光器。受管设备集合 ic::DeviceBase::ALL 仅收录其中的 OLT 与 ONU。")
+@edsl::dataset_description("PON 资源台账", "光接入资源包含 OLT、ONU 及无源分光器。ic::DeviceBase::ALL 包含全部光接入资源。受管设备集合 ic::DeviceBase::MANAGED 仅收录其中的 OLT 与 ONU。")
 @domain::dataset("pon_device", "EntPonElement", ["id"])
 @domain::relations(relations)
 @domain::alternatives(alternatives)
@@ -108,7 +108,7 @@ type PonClass = enum {
     @ev::rename("ne.category.pon.onu")
     Onu,
 
-    @ev::description("GPON", "")
+    @ev::description("分光器", "无源分光器")
     @ev::rename("ne.category.pon.spl")
     Spl,
     @ev::rename("ne.category.olt")
