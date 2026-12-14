@@ -1,3 +1,6 @@
+use crate::sqlite as sqlite;
+use crate::postgres as postgres;
+use crate::uql as uql;
 # The model owns complete step consumption. The host only serializes IntentType.
 use crate::typed_query as typed;
 use crate::typed_query_pair as pair;
@@ -1795,32 +1798,31 @@ def check_leaf: Fn(
         None => []
     };
     let aggregated = state.identity != [] || array::any(state.projections, fn(p) { p.kind == "measure" });
-    let key_proof = if state.edges != [] || aggregated || request.pair != None || state.partition != None {
+    # Any required node whose grain determines the entire join can identify a row.
+    # Optional peers may contribute repeated nulls, even on a unique edge.
+    let key_proof = if aggregated || request.pair != None || state.partition != None {
         ps::KeyProof::Unknown
     } else {
-        match root_ds.grain_keys {
-            Some(gkeys) => if gkeys == [] {
-                ps::KeyProof::Unknown
-            } else {
-                let mapped = array::flat_map(gkeys, fn(gk) {
+        array::fold(request.nodes, ps::KeyProof::Unknown, fn(proof, node) {
+            if proof != ps::KeyProof::Unknown { proof } else {
+                let keys = match array::find(catalog, fn(d) { d.symbol == node.dataset }) {
+                    Some(ds) => match ds.grain_keys { Some(keys) => keys, None => [] },
+                    None => []
+                };
+                let mapped = array::flat_map(keys, fn(key) {
                     match array::find(col_summaries, fn(c) {
                         match c.origin {
-                            ps::ColumnOrigin::Member(m) => m.is_root && m.member == gk,
+                            ps::ColumnOrigin::Member(m) => m.node == node.id && m.member == key &&
+                                m.required_node && (m.preserves_grain || (m.is_root && !root_multiplied)),
                             _ => False
                         }
-                    }) {
-                        Some(col) => [col.name],
-                        None => []
-                    }
+                    }) { Some(col) => [col.name], None => [] }
                 });
-                if array::length(mapped) == array::length(gkeys) {
-                    ps::KeyProof::Unique({keys: mapped, tags: scope_tags}.ty!(ps::UniqueKey))
-                } else {
-                    ps::KeyProof::Unknown
-                }
-            },
-            None => ps::KeyProof::Unknown
-        }
+                if keys != [] && array::length(mapped) == array::length(keys) {
+                    ps::KeyProof::Unique({keys:mapped, tags:if node.id == request.root { scope_tags } else { [] }}.ty!(ps::UniqueKey))
+                } else { proof }
+            }
+        })
     };
     let summary: ps::PlanSummary = {
         root_multiplied,
@@ -2529,7 +2531,22 @@ fn(body, columns, quote) {
 
 def projected_expression: Fn(Value, Array(ps::ColumnSummary), Array(typed::TypeRef), Fn(String) -> String, typed::Dialect) -> CheckedExpression(String) =
 fn(body, columns, published_types, quote, dialect) {
-    check_expression(Phase::Row, body, False, published_types, fn(value) { projected_atom(value, columns, quote) }, scalar_sql(dialect))
+    if wire_kind(body) == "call" && codec::decode@[Call](body).unwrap!().name == "to_datetime_utc" {
+        let call = codec::decode@[Call](body).unwrap!();
+        if array::length(call.args) != 1 { fail!("to_datetime_utc requires one column", body) } else { () };
+        let input = projected_atom(call.args[0], columns, quote);
+        if input.storage == intent::ResultType::DateTimeUtc { input }
+        else if input.storage == intent::ResultType::EpochMillis {
+            let plan = match dialect {
+                typed::Dialect::Sqlite => sqlite::render_scalar_sql(qb::ScalarFunction::EpochMillisToUtc, [input.plan]),
+                typed::Dialect::Postgres => postgres::scalar_sql(qb::ScalarFunction::EpochMillisToUtc, [input.plan]),
+                typed::Dialect::Uql => uql::epoch_millis_sql([input.plan,input.plan,input.plan,input.plan,input.plan])
+            };
+            input <~ {plan, storage:intent::ResultType::DateTimeUtc, logical:"DateTimeUtc", encoding:None}
+        } else { fail!("to_datetime_utc requires an EpochMillis or DateTimeUtc column", body) }
+    } else {
+        check_expression(Phase::Row, body, False, published_types, fn(value) { projected_atom(value, columns, quote) }, scalar_sql(dialect))
+    }
 };
 
 def projected_filter_sql: Fn(Value, Array(ps::ColumnSummary), Array(typed::TypeRef), Fn(String) -> String, typed::Dialect) -> String =
@@ -2897,7 +2914,35 @@ fn(input, step, profile, dialect, quote) {
         ps::SummaryOp::TopPer({partition_keys: spec.keys, count, extra_columns}.ty!(ps::TopPerSummary)),
         [input.summary]
     );
-    let rows = rel::render(input.template.sql, RelPlan::Partition({columns: columns_sql, partition: keys, ranking, rank, counts: counts_sql, extra: counted_projection, count}.ty!(rel::Series)));
+    let wide = step.kind == "wide_per";
+    let extra = if wide { `, \{rank}` } else { counted_projection };
+    let rows = rel::render(input.template.sql, RelPlan::Partition({columns: columns_sql, partition: keys, ranking, rank, counts: counts_sql, extra, count}.ty!(rel::Series)));
+    # One source row per ordinal. Each conditional aggregate selects at most one value.
+    let (rows, next_summary) = if !wide { (rows, next_summary) } else {
+        let is_key = fn(c: ps::ColumnSummary) { array::any(spec.keys, fn(k) { k == c.name }) };
+        let groups = array::filter(columns, is_key);
+        let values = array::filter(columns, fn(c) { !is_key(c) });
+        if values == [] || array::length(groups) != array::length(spec.keys) || counted ||
+            array::length(values) * count + array::length(groups) > 500 {
+            fail!("wide_per requires distinct partition keys, value columns and at most 500 output columns", step.body)
+        } else { () };
+        let slots = array::flat_map(edsl::int_range(count), fn(i) {
+            array::map(values, fn(c) {
+                let name = `\{c.name}_\{i + 1}`;
+                if array::any(groups, fn(g) { g.name == name }) { fail!(`wide_per column conflict: \{name}`, step.body) } else { () };
+                let extract = if dialect == typed::Dialect::Postgres { `(array_agg(\{quote(c.name)}) FILTER (WHERE \{rank} = \{i + 1}))[1]` }
+                    else { `MAX(CASE WHEN \{rank} = \{i + 1} THEN \{quote(c.name)} END)` };
+                (`\{extract} AS \{quote(name)}`, c <~ {name, nullable: c.nullable || i > 0, origin: ps::ColumnOrigin::None})
+            })
+        });
+        let projection = string::join(array::map(slots, fn(item) { item.0 }), ", ");
+        let summary = ps::infer_summary(ps::SummaryOp::GroupProject({
+            columns: array::concat([groups, array::map(slots, fn(item) { item.1 })]),
+            key_refs: array::map(spec.keys, fn(column) { {column, normalized: False}.ty!(ps::GroupKeyRef) }),
+            projected_keys: Some(spec.keys), empty_group: False
+        }.ty!(ps::GroupProjectSummary)), [next_summary]);
+        (rel::render(rows, RelPlan::Group((`\{keys}, \{projection}`, ` GROUP BY \{keys}`))), summary)
+    };
     ({
         template: input.template <~ {
             sql: rows,
@@ -3048,7 +3093,31 @@ def project_group: Fn(
     };
     let resolved_groups = array::map(groups, fn(field) { group_key(field.value) });
     let keys = array::map(resolved_groups, fn(entry) { entry.0 });
-    let key_refs = array::map(resolved_groups, fn(entry) { entry.2 });
+    let key_refs = array::flat_map(array::enumerate(resolved_groups), fn(entry) {
+        if array::any(independent, fn(field) { field.name == groups[entry.0].name }) { [entry.1.2] } else { [] }
+    });
+    # For an optional peer, count only predicates that reject the synthetic null row.
+    def counted_peer: Fn(Value) -> Bool = fn(predicate) {
+        let present = fn(arg: Value) {
+            wire_kind(arg) == "output" && match source(arg).origin {
+                ps::ColumnOrigin::Member(m) => m.preserves_grain,
+                _ => False
+            }
+        };
+        match wire_kind(predicate) {
+            "call" => {
+                let call = codec::decode@[Call](predicate).unwrap!();
+                if call.name == "is_some" && array::length(call.args) == 1 { present(call.args[0]) }
+                else { call.name == "unwrap_or" && array::length(call.args) == 2 &&
+                    wire_kind(call.args[1]) == "parameter" && read_parameter(call.args[1]).literal_false == Some(True) && counted_peer(call.args[0]) }
+            },
+            "binary" => {
+                let b = codec::decode@[Binary](predicate).unwrap!();
+                b.op != "||" && b.op != "&&" && ((present(b.left) && wire_kind(b.right) == "parameter") || (present(b.right) && wire_kind(b.left) == "parameter"))
+            },
+            _ => False
+        }
+    };
     let aggregate_atom = fn(value: Value, name: String) {
         if wire_kind(value) == "parameter" {
             let parameter = read_parameter(value);
@@ -3083,6 +3152,8 @@ def project_group: Fn(
                             _ => False
                         }
                     })
+                } else if agg.name == "count_if" && array::length(agg.args) == 1 {
+                    counted_peer(agg.args[0])
                 } else if array::length(agg.args) == 1 && wire_kind(agg.args[0]) == "output" {
                     match source(agg.args[0]).origin {
                         ps::ColumnOrigin::Member(m) => m.preserves_grain,
@@ -3258,6 +3329,41 @@ fn(sql, columns, step, profile, quote) {
 # named output, including aggregate results. Keep the unwrapped key for proofs.
 # Materialize computed keys once. Grouping and projection share the same
 # column, including on drivers which allocate a distinct slot per parameter.
+type FixedBucket = struct {kind: String, value: Value, origin: Value, width: Int, count: Int};
+
+# The window is half open. Outside it the key is null, so the caller can
+# explicitly retain that group or discard it before aggregation.
+def fixed_bucket_key: Fn(Value, Array(ps::ColumnSummary), Fn(String) -> String, typed::Dialect) -> (CheckedExpression(String), Int) =
+fn(value, columns, quote, dialect) {
+    let spec = codec::decode@[FixedBucket](value).unwrap!();
+    if spec.width <= 0 || spec.count <= 0 || spec.width > 9007199254740991 / spec.count {
+        fail!("fixed_bucket requires a positive exact window", value)
+    } else { () };
+    let time = projected_atom(spec.value, columns, quote);
+    let start = projected_atom(spec.origin, columns, quote);
+    if time.storage != intent::ResultType::DateTimeUtc || start.storage != intent::ResultType::DateTimeUtc ||
+        start.nullable || wire_kind(spec.origin) != "parameter" {
+        fail!("fixed_bucket requires a DateTimeUtc column and nonnullable DateTimeUtc origin", value)
+    } else { () };
+    let span = spec.width * spec.count;
+    let width = spec.width;
+    let plan = match dialect {
+        typed::Dialect::Sqlite => {
+            let millis = fn(t: String) { `CAST(round((julianday(\{t}) - 2440587.5) * 86400000) AS INTEGER)` };
+            let origin = millis(start.plan);
+            let delta = `(\{millis(time.plan)} - \{origin})`;
+            `CASE WHEN \{delta} >= 0 AND \{delta} < \{span} THEN strftime('%Y-%m-%dT%H:%M:%fZ', (\{origin} + (\{delta} / \{width}) * \{width}) / 1000.0, 'unixepoch') END`
+        },
+        typed::Dialect::Postgres => {
+            let origin = `CAST(\{start.plan} AS timestamptz)`;
+            let t = `CAST(\{time.plan} AS timestamptz)`;
+            `CASE WHEN \{t} >= \{origin} AND \{t} < \{origin} + INTERVAL '\{span} milliseconds' THEN date_bin(INTERVAL '\{width} milliseconds', \{t}, \{origin}) END`
+        },
+        typed::Dialect::Uql => fail!("fixed_bucket is unavailable in UQL", value)
+    };
+    (time <~ {plan, nullable:True}, spec.count)
+};
+
 def prepare_keys: Fn(CheckedTemplate, Step, Array(typed::TypeRef), Fn(String) -> String, typed::Dialect) -> (CheckedTemplate, Step) =
 fn(input, step, published_types, quote, dialect) {
     let record = codec::decode@[Record](step.body).unwrap!();
@@ -3269,8 +3375,10 @@ fn(input, step, published_types, quote, dialect) {
             if call.name == "deny_none" && array::length(call.args) == 1 { Some(call) } else { None }
         } else { None };
         let value = match policy { Some(call) => call.args[0], None => field.value };
-        if operator_expression(value) == None { [] } else {
-            let checked = projected_expression(value, columns, published_types, quote, dialect);
+        let fixed = wire_kind(value) == "fixed_bucket";
+        if !fixed && operator_expression(value) == None { [] } else {
+            let (checked, size) = if fixed { fixed_bucket_key(value, columns, quote, dialect) }
+                else { (projected_expression(value, columns, published_types, quote, dialect), 0) };
             def available: Fn(Int) -> String = fn(n) {
                 let alias = `__dari_key_\{entry.0}_\{n}`;
                 if array::any(columns, fn(c) { c.name == alias }) { available(n + 1) } else { alias }
@@ -3281,7 +3389,9 @@ fn(input, step, published_types, quote, dialect) {
                 Some(call) => codec::encode(call <~ {args: [key]}),
                 None => key
             };
-            [(entry.0, expression_column(alias, checked, published_types), `\{checked.plan} AS \{quote(alias)}`, body)]
+            let column = expression_column(alias, checked, published_types);
+            let column = if fixed { column <~ {domain:ps::ValueDomain::Bounded(size)} } else { column };
+            [(entry.0, column, `\{checked.plan} AS \{quote(alias)}`, body)]
         }
     });
     if computed == [] { (input, step) } else {
@@ -3369,6 +3479,7 @@ def parse_projected_op: Fn(Step) -> ProjectedOp = fn(step) {
         "project" => ProjectedOp::Project(step),
         "filter" => ProjectedOp::Filter(step),
         "order_by" => ProjectedOp::OrderBy(step),
+        "wide_per" => ProjectedOp::TopPer(step),
         "top_per" => ProjectedOp::TopPer(step),
         "distinct" => ProjectedOp::Distinct(step),
         "count_distinct" => ProjectedOp::CountDistinct(step),
@@ -3634,7 +3745,7 @@ def finish_projected: Fn(
                             top_step <~ {body:codec::encode(partition <~ {keys})}
                         } else { top_step };
                         let (ranked, counted) = rank_projected(result, top_step, profile, dialect, quote);
-                        stage <~ {result: ranked, partition: Some(top_step), has_partition_counts: counted}
+                        stage <~ {result: ranked, partition: if top_step.kind == "wide_per" { None } else { Some(top_step) }, has_partition_counts: counted}
                     }
                 }
             }
@@ -3678,7 +3789,7 @@ def inferred_keys: Fn(Array(typed::Dataset), Array(DeviceCast), ps::PlanSummary,
 };
 
 # Reuse the graph planner so endpoint guards and fallback mappings also apply to results.
-type RelationBridge = struct {leaf: UnionLeaf, predicate: String, many: Bool, preserves_peer: Bool, right_keys: Array(String)};
+type RelationBridge = struct {leaf: UnionLeaf, left_on: String, right_on: String, predicate: String, many: Bool, preserves_peer: Bool, right_keys: Array(String)};
 def relation_bridge: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(typed::Relation), Array(typed::TypeRef), Envelope, String, String, ps::PlanSummary, ps::PlanSummary, Value, Fn(String) -> String) -> RelationBridge =
 fn(payload, catalog, relations, types, envelope, contract, symbol, left, right, site, quote) {
     let edge = match array::find(relations, fn(r) { r.symbol == symbol }) {
@@ -3714,7 +3825,9 @@ fn(payload, catalog, relations, types, envelope, contract, symbol, left, right, 
             (field, `bridge.\{quote(name)} = \{node}.\{quote(column.name)}`)
         })
     };
-    let fields = array::concat([parts("l", a.1), parts("r", b.1)]);
+    let left_parts = parts("l", a.1);
+    let right_parts = parts("r", b.1);
+    let fields = array::concat([left_parts, right_parts]);
     let record = {kind:"record", fields:array::map(fields, fn(f) { f.0 })}.ty!(Record);
     let connection = {required:Some(True), allow_missing:None, relation:symbol,
         from:if forward { "l" } else { "r" }, to:if forward { "r" } else { "l" }}.ty!(Connect);
@@ -3727,9 +3840,13 @@ fn(payload, catalog, relations, types, envelope, contract, symbol, left, right, 
     let reverse = if forward { edge.fromCardinality } else { edge.toCardinality };
     let preserves_peer = (reverse == edsl::Cardinality::One || reverse == edsl::Cardinality::Optional) &&
         ps::key_proof_covers(left.key_proof, left.row_bound, array::map(a.1, fn(c) { c.name })) &&
-        ps::key_proof_covers(right.key_proof, right.row_bound, array::map(b.1, fn(c) { c.name }));
+        # A single unmultiplied peer contributes each observation once even
+        # when the same subject has multiple observations.
+        ((right.single_source && !right.root_multiplied && right.root_dataset == Some(b.0)) ||
+            ps::key_proof_covers(right.key_proof, right.row_bound, array::map(b.1, fn(c) { c.name })));
     let condition = string::join(array::map(fields, fn(f) { f.1 }), " AND ");
-    {leaf:checked.leaf, predicate:`EXISTS (SELECT 1 FROM __rel_2 AS bridge WHERE \{condition})`,
+    {leaf:checked.leaf, left_on:string::join(array::map(left_parts, fn(f) { f.1 }), " AND "),
+        right_on:string::join(array::map(right_parts, fn(f) { f.1 }), " AND "), predicate:`EXISTS (SELECT 1 FROM __rel_2 AS bridge WHERE \{condition})`,
         preserves_peer, many:cardinality == edsl::Cardinality::Many0 || cardinality == edsl::Cardinality::Many1,
         right_keys:array::map(b.1, fn(c) { c.name })}
 };
@@ -3792,18 +3909,32 @@ fn(left, right, step, receipt, dialect, quote, catalog, casts, payload, relation
     });
     let sql = if taking_columns {
         let selection = string::join(array::concat([["l.*"], array::map(appended, fn(c) { `r.\{quote(c.name)}` })]), ", ");
-        rel::render(rel::ranked_input, RelPlan::Join({fields:selection, outer:left_join, predicate}.ty!(rel::JoinSelection)))
+        # Factor the existential predicate into distinct endpoint pairs. Keeping
+        # the right input inside the join preserves one unmatched outer row.
+        match bridge {
+            Some(b) => if dialect == typed::Dialect::Sqlite {
+                let kind = if left_join { "LEFT" } else { "INNER" };
+                `SELECT \{selection} FROM __rel_0 AS l \{kind} JOIN ((SELECT DISTINCT * FROM __rel_2) AS bridge JOIN __rel_1 AS r ON \{b.right_on}) ON \{b.left_on}`
+            } else { rel::render(rel::ranked_input, RelPlan::Join({fields:selection, outer:left_join, predicate}.ty!(rel::JoinSelection))) },
+            None => rel::render(rel::ranked_input, RelPlan::Join({fields:selection, outer:left_join, predicate}.ty!(rel::JoinSelection)))
+        }
     } else { rel::render("SELECT * FROM __rel_0", RelPlan::Membership({left:lhs, right:rhs, predicate,
         anti:spec.mode == "anti_join", independent:dialect == typed::Dialect::Sqlite && requested.relation == None && !nullable_key}.ty!(rel::Membership))) };
     # Inputs have independent node namespaces. Keep right members distinct in later projections.
     let preserves_peer = match bridge { Some(b) => b.preserves_peer, None => False };
     let right_columns = array::map(appended, fn(c) {
-        match c.origin {
+        # Equality in an inner identity join proves both key aliases have the
+        # same origin. Preserve each alias for subsequent named projections.
+        let equivalent = if inner_join { array::find(spec.keys, fn(k) { k.right == c.name }) } else { None };
+        match equivalent {
+            Some(key) => c <~ {origin:field(left.summary.columns, key.left).origin, nullable:False},
+            None => match c.origin {
             ps::ColumnOrigin::CastField(f) => c <~ {origin:ps::ColumnOrigin::CastField(f <~ {source:`right_\{f.source}`})},
             ps::ColumnOrigin::Member(m) => c <~ {origin:ps::ColumnOrigin::Member(m <~ {node:`right_\{step.id}_\{m.node}`, is_root:False,
                 determines:array::map(m.determines, fn(id) { `right_\{step.id}_\{id}` }),
                 required_node:!left_join && m.required_node, preserves_grain:preserves_peer})},
             _ => c
+            }
         }
     });
     let visible_keys = array::filter(right_keys, fn(key) { array::any(appended, fn(c) { c.name == key }) });
@@ -3818,7 +3949,7 @@ fn(left, right, step, receipt, dialect, quote, catalog, casts, payload, relation
     });
     let summary = ps::infer_summary(
         ps::SummaryOp::IdentityJoin({
-            left_join, inner_join, expand,
+            left_join, inner_join, expand, preserves_peer,
             matched_keys: if spec.mode == "anti_join" || (left_join && visible_keys == []) { [] } else { array::map(spec.keys, fn(key) { key.left }) },
             right_keys: visible_keys,
             right_columns
@@ -3843,6 +3974,19 @@ fn(left, right, step, receipt, dialect, quote, catalog, casts, payload, relation
     }
 };
 
+# Filters and direct column retention preserve the grouping input and its names.
+def aggregation_steps: Fn(Array(Step)) -> Array(Step) = fn(steps) {
+    array::fold(steps, [].ty!(Array(Step)), fn(rest, step) {
+        if rest != [] { array::push(rest, step) }
+        else if step.kind == "filter" { rest }
+        else if step.kind == "project" && wire_kind(step.body) == "record" &&
+            array::all(codec::decode@[Record](step.body).unwrap!().fields, fn(f) {
+                wire_kind(f.value) == "output" && codec::decode@[Output](f.value).unwrap!().name == f.name
+            }) { rest }
+        else { [step] }
+    })
+};
+
 # Admit aggregate operands here. The checked graph proves the grain of each operand.
 def safe_association_group: Fn(Intent, Array(Step)) -> Bool = fn(plan, steps) {
     if array::length(steps) < 2 || steps[0].kind != "group_by" || steps[1].kind != "project" ||
@@ -3853,6 +3997,7 @@ def safe_association_group: Fn(Intent, Array(Step)) -> Bool = fn(plan, steps) {
             if wire_kind(field.value) != "call" { False } else {
                 let call = codec::decode@[Call](field.value).unwrap!();
                 if call.name == "count" && call.args == [] { True }
+                else if call.name == "count_if" && array::length(call.args) == 1 { True }
                 else if array::length(call.args) != 1 || wire_kind(call.args[0]) != "output" { False }
                 else { call.name == "count" || call.name == "count_distinct" || scalar_aggregate(call.name) != None }
             }
@@ -4147,7 +4292,7 @@ def check_plan_internal: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(
                         payload, catalog, relations, contract_id, published_types,
                         envelope <~ {intent: codec::encode(narrowed_intent)}, narrowed_intent, !distinct, None,
                         if !grouped { edsl::GraphRowGrain::Association }
-                        else if safe_association_group(original, request.steps) { edsl::GraphRowGrain::AggregateInput }
+                        else if safe_association_group(original, aggregation_steps(request.steps)) { edsl::GraphRowGrain::AggregateInput }
                         else { edsl::GraphRowGrain::Root }
                     );
                     let columns = array::map(record.fields, fn(field) {
@@ -4307,7 +4452,34 @@ def check_plan_internal: Fn(edsl::PreparedPayload, Array(typed::Dataset), Array(
             let union_summary = if regroup {
                 first.summary
             } else {
-                ps::infer_summary(ps::SummaryOp::UnionAll, array::map(checked, fn(b) { b.summary }))
+                let combined = ps::infer_summary(ps::SummaryOp::UnionAll, array::map(checked, fn(b) { b.summary }));
+                # If groups partition the branches, no group can count the same
+                # observation in two branches. Use only common member proofs.
+                let isolated = match array::get(aggregation_steps(request.steps), 0) {
+                    Some(group) => if group.kind == "group_by" && wire_kind(group.body) == "record" {
+                        array::any(codec::decode@[Record](group.body).unwrap!().fields, fn(key) {
+                            if wire_kind(key.value) != "output" { False } else {
+                                let name = codec::decode@[Output](key.value).unwrap!().name;
+                                let tags = array::flat_map(checked, fn(branch) {
+                                    array::flat_map(branch.summary.columns, fn(c) {
+                                        match c.domain {
+                                            ps::ValueDomain::Finite(values) => if c.name == name && !c.nullable && array::length(values) == 1 { values } else { [] },
+                                            _ => []
+                                        }
+                                    })
+                                });
+                                ps::value_domain_cardinality(ps::value_domain_finite(tags), False) == Some(array::length(checked))
+                            }
+                        })
+                    } else { False },
+                    None => False
+                };
+                if isolated { combined <~ {columns:array::map(array::enumerate(combined.columns), fn(entry) {
+                    let origin = first.summary.columns[entry.0].origin;
+                    if array::all(checked, fn(b) { b.summary.columns[entry.0].origin == origin }) {
+                        entry.1 <~ {origin}
+                    } else { entry.1 }
+                })} } else { combined }
             };
             let receipt = {contractId: contract_id, inputDigest: hash::sha256(json::stringify(envelope.intent)),
                 consumedStepIds: array::map(authored.steps, fn(step) { step.id })}.ty!(Receipt);

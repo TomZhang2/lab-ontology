@@ -6,6 +6,7 @@ pub type AbstractDatasetUnionMember = struct {
     traits: Array((String, String)),
     dataset: String,
     fields: Array((String, String)),
+    domains: Array((String, Array(String))),
     constants: Array((String, String))
 };
 pub type AbstractDatasetUnionRelationMember = struct { dataset: String, relation: Option(String), reversed: Bool, absent: Option(Bool) };
@@ -51,7 +52,8 @@ def specialize: Fn(AbstractDatasetUnionMember, Array(Test)) -> Array(Decision) =
             let neutral = Some(test.op == "&&");
             if left.literal == neutral { right }
             else if right.literal == neutral { left }
-            else if left.literal != None && right.literal != None { left }
+            else if left.literal != None { left }
+            else if right.literal != None { right }
             else { residual }
         } else if test.op == "==" || test.op == "!=" || test.op == "in" {
             match array::find(member.constants, fn(pair) { pair.0 == test.field }) {
@@ -75,7 +77,17 @@ pub def expand: Fn(Array(AbstractDatasetUnion), Value) -> Value = fn(unions, inp
     codec::encode(array::map(request.datasets, fn(dataset) {
         let member = match array::find(union.members, fn(m) { m.dataset == dataset }) { Some(x) => x, None => fail!("unpublished abstract union member or relation", input) };
         let decisions = specialize(member, request.tests);
-        let empty = array::any(request.roots, fn(root) { decisions[root].literal == Some(False) });
+        # An empty intersection excludes a branch only when null also fails
+        # the filter. Never replace a nullable comparison inside a predicate.
+        let empty = array::any(request.roots, fn(root) {
+            let test = request.tests[root];
+            decisions[root].literal == Some(False) || (test.op == "reject_missing" &&
+                array::any(member.domains, fn(domain) {
+                    domain.0 == test.field && !array::any(domain.1, fn(value) {
+                        array::any(test.choices, fn(choice) { choice == value })
+                    })
+                }))
+        });
         let edges = array::map(relations, fn(r) {
             array::find(r.members, fn(mapping) { mapping.dataset == dataset })
         });

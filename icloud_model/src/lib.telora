@@ -323,6 +323,15 @@ def device_scope: Fn(Bool) -> AbstractDatasetUnion = fn(managed) {
                 fields: array::concat([[
                     ("device_id", cast.identity), ("name", cast.label), ("ip", cast.ip), (cast.variant_name, "")
                 ], attributes]),
+                domains:array::flat_map(cast.attributes, fn(attr) {
+                    if attr.name != "resource_class" { [] } else {
+                        let variants = match attr.constant {
+                            Some(v) => [v],
+                            None => array::map(attr.mapping, fn(pair) { pair.1 })
+                        };
+                        [(attr.name, array::map(variants, fn(v) { `ic::ResourceClass::\{v}` }))]
+                    }
+                }),
                 constants: [(cast.variant_name, `ic::ResourceKind::\{cast.variant}`)]
             }.ty!(AbstractDatasetUnionMember)
         }),
@@ -400,7 +409,7 @@ def sample_scope: Fn(Array(protocol::DeviceCast),Array(String),String) -> Abstra
         members:array::map(sources,fn(cast) {
             let attrs = array::map(cast.attributes,fn(a) { (a.name,match a.member { Some(key) => key, None => "" }) });
             {dataset:cast.dataset, traits:[],fields:array::concat([[("device_id",""),("name",""),("ip",""),("resource_kind","")],attrs]),
-                constants:if array::length(cast.paths) == 1 { [("resource_kind",`ic::ResourceKind::\{cast.variant}`)] } else { [] }
+                domains:[], constants:if array::length(cast.paths) == 1 { [("resource_kind",`ic::ResourceKind::\{cast.variant}`)] } else { [] }
             }.ty!(AbstractDatasetUnionMember)
         }),
         relations:[]
@@ -426,7 +435,7 @@ def component_scope: Fn(Bool,Bool) -> AbstractDatasetUnion = fn(fan, modules) {
         },
         datasets:array::map(sources,fn(c){c.dataset}), relations:[],
         members:array::map(sources,fn(c){
-            {dataset:c.dataset, traits:[],constants:[("resource_kind",`ic::ResourceKind::\{c.variant}`)],
+            {dataset:c.dataset, traits:[],domains:[],constants:[("resource_kind",`ic::ResourceKind::\{c.variant}`)],
                 fields:[("device_id",""),("name",""),("ip",""),("resource_kind",""),("site_name",""),
                     ("component_name",match c.attributes[1].member { Some(label) => label, None => fail!("missing component label") }),("unified_health_status",if fan {""} else {"unified_health_status"})]
             }.ty!(AbstractDatasetUnionMember)

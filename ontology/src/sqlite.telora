@@ -146,7 +146,7 @@ def checked_parse_sql: Fn(qb::CheckedParseKind, String) -> String = fn(kind, val
     }
 };
 
-def render_scalar_sql: Fn(ScalarFunction, Array(String)) -> String = fn(function, parts) {
+pub def render_scalar_sql: Fn(ScalarFunction, Array(String)) -> String = fn(function, parts) {
     match function {
         ScalarFunction::Substr => `\{scalar_name(function)}(\{string::join(parts, ", ")})`,
         ScalarFunction::Instr => `instr(\{parts[0]}, \{parts[1]})`,

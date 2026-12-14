@@ -291,9 +291,9 @@ pub def dataset_identities: Fn(Array(typed::Dataset), Array(CollectionIdentity),
             if array::length(keys) == 0 || source(column) != keys[0] { [] } else {
                 let parts = array::flat_map(keys, fn(key) {
                     let matches = array::filter(columns, fn(c) { source(c) == key });
-                    if array::length(matches) == 1 { matches } else { [] }
+                    if matches == [] { [] } else { [matches[0]] }
                 });
-                if array::length(parts) != array::length(keys) { [] }
+                if array::length(parts) != array::length(keys) || parts[0].name != column.name { [] }
                 else { [{domain, columns: parts}.ty!(DatasetIdentity)] }
             }
         };
@@ -434,6 +434,7 @@ pub type GroupProjectSummary = struct {
 pub type IdentityJoinSummary = struct {
     inner_join: Bool,
     expand: Bool,
+    preserves_peer: Bool,
     left_join: Bool,
     matched_keys: Array(String),
     right_keys: Array(String),
@@ -475,7 +476,21 @@ pub def group_domain_bound: Fn(PlanSummary, Array(GroupKeyRef), Int) -> RowBound
     if key_refs == [] {
         RowBound::AtMost(1)
     } else {
-        let combined = array::fold(key_refs, RowBound::AtMost(1), fn(acc, key_ref) {
+        # Matched columns share one tuple bound. Other dimensions multiply it.
+        let matched = match input.match_bound {
+            Some(proof) => if proof.guards == [] { proof.keys } else { [] },
+            None => []
+        };
+        let remaining = array::filter(key_refs, fn(key) {
+            key.normalized || !array::any(matched, fn(name) { name == key.column })
+        });
+        let combined = if remaining == key_refs { RowBound::Unbounded } else {
+            match input.match_bound {
+                Some(proof) => row_bound_mul_capped(proof.bound, group_domain_bound(input <~ {match_bound:None}, remaining, cap), cap),
+                None => RowBound::Unbounded
+            }
+        };
+        let individual = array::fold(key_refs, RowBound::AtMost(1), fn(acc, key_ref) {
             let bound = match array::find(input.columns, fn(c) { c.name == key_ref.column }) {
                 Some(column) => match value_domain_cardinality(column.domain, column.nullable || key_ref.normalized) {
                     Some(size) => if size == 0 { RowBound::Unbounded } else { RowBound::AtMost(size) },
@@ -490,7 +505,7 @@ pub def group_domain_bound: Fn(PlanSummary, Array(GroupKeyRef), Int) -> RowBound
                 _ => RowBound::Unbounded
             }
         });
-        let combined_capped = match combined {
+        let combined_capped = match row_bound_min(combined, individual) {
             RowBound::AtMost(n) => if n <= cap { RowBound::AtMost(n) } else { RowBound::Unbounded },
             other => other
         };
@@ -674,7 +689,10 @@ pub def infer_summary: Fn(SummaryOp, Array(PlanSummary)) -> PlanSummary = fn(op,
                 let bound = row_bound_mul_capped(left.row_bound, per_left, 500);
                 left <~ {
                     root_multiplied: True, ordered: False, row_bound: bound,
-                    key_proof: KeyProof::Unknown, branch_domains: None, match_bound: None,
+                    # A required expansion preserves the peer key when every peer
+                    # belongs to at most one unique input row.
+                    key_proof: if spec.preserves_peer && !spec.left_join { inputs[1].key_proof } else { KeyProof::Unknown },
+                    branch_domains: None, match_bound: left.match_bound,
                     single_source: False, root_dataset: None, cast_target: None,
                     columns: array::concat([array::map(left.columns, clear_grain_proof), array::map(spec.right_columns, fn(c) { c <~ {nullable: spec.left_join || c.nullable} })])
                 }

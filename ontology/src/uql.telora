@@ -129,12 +129,16 @@ def utc_days_ago_sql: Fn(Array(qb::Expr), RenderCtx) -> Emitted = fn(args, ctx) 
 # every restatement emits its own positional `?`; concat propagates NULL
 # from any argument.
 def epoch_millis_to_utc_sql: Fn(Array(qb::Expr), RenderCtx) -> Emitted = fn(args, ctx) {
-    let origin = "TIMESTAMP '1970-01-01 00:00:00'";
     let epoch = emit_n([args[0]], 5, ctx);
-    let date = `timestamp_format(timestampadd('SECOND', CAST(((\{epoch.sql[0]} - mod(mod(\{epoch.sql[1]}, 1000) + 1000, 1000)) / 1000) AS BIGINT), \{origin}), '%Y-%m-%d')`;
-    let time = `timestamp_format(timestampadd('SECOND', CAST(((\{epoch.sql[2]} - mod(mod(\{epoch.sql[3]}, 1000) + 1000, 1000)) / 1000) AS BIGINT), \{origin}), '%H:%i:%s')`;
-    let millis = `right(concat('000', CAST(mod(mod(\{epoch.sql[4]}, 1000) + 1000, 1000) AS varchar)), 3)`;
-    {sql: `concat(\{date}, 'T', \{time}, '.', \{millis}, 'Z')`, ctx: epoch.ctx}
+    {sql:epoch_millis_sql(epoch.sql), ctx:epoch.ctx}
+};
+
+pub def epoch_millis_sql: Fn(Array(String)) -> String = fn(parts) {
+    let origin = "TIMESTAMP '1970-01-01 00:00:00'";
+    let date = `timestamp_format(timestampadd('SECOND', CAST(((\{parts[0]} - mod(mod(\{parts[1]}, 1000) + 1000, 1000)) / 1000) AS BIGINT), \{origin}), '%Y-%m-%d')`;
+    let time = `timestamp_format(timestampadd('SECOND', CAST(((\{parts[2]} - mod(mod(\{parts[3]}, 1000) + 1000, 1000)) / 1000) AS BIGINT), \{origin}), '%H:%i:%s')`;
+    let millis = `right(concat('000', CAST(mod(mod(\{parts[4]}, 1000) + 1000, 1000) AS varchar)), 3)`;
+    `concat(\{date}, 'T', \{time}, '.', \{millis}, 'Z')`
 };
 
 # The zoned bucket delegates calendar arithmetic to the engine's three-argument
