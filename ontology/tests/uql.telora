@@ -253,7 +253,7 @@ pub def utc_buckets_use_documented_functions: test::Test = test::should_ok(
             fail!("epoch bucket lost its NULL branch", epoch)
         } else { () };
         let days_ago = scalar_query(qb::ScalarFunction::UtcDaysAgo, [needle.1, take.1]);
-        if days_ago.sql != "concat(timestamp_format(timestampadd('DAY', (0 - CAST(? AS INTEGER)), CAST(? AS TIMESTAMP)), '%Y-%m-%d'), 'T', timestamp_format(timestampadd('DAY', (0 - CAST(? AS INTEGER)), CAST(? AS TIMESTAMP)), '%H:%i:%s'), 'Z')" {
+        if days_ago.sql != "concat(date_format(timestampadd('DAY', (0 - CAST(? AS INTEGER)), CAST(? AS TIMESTAMP)), '%Y-%m-%d'), 'T', date_format(timestampadd('DAY', (0 - CAST(? AS INTEGER)), CAST(? AS TIMESTAMP)), '%H:%i:%s'), 'Z')" {
             fail!("utc_days_ago lost its concat combination (OQ-1)", days_ago.sql)
         } else { () };
         if days_ago.bindings != [qb::Val::Int(2), qb::Val::String("active"), qb::Val::Int(2), qb::Val::String("active")] {
@@ -324,7 +324,7 @@ pub def epoch_millis_to_utc_renders_utc_text: test::Test = test::should_ok(
             qb::scalar(qb::ScalarFunction::EpochMillisToUtc, [epoch_millis.1]),
             epoch_millis.0
         );
-        if rendered.sql != "concat(timestamp_format(timestampadd('SECOND', CAST(((? - mod(mod(?, 1000) + 1000, 1000)) / 1000) AS BIGINT), TIMESTAMP '1970-01-01 00:00:00'), '%Y-%m-%d'), 'T', timestamp_format(timestampadd('SECOND', CAST(((? - mod(mod(?, 1000) + 1000, 1000)) / 1000) AS BIGINT), TIMESTAMP '1970-01-01 00:00:00'), '%H:%i:%s'), '.', right(concat('000', CAST(mod(mod(?, 1000) + 1000, 1000) AS varchar)), 3), 'Z')" {
+        if rendered.sql != "concat(date_format(timestampadd('SECOND', CAST(((? - mod(mod(?, 1000) + 1000, 1000)) / 1000) AS BIGINT), TIMESTAMP '1970-01-01 00:00:00'), '%Y-%m-%d'), 'T', date_format(timestampadd('SECOND', CAST(((? - mod(mod(?, 1000) + 1000, 1000)) / 1000) AS BIGINT), TIMESTAMP '1970-01-01 00:00:00'), '%H:%i:%s'), '.', right(concat('000', CAST(mod(mod(?, 1000) + 1000, 1000) AS varchar)), 3), 'Z')" {
             fail!("epoch millis conversion lost its concat combination", rendered.sql)
         } else { () };
         if rendered.bindings != [qb::Val::Int(1234567890123), qb::Val::Int(1234567890123), qb::Val::Int(1234567890123), qb::Val::Int(1234567890123), qb::Val::Int(1234567890123)] {

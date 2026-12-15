@@ -78,7 +78,8 @@ export function registerUqlShims(db) {
         assert.equal(unit, 'SECOND');
         return Math.trunc((parseUtcDate(end) - parseUtcDate(start)) / 1000);
     });
-    register('timestamp_format', (value, format) => {
+    register('date_format', (value, format) => {
+        if (format === '%Y-%m-%d %H:%M:%S') return formatUtcTimestamp(parseUtcDate(value));
         const [ymd, hms] = formatUtcTimestamp(parseUtcDate(value)).split(' ');
         assert.ok(format === '%Y-%m-%d' || format === '%H:%i:%s');
         return format === '%Y-%m-%d' ? ymd : hms;
@@ -91,10 +92,6 @@ export function registerUqlShims(db) {
     register('unix_timestamp', (...args) => args.length === 0
         ? Math.floor(Date.now() / 1000)
         : Math.floor(parseUtcDate(args[0]).getTime() / 1000));
-    register('date_format', (value, format) => {
-        assert.equal(format, '%Y-%m-%d %H:%M:%S');
-        return formatUtcTimestamp(parseUtcDate(value));
-    });
     register('from_unixtime', (seconds, format) => {
         assert.equal(format, 'YYYY-MM-DD"T"HH24:MI:SS');
         return new Date(seconds * 1000).toISOString().slice(0, 19);

@@ -9,6 +9,22 @@ use std::value::{Value};
 use std::array as array;
 use std::dict as dict;
 use std::codec as codec;
+use std::json as json;
+
+type Parameter = struct {
+    kind: String,
+    index: Int,
+    input_type: intent::ResultType,
+    nullable: Bool,
+    logical: Option(String),
+    literal_false: Option(Bool)
+};
+
+def read_parameter: Fn(Value) -> Parameter = fn(value) {
+    let parameter = codec::decode@[Parameter](value).unwrap!();
+    if parameter.index < 0 { fail!("invalid parameter index", value) } else { parameter }
+};
+
 
 type Binary = struct {
     kind: String,
@@ -280,16 +296,30 @@ fn(dialect) { fn(operator, operands, subject, null_as_false) {
         ExpressionOperator::Compare(op) => {
             let right = operands[1];
             let primitives = primitive_number(left.logical, left.storage) && primitive_number(right.logical, right.storage);
-            if !primitives && (!typed::comparable_logical(op, left.logical, right.logical) || left.storage != right.storage || left.encoding != right.encoding) {
-                fail!(`projected comparison requires operands of the same business type and encoding, got \{left.logical} and \{right.logical}`, subject)
+            let compatible = typed::comparable_logical(op, left.logical, right.logical) && left.storage == right.storage;
+            let epoch_pair = dialect == typed::Dialect::Uql && left.storage == intent::ResultType::DateTimeUtc &&
+                ((left.encoding == Some("epoch_millis") && right.encoding == None) ||
+                 (right.encoding == Some("epoch_millis") && left.encoding == None));
+            if !primitives && (!compatible || (left.encoding != right.encoding && !epoch_pair)) {
+                fail!(`projected comparison requires matching business types and encodings, got \{left.logical} (\{json::stringify(codec::encode(left.encoding))}) and \{right.logical} (\{json::stringify(codec::encode(right.encoding))}), dialect \{json::stringify(codec::encode(dialect))}`, subject)
             } else { () };
+            let operand = fn(item: CheckedExpression(String), index: Int) {
+                if !epoch_pair || item.encoding != None { item.plan } else {
+                    let binary = codec::decode@[Binary](subject).unwrap!();
+                    let value = if index == 0 { binary.left } else { binary.right };
+                    if wire_kind(value) == "parameter" {
+                        let parameter = read_parameter(value);
+                        `:__dari_epoch_\{parameter.index}`
+                    } else { `CAST(ROUND(UNIX_TIMESTAMP(\{item.plan}) * 1000) AS BIGINT)` }
+                }
+            };
             let sql_op = filter_sql_operator(op, subject);
-            `(\{left.plan} \{sql_op} \{right.plan})`
+            `(\{operand(left, 0)} \{sql_op} \{operand(right, 1)})`
         }
     }
 } };
 
 pub use self::{
-    Binary, Call, Unary, wire_kind, comparison_filter_op, filter_sql_operator, CheckedExpression,
+    Parameter, read_parameter, Binary, Call, Unary, wire_kind, comparison_filter_op, filter_sql_operator, CheckedExpression,
     ExpressionOperator, Phase, check_expression, check_filter, boolean_expression, operator_expression, scalar_sql
 };

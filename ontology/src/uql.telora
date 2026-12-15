@@ -50,9 +50,10 @@ def emit_n: Fn(Array(qb::Expr), Int, RenderCtx) -> Arguments = fn(pattern, copie
 # emits its own positional `?`.
 def utc_bucket_sql: Fn(qb::UtcBucketSpec, qb::Expr, RenderCtx) -> Emitted = fn(spec, value, ctx) {
     match spec.encoding {
-        qb::UtcBucketEncoding::DateTimeUtc => if spec.unit == qb::UtcBucketUnit::Day && ctx.epoch_columns != [] {
+        qb::UtcBucketEncoding::DateTimeUtc => if (spec.unit == qb::UtcBucketUnit::Day || spec.unit == qb::UtcBucketUnit::Hour) && ctx.epoch_columns != [] {
             let rendered = emit_expr(value, ctx);
-            {sql: `CAST(FLOOR(UNIX_TIMESTAMP(\{rendered.sql}) / 86400) * 86400000 AS BIGINT)`, ctx: rendered.ctx}
+            let seconds = if spec.unit == qb::UtcBucketUnit::Day { 86400 } else { 3600 };
+            {sql: `CAST(FLOOR(UNIX_TIMESTAMP(\{rendered.sql}) / \{seconds}) * \{seconds * 1000} AS BIGINT)`, ctx: rendered.ctx}
         } else {
             let rendered = emit_expr(value, ctx);
             let sql = match spec.unit {
@@ -103,7 +104,7 @@ def utc_bucket_sql: Fn(qb::UtcBucketSpec, qb::Expr, RenderCtx) -> Emitted = fn(s
     }
 };
 
-# timestamp_format format strings carry no T/Z literals, so the shifted
+# date_format format strings carry no T/Z literals, so the shifted
 # timestamp is restated twice and the date/time halves are joined by concat;
 # concat propagates NULL from any argument, keeping NULL timestamps NULL.
 # Text order inside one timestampadd is days-then-timestamp, so the arguments
@@ -112,7 +113,7 @@ def utc_days_ago_sql: Fn(Array(qb::Expr), RenderCtx) -> Emitted = fn(args, ctx) 
     let days = emit_n([args[1], args[0]], 2, ctx);
     let first = `timestampadd('DAY', (0 - CAST(\{days.sql[0]} AS INTEGER)), CAST(\{days.sql[1]} AS TIMESTAMP))`;
     let second = `timestampadd('DAY', (0 - CAST(\{days.sql[2]} AS INTEGER)), CAST(\{days.sql[3]} AS TIMESTAMP))`;
-    {sql: `concat(timestamp_format(\{first}, '%Y-%m-%d'), 'T', timestamp_format(\{second}, '%H:%i:%s'), 'Z')`,
+    {sql: `concat(date_format(\{first}, '%Y-%m-%d'), 'T', date_format(\{second}, '%H:%i:%s'), 'Z')`,
         ctx: days.ctx}
 };
 
@@ -120,7 +121,7 @@ def utc_days_ago_sql: Fn(Array(qb::Expr), RenderCtx) -> Emitted = fn(args, ctx) 
 # from_unixtime render: a session timezone with DST samples its offset at
 # evaluation time while from_unixtime applies it at the input instant, so
 # cross-period inputs would shift by the DST delta and still carry 'Z'.
-# timestampadd and timestamp_format take no timezone argument, matching the
+# timestampadd and date_format take no timezone argument, matching the
 # epoch anchor the bucket path uses.  The millisecond half uses the
 # negative-safe remainder split: rem = mod(mod(v, 1000) + 1000, 1000) keeps
 # negative epochs aligned and (v - rem) / 1000 divides exactly, so
@@ -135,8 +136,8 @@ def epoch_millis_to_utc_sql: Fn(Array(qb::Expr), RenderCtx) -> Emitted = fn(args
 
 pub def epoch_millis_sql: Fn(Array(String)) -> String = fn(parts) {
     let origin = "TIMESTAMP '1970-01-01 00:00:00'";
-    let date = `timestamp_format(timestampadd('SECOND', CAST(((\{parts[0]} - mod(mod(\{parts[1]}, 1000) + 1000, 1000)) / 1000) AS BIGINT), \{origin}), '%Y-%m-%d')`;
-    let time = `timestamp_format(timestampadd('SECOND', CAST(((\{parts[2]} - mod(mod(\{parts[3]}, 1000) + 1000, 1000)) / 1000) AS BIGINT), \{origin}), '%H:%i:%s')`;
+    let date = `date_format(timestampadd('SECOND', CAST(((\{parts[0]} - mod(mod(\{parts[1]}, 1000) + 1000, 1000)) / 1000) AS BIGINT), \{origin}), '%Y-%m-%d')`;
+    let time = `date_format(timestampadd('SECOND', CAST(((\{parts[2]} - mod(mod(\{parts[3]}, 1000) + 1000, 1000)) / 1000) AS BIGINT), \{origin}), '%H:%i:%s')`;
     let millis = `right(concat('000', CAST(mod(mod(\{parts[4]}, 1000) + 1000, 1000) AS varchar)), 3)`;
     `concat(\{date}, 'T', \{time}, '.', \{millis}, 'Z')`
 };
@@ -237,6 +238,15 @@ type Arguments = struct {
     ctx: RenderCtx
 };
 
+# Only a literal NULL in the checked builder is known to be absent at render time.
+def bound_null: Fn(qb::Expr, RenderCtx) -> Bool = fn(expr, ctx) {
+    match expr {
+        qb::Expr::AllocatedBind(b) => b.index > 0 && b.index <= array::length(ctx.builder_bindings) &&
+            ctx.builder_bindings[b.index - 1] == qb::Val::None,
+        _ => False
+    }
+};
+
 pub def emit_expr: Fn(qb::Expr, RenderCtx) -> Emitted = fn(expr, ctx) {
     match expr {
         # Host-bound symbolic parameters stay in text order without adding occurrence bindings.
@@ -264,6 +274,29 @@ pub def emit_expr: Fn(qb::Expr, RenderCtx) -> Emitted = fn(expr, ctx) {
             fail!("binding handle is not registered in builder context", binding)
         },
         qb::Expr::Scalar(call) => match call.function {
+            # Fold the checked default before allocating positional bindings.
+            qb::ScalarFunction::If => do {
+                let fallback = match call.args[0] {
+                    qb::Expr::Scalar(test) => test.function == qb::ScalarFunction::IsNotNull && test.args == [call.args[1]],
+                    _ => False
+                };
+                # Omit the NULL result arm so the remaining arm determines the SQL type.
+                # UNKNOWN takes the ELSE arm, including when the THEN arm is NULL.
+                let null_then = bound_null(call.args[1], ctx);
+                let null_else = bound_null(call.args[2], ctx);
+                if null_then != null_else {
+                    let value = if null_then { call.args[2] } else { call.args[1] };
+                    let args = emit_n([call.args[0], value], 1, ctx);
+                    let guard = if null_then { `NOT COALESCE(\{args.sql[0]}, FALSE)` } else { args.sql[0] };
+                    {sql: `CASE WHEN \{guard} THEN \{args.sql[1]} END`, ctx: args.ctx}
+                } else if fallback {
+                    let args = emit_n([call.args[1], call.args[2]], 1, ctx);
+                    {sql: `COALESCE(\{args.sql[0]}, \{args.sql[1]})`, ctx: args.ctx}
+                } else {
+                    let args = emit_n(call.args, 1, ctx);
+                    {sql: scalar_sql(call.function, args.sql), ctx: args.ctx}
+                }
+            },
             qb::ScalarFunction::CheckedParse(kind) => checked_parse_sql(kind, call.args[0], ctx),
             qb::ScalarFunction::UtcDaysAgo => utc_days_ago_sql(call.args, ctx),
             qb::ScalarFunction::UtcTimeBucket(spec) => utc_bucket_sql(spec, call.args[0], ctx),
@@ -483,7 +516,7 @@ def projected_expr: Fn(qb::NamedExprItem, RenderCtx) -> Emitted = fn(named, ctx)
     let value = emit_expr(named.expr, ctx);
     match named.expr {
         qb::Expr::Column(_) => if array::any(ctx.epoch_columns, fn(name) { name == named.alias }) {
-            value <~ {sql: `CAST(UNIX_TIMESTAMP(\{value.sql}) AS BIGINT) * 1000`}
+            value <~ {sql: `CAST(ROUND(UNIX_TIMESTAMP(\{value.sql}) * 1000) AS BIGINT)`}
         } else { value },
         _ => value,
     }
@@ -1715,7 +1748,7 @@ pub def epoch_result_columns: Fn(qb::QueryAst, Array(String)) -> Array(String) =
                                 qb::Expr::Column(_) => True,
                                 qb::Expr::Scalar(call) => match call.function {
                                     qb::ScalarFunction::UtcTimeBucket(spec) =>
-                                        spec.unit == qb::UtcBucketUnit::Day &&
+                                        (spec.unit == qb::UtcBucketUnit::Day || spec.unit == qb::UtcBucketUnit::Hour) &&
                                         spec.encoding == qb::UtcBucketEncoding::DateTimeUtc,
                                     _ => False,
                                 },
