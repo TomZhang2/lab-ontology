@@ -15,7 +15,7 @@ type ComponentId = struct(String);
 @domain::entity_by("ServerNetworkAdapter")
 type ServerNetworkAdapterById = struct(ComponentId);
 @domain::subject("ServerNetworkAdapter", "raw_id")
-@g::dimensions(["health_state"])
+@domain::dimension("health_state", ["health_state"], "")
 @domain::dataset(
     "source_PhysicalServerNetworkAdapter",
     "PhysicalServerNetworkAdapter",

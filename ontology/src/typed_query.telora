@@ -1,3 +1,4 @@
+use crate::dimensions as dims;
 use crate::functional_dependencies as fd;
 # Structural Graph lowering and Plan validation are
 # shared with the value-based transform. Runtime thresholds remain symbols.
@@ -474,12 +475,9 @@ def collect: Fn(edsl::PreparedPayload, String) -> Collected = fn(payload, namesp
                     row_type: None,
                     symbol: string::join([namespace, string::replace(entity.id, "-", "_")], "::"),
                     members,
-                    dimensions: array::concat([
-                        array::map(groups::groupable_dimensions(entity.entity_type), fn(key) { dimension(key, [key], "") }),
-                        array::map(groups::composite_dimensions(entity.entity_type), fn(spec) {
-                            dimension(spec.name, spec.keys, spec.description)
-                        })
-                    ])
+                    dimensions: array::map(dims::declared(entity.entity_type), fn(spec) {
+                        dimension(spec.name, spec.keys, spec.description)
+                    })
                 }.ty!(Dataset)
             }
         ),

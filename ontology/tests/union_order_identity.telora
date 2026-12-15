@@ -71,7 +71,7 @@ type PlainEnum = enum {
 @s::bind(PlainItemId.type, "id")
 @s::dataset("plain_item", "plain_items", ["id"])
 @s::record_counts(["row_count"])
-@g::groupable(["kind"])
+@s::dimension("kind", ["kind"], "")
 type PlainItem = struct {
     @g::exact("id")
     id: PlainItemId,

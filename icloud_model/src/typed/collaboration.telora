@@ -19,7 +19,8 @@ pub use self::{CollaborationBySerial};
 @domain::entity_by("Collaboration")
 type CollaborationById = struct(CollaborationId);
 @domain::subject("Collaboration", "id")
-@g::dimensions(["unified_status", "classification"])
+@domain::dimension("unified_status", ["unified_status"], "")
+@domain::dimension("classification", ["classification"], "")
 @domain::dataset("collaboration_device", "EntCollaborationElement", ["id"])
 @domain::relations(relations)
 type IEntCollaborationElement = struct {

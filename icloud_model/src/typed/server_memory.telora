@@ -17,7 +17,8 @@ type ServerMemoryById = struct(ComponentId);
 # 使用源 MB 编码，不自动转换为 Bytes 或推断二进制倍率
 use ontology::quantity::{IntegerMegabytes};
 @domain::subject("ServerMemory", "id")
-@g::dimensions(["health_status", "type"])
+@domain::dimension("health_status", ["health_status"], "")
+@domain::dimension("type", ["type"], "")
 @r::sources("memory_parent_server", ["source_PhysicalServer_PhysicalServerMemory"])
 @domain::dataset("server_memory", "PhysicalServerMemory", ["id"])
 @domain::relations(relations)

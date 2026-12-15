@@ -21,7 +21,9 @@ use ontology::quantity as q;
 @q::unit("MB", "data_size", 1000000.0)
 type DiskCapacity = struct(Int);
 @domain::subject("ServerDisk", "raw_id")
-@g::dimensions(["unified_health_status", "interface_type", "media_type"])
+@domain::dimension("unified_health_status", ["unified_health_status"], "")
+@domain::dimension("interface_type", ["interface_type"], "")
+@domain::dimension("media_type", ["media_type"], "")
 @edsl::dataset_description(
     "服务器硬盘",
     "硬盘归属于当前宿主服务器的租户。按租户查询时，沿 ic::SERVER_DEVICE_HAS_SERVER_DISK 找到宿主，再沿 ic::SERVER_BELONGS_TO_TENANT 按租户筛选。硬盘台账分为服务器硬盘（ic::ServerDisk::SOURCE）与存储硬盘（ic::StorageDisk::SOURCE）两张独立表：未指明来源时两源均须查询；按盘名或参照盘查找在本表未命中时，应到 ic::StorageDisk::SOURCE 继续检索。跨源容量比较使用本表 capacity 与 ic::StorageDisk::SOURCE 的 total_capacity_mb，两者同以 MB 计。"

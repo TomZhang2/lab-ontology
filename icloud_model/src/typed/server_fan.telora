@@ -17,7 +17,7 @@ type ServerFanById = struct(ComponentId);
 
 @r::sources("fan_parent_server", ["source_PhysicalServer_PhysicalServerFan"])
 @r::sources("fan_belongs_to_tenant", ["source_PhysicalServerFan_X_TENANT_VIEW"])
-@g::dimensions(["unified_health_status"])
+@domain::dimension("unified_health_status", ["unified_health_status"], "")
 @domain::dataset("server_fan", "PhysicalServerFan", ["id"])
 @domain::relations(relations)
 @v::computed(

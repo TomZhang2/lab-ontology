@@ -19,7 +19,9 @@ type LinkId = struct(String);
 @domain::entity_by("PhysicalLink")
 type PhysicalLinkById = struct(LinkId);
 @domain::subject("PhysicalLink", "id")
-@g::dimensions(["physical_link_direction", "physical_link_status", "physical_link_type"])
+@domain::dimension("physical_link_direction", ["physical_link_direction"], "")
+@domain::dimension("physical_link_status", ["physical_link_status"], "")
+@domain::dimension("physical_link_type", ["physical_link_type"], "")
 @domain::dataset("physical_link", "EnterprisePhysicalLink", ["id"])
 @domain::native_pairs(
     [{name: "link_ne_names", left: "physical_link_a_ne_name", right: "physical_link_z_ne_name"}]

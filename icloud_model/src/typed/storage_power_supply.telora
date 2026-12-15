@@ -16,7 +16,11 @@ type ComponentId = struct(String);
 @domain::entity_by("StoragePowerSupply")
 type StoragePowerSupplyById = struct(ComponentId);
 @domain::subject("StoragePowerSupply", "raw_id")
-@g::dimensions(["unified_health_status", "power_mode", "power_type", "running_status", "board_type_raw"])
+@domain::dimension("unified_health_status", ["unified_health_status"], "")
+@domain::dimension("power_mode", ["power_mode"], "")
+@domain::dimension("power_type", ["power_type"], "")
+@domain::dimension("running_status", ["running_status"], "")
+@domain::dimension("board_type_raw", ["board_type_raw"], "")
 @domain::dataset("source_SYS_PowerSupply", "SYS_PowerSupply", ["raw_id"])
 @edsl::dataset_description("存储电源", "存储设备电源模块台账。故障是健康异常的一种。未知和正常不计入异常。运行离线与健康状态独立。")
 @domain::relations(relations)

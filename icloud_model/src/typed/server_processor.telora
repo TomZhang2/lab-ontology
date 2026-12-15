@@ -28,13 +28,9 @@ type SlotId = struct(Int);
 @slot_quantity::unit("Hz", "frequency", 1.0)
 type ProcessorFrequency = struct(Int);
 @domain::subject("ServerProcessor", "raw_id")
-@g::dimensions(
-    [
-        "admin_status",
-        "oper_status",
-        "processor_type_raw"
-    ]
-)
+@domain::dimension("admin_status", ["admin_status"], "")
+@domain::dimension("oper_status", ["oper_status"], "")
+@domain::dimension("processor_type_raw", ["processor_type_raw"], "")
 @domain::dataset("source_PhysicalServerProcessor", "PhysicalServerProcessor", ["raw_id"])
 @domain::relations(relations)
 @v::computed(

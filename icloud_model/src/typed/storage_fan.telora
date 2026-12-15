@@ -15,7 +15,11 @@ type ComponentId = struct(String);
 @domain::entity_by("StorageFan")
 type StorageFanById = struct(ComponentId);
 @domain::subject("StorageFan", "raw_id")
-@g::dimensions(["unified_health_status", "run_level", "running_status", "type_raw", "board_type_raw"])
+@domain::dimension("unified_health_status", ["unified_health_status"], "")
+@domain::dimension("run_level", ["run_level"], "")
+@domain::dimension("running_status", ["running_status"], "")
+@domain::dimension("type_raw", ["type_raw"], "")
+@domain::dimension("board_type_raw", ["board_type_raw"], "")
 @domain::dataset("source_SYS_Fan", "SYS_Fan", ["raw_id"])
 @domain::relations(relations)
 @v::computed(

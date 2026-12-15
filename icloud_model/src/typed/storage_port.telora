@@ -16,15 +16,11 @@ type StoragePortById = struct(PortId);
 # speed 为整数 Mbit/s，不与文本 maxSpeed (Gbit/s) 隐式转换为同一量
 use ontology::quantity::{IntegerMegabitsPerSecond};
 @domain::subject("StoragePort", "raw_id")
-@g::dimensions(
-    [
-        "connect_status",
-        "health_status",
-        "logic_type",
-        "port_type",
-        "running_status"
-    ]
-)
+@domain::dimension("connect_status", ["connect_status"], "")
+@domain::dimension("health_status", ["health_status"], "")
+@domain::dimension("logic_type", ["logic_type"], "")
+@domain::dimension("port_type", ["port_type"], "")
+@domain::dimension("running_status", ["running_status"], "")
 @domain::dataset("source_SYS_StoragePort", "SYS_StoragePort", ["raw_id"])
 @domain::relations(relations)
 type SysStoragePort = struct {

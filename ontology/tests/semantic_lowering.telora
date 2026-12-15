@@ -1,7 +1,6 @@
 use ontology::semantic as s;
 use ontology::preparation as prepared;
 use ontology::preparation as adapter;
-use ontology::semantic as domain;
 use ontology::ontology as edsl;
 use ontology::query as qb;
 use ontology::intent as intent;
@@ -64,7 +63,7 @@ def reported_names: Array(reported::Name) = [
 @s::dataset("reported", "reported_samples", ["id", "ts"])
 @s::metric("ts")
 @s::record_counts(["sample_count"])
-@groups::groupable(["severity"])
+@s::dimension("severity", ["severity"], "")
 type ReportedSamples = struct {
     id: DeviceById,
     ts: scalars::DateTimeUtc,
@@ -86,7 +85,7 @@ type ReportedSamples = struct {
         )
     ]
 )
-@groups::groupable(["severity"])
+@s::dimension("severity", ["severity"], "")
 type BaselineReportedSamples = struct {
     id: DeviceById,
     ts: scalars::DateTimeUtc,
@@ -228,7 +227,7 @@ type ScopedDevices = struct {
 @s::table("samples")
 @s::bind(DeviceById.type, "id")
 @s::grain(["id", "ts"])
-@groups::groupable(["sample__id"])
+@s::dimension("sample__id", ["sample__id"], "")
 type Samples = struct {
     @m::column("device_id")
     @groups::exact("id")
@@ -581,7 +580,7 @@ pub def explicit_peer_filter_keeps_where_semantics: test::Test = verify(
 @registry::metric("ts")
 @registry::groups([baseline_cpu])
 @edsl::reference("identity", ["id"])
-@groups::groupable(["sample__id"])
+@s::dimension("sample__id", ["sample__id"], "")
 type BaselineSamples = struct {
     @groups::exact("sample__id")
     @m::column("device_id")

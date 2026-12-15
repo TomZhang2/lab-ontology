@@ -4,6 +4,7 @@ pub mod quantity;
 pub mod scalars;
 pub mod shared_types;
 pub mod time;
+mod dimensions;
 pub mod groups;
 pub mod relations;
 pub mod values;

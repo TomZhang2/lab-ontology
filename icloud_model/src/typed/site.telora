@@ -28,7 +28,7 @@ type SiteType = enum {
 };
 @edsl::dataset_description("站点", "站点的线上、线下分类由 site_type 表示，使用 SiteType 的 Online、Offline 取值。")
 @domain::subject("Site", "site_id")
-@g::dimensions(["site_type"])
+@domain::dimension("site_type", ["site_type"], "")
 @r::sources("site_belongs_to_tenant", ["source_X_TENANT_VIEW_X_SITE_VIEW"])
 @r::sources("network_device_located_at_site", ["source_EntNetworkElement_X_SITE_VIEW"])
 @domain::dataset("site", "V_SITE", ["site_id"])

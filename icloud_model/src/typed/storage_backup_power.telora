@@ -14,14 +14,10 @@ type ComponentId = struct(String);
 @domain::entity_by("StorageBackupPower")
 type StorageBackupPowerById = struct(ComponentId);
 @domain::subject("StorageBackupPower", "raw_id")
-@g::dimensions(
-    [
-        "backup_power_type",
-        "health_status",
-        "running_status",
-        "remain_life_days"
-    ]
-)
+@domain::dimension("backup_power_type", ["backup_power_type"], "")
+@domain::dimension("health_status", ["health_status"], "")
+@domain::dimension("running_status", ["running_status"], "")
+@domain::dimension("remain_life_days", ["remain_life_days"], "")
 @domain::dataset("source_SYS_BackupPower", "SYS_BackupPower", ["raw_id"])
 @domain::relations(relations)
 @v::computed(

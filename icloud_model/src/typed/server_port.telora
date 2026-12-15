@@ -14,7 +14,8 @@ type ComponentId = struct(String);
 @domain::entity_by("ServerPort")
 type ServerPortById = struct(ComponentId);
 @domain::subject("ServerPort", "raw_id")
-@g::dimensions(["link_status", "port_type"])
+@domain::dimension("link_status", ["link_status"], "")
+@domain::dimension("port_type", ["port_type"], "")
 @domain::dataset("source_PhysicalServerPort", "PhysicalServerPort", ["raw_id"])
 @domain::relations(relations)
 type PhysicalServerPort = struct {

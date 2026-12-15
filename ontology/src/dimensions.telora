@@ -1,0 +1,33 @@
+use std::array as array;
+use std::prelude as prelude;
+use std::type_property as property;
+use crate::property_contract as contract;
+
+type Dimension = struct {name: String, keys: Array(String), description: String};
+@prelude::property(PropertyTarget::Type)
+type Dimensions = struct {entries: Array(Dimension)};
+
+pub def dimension: Fn(String, Array(String), String) -> Fn(Type, Option(Dimensions)) -> Dimensions =
+    fn(name, keys, description) {
+        contract::publish_name(name);
+        array::map(keys, contract::publish_name);
+        fn(ctx, previous) {
+            let entries = match previous { Some(value) => value.entries, None => [] };
+            if keys == [] || array::any(keys, fn(key) {
+                array::length(array::filter(keys, fn(other) { other == key })) != 1
+            }) {
+                fail!("dimension requires one or more distinct keys", ctx, name, keys)
+            } else if array::any(entries, fn(entry) { entry.name == name }) {
+                fail!("duplicate dimension name", ctx, name)
+            } else {
+                {entries: array::push(entries, {name, keys, description}.ty!(Dimension))}
+            }
+        }
+    };
+
+pub def declared: Fn(Type) -> Array(Dimension) = fn(row) {
+    match property::get_type_prop(row, Dimensions.type) {
+        Some(value) => value.entries,
+        None => []
+    }
+};

@@ -20,7 +20,7 @@ use ontology::query as qb;
 @domain::entity_by("ApRadio")
 type ApRadioById = struct(String);
 @domain::bind(ApRadioById.type, "raw_res_id")
-@g::dimensions(["frequency"])
+@domain::dimension("frequency", ["frequency"], "")
 @domain::dataset(
     "source_NetworkApRadioKPI",
     "NetworkApRadioKPI",

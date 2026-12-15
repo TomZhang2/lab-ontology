@@ -67,7 +67,7 @@ type Item = struct {
 
 ## 分组能力
 
-`@groups::groupable([dimension_id, ...])` 独立授权按分类值分组，成员必须已声明且可投影。名称、编码、数值或 enum 的投影许可本身不授予分组。时间桶 Property 同时授权桶键分组，原始时刻不自动获得此能力。
+`@domain::dimension("category", ["category"], "")` 声明单列维度，`@domain::dimension("owner", ["category", "owner_id"], "所属对象")` 声明复合维度。`domain` 指 `ontology::semantic`。每个维度都可按完整键分组，各键必须已声明且可投影。共享字段可以参与多个维度。名称、编码、数值或 enum 的投影许可本身不授予分组。时间桶 Property 同时授权桶键分组，原始时刻不自动获得此能力。
 
 身份组可以投影由该身份决定的属性。依赖可沿单值 Relation 传递：遍历方向至多返回一行，并且来源连接键和 guard 均由当前身份决定时，对端属性也可投影；多值关系或随采样变化的键不传递这种依赖。可选关系保留对端可空性。
 

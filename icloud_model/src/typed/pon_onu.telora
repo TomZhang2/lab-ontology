@@ -11,7 +11,9 @@ use ontology::relations as r;
 use ontology::ontology as edsl;
 use super::pon_device as p;
 @domain::subject("PonElement", "id")
-@g::dimensions(["manufacturer", "unified_status", "admin_state"])
+@domain::dimension("manufacturer", ["manufacturer"], "")
+@domain::dimension("unified_status", ["unified_status"], "")
+@domain::dimension("admin_state", ["admin_state"], "")
 @domain::dataset("pon_onu_role", "EntPonElement", ["id"])
 @domain::alternatives([p::site_alternative("pon_onu_belongs_to_site", "pon_onu_project_site", "pon_onu_subnet_site", project, subnet)])
 @edsl::dataset_description("ONU 角色清单", "仅包含 ONU，每个 ONU 身份一行；onu_count 是 ONU 台数，不是 KPI 采样条数")

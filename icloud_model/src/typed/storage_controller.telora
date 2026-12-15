@@ -17,13 +17,9 @@ type MeanCpuCount = struct(count_quantity::MeanCount);
 @count_quantity::mean_result(MeanCpuCount.type)
 type CpuCount = struct(count_quantity::Count);
 @domain::subject("StorageController", "raw_id")
-@g::dimensions(
-    [
-        "health_status",
-        "role",
-        "running_status"
-    ]
-)
+@domain::dimension("health_status", ["health_status"], "")
+@domain::dimension("role", ["role"], "")
+@domain::dimension("running_status", ["running_status"], "")
 @r::sources("controller_belongs_to_storage", ["source_HuaweiStorageDeviceAssociationSYS_Controller"])
 @domain::dataset("source_SYS_Controller", "SYS_Controller", ["raw_id"])
 @domain::relations(relations)

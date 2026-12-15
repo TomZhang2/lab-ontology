@@ -26,7 +26,7 @@ type Kind = enum {
 };
 @s::dataset("devices", "devices", ["id"])
 @s::record_counts(["device_count"])
-@g::groupable(["kind"])
+@s::dimension("kind", ["kind"], "")
 @v::computed(
     "kind",
     "raw",
@@ -162,7 +162,7 @@ pub def grouping_a_tenant_does_not_determine_a_device_name: test::Test = test::s
     "dimension is not authorized for grouping"
 );
 @s::dataset("bad", "bad", ["id"])
-@g::groupable(["absent"])
+@s::dimension("absent", ["absent"], "")
 type Bad = struct {
     id: DeviceId
 };
@@ -173,7 +173,7 @@ pub def an_unknown_grouping_declaration_is_rejected: test::Test = test::should_f
     "groupable dimension does not exist"
 );
 @s::dataset("hidden", "hidden", ["id"])
-@g::groupable(["hidden_code"])
+@s::dimension("hidden_code", ["hidden_code"], "")
 type Hidden = struct {
     id: DeviceId,
     @g::field_view(
@@ -320,9 +320,9 @@ def multiplied_names_plan: q::QueryAst = intent::query_intent_ast_factory(linked
 pub def identity_grouping_collapses_join_fanout: test::Test = test::should_ok(fn() {multiplied_names_plan});
 
 def catalog: Array(typed::Dataset) = [{id:"samples",symbol:"demo::Samples",members:[
-    {id:"samples__name",symbol:"label",kind:"dimension",logical:"String",storage:intent::ResultType::String,nullable:False,sum_source:None,projectable:True,groupable:False,filters:[],orderable:True}.ty!(typed::Member)
-],row_type:None,identity_keys:None,grain_keys:None,identity_attributes:None,dimensions:[]}.ty!(typed::Dataset)];
-def wire: Value = json::parse(r#"{"root":"a","nodes":[{"id":"a","dataset":"demo::Samples"}],"steps":[
+    {id:"samples__name",symbol:"label",kind:"dimension",logical:"String",storage:intent::ResultType::String,nullable:False,sum_source:None,observation:False,projectable:True,groupable:False,filters:[],orderable:True}.ty!(typed::Member)
+],identity_parent:None,row_type:None,identity_keys:None,grain_keys:None,identity_attributes:None,dimensions:[]}.ty!(typed::Dataset)];
+def wire: Value = json::parse(r#"{"source":{"kind":"scan","root":"a","nodes":[{"id":"a","dataset":"demo::Samples"}]},"steps":[
     {"id":"s0","kind":"group_by_identity","body":{"node":"a"}},
     {"id":"s1","kind":"project","body":{"kind":"record","fields":[{"name":"label","value":{"kind":"member","node":"a","member":"label"}}]}},
     {"id":"s2","kind":"order_by","body":{"terms":[{"direction":"Asc","value":{"kind":"output","name":"label"}}]}},

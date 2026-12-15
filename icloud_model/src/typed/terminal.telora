@@ -17,19 +17,15 @@ type TerminalById = struct(TerminalId);
     ("source_EntTerminalElement_EntNetworkElement", "NetworkDevice", "device_name"),
     ("source_EntTerminalElement_EntPonElement", "PonElement", "pon_name")
 ])
-@g::composite_dimension("access_target", ["access_resource_kind", "access_target_id"], "接入设备。网络和 PON 台账中仅一个目标匹配时确定身份，缺失或歧义时两列均为空。")
+@domain::dimension("access_target", ["access_resource_kind", "access_target_id"], "接入设备。网络和 PON 台账中仅一个目标匹配时确定身份，缺失或歧义时两列均为空。")
 @domain::subject("Terminal", "raw_res_id")
-@g::dimensions(
-    [
-        "access_resolution",
-        "vendor",
-        "block_status",
-        "priority",
-        "source",
-        "status",
-        "type"
-    ]
-)
+@domain::dimension("access_resolution", ["access_resolution"], "")
+@domain::dimension("vendor", ["vendor"], "")
+@domain::dimension("block_status", ["block_status"], "")
+@domain::dimension("priority", ["priority"], "")
+@domain::dimension("source", ["source"], "")
+@domain::dimension("status", ["status"], "")
+@domain::dimension("type", ["type"], "")
 @domain::dataset("source_EntTerminalElement", "EntTerminalElement", ["raw_res_id"])
 @domain::relations(relations)
 @domain::alternatives(alternatives)

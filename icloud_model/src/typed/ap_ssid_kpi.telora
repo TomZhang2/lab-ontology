@@ -16,7 +16,7 @@ type SsidById = struct(String);
 # 字节数使用 Int，避免 Float 改变精度
 type ByteCount = struct(q::IntegerBytes);
 @domain::bind(SsidById.type, "res_id")
-@g::dimensions(["ssid_name"])
+@domain::dimension("ssid_name", ["ssid_name"], "")
 @domain::dataset("ap_radio_ssid_kpi", "NetworkApRadioSsidKPI", ["res_id", "tenant_id", "ts"])
 @domain::metric("ts")
 @domain::relations(relations)

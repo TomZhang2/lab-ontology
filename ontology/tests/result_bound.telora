@@ -1,3 +1,4 @@
+use ontology::semantic as domain;
 use crate::semantic as s;
 use crate::ontology as edsl;
 use crate::intent as intent;
@@ -35,7 +36,7 @@ type FactId = struct(String);
 @s::dataset("facts", "facts", ["id"])
 @s::bind(FactId.type, "id")
 @s::record_counts(["row_count"])
-@groups::groupable(["facts__category"])
+@domain::dimension("facts__category", ["facts__category"], "")
 type Facts = struct {
     @s::attribute("id")
     id: FactId,

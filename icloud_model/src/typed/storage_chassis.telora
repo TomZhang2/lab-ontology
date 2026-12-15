@@ -16,7 +16,13 @@ type ComponentId = struct(String);
 @domain::entity_by("StorageChassis")
 type StorageChassisById = struct(ComponentId);
 @domain::subject("StorageChassis", "raw_id")
-@g::dimensions(["unified_running_status", "health_status", "logic_type", "cur_supply_mode_raw", "system_supply_mode_raw", "board_type_raw", "model"])
+@domain::dimension("unified_running_status", ["unified_running_status"], "")
+@domain::dimension("health_status", ["health_status"], "")
+@domain::dimension("logic_type", ["logic_type"], "")
+@domain::dimension("cur_supply_mode_raw", ["cur_supply_mode_raw"], "")
+@domain::dimension("system_supply_mode_raw", ["system_supply_mode_raw"], "")
+@domain::dimension("board_type_raw", ["board_type_raw"], "")
+@domain::dimension("model", ["model"], "")
 @domain::dataset("source_SYS_Chassis", "SYS_Chassis", ["raw_id"])
 @domain::relations(relations)
 @v::computed(

@@ -41,7 +41,9 @@ type DeviceStatus = enum {
 
 @edsl::reference("id", ["id"])
 @domain::subject("Device", "id")
-@g::dimensions(["unified_status", "device_class", "manufacturer"])
+@domain::dimension("unified_status", ["unified_status"], "")
+@domain::dimension("device_class", ["device_class"], "")
+@domain::dimension("manufacturer", ["manufacturer"], "")
 @r::sources("network_device_belongs_to_tenant", ["source_EntNetworkElement_X_TENANT_VIEW"])
 @domain::dataset("network_device", "EntNetworkElementView", ["id"])
 @v::computed_domain(device_class_domain, "device_class", "classification", DeviceClass::Unknown)

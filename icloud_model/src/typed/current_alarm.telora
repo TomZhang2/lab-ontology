@@ -28,22 +28,18 @@ type AlarmOperator = struct(String);
     "alarm_main_collaboration_device"
 ], "resource_kind", ["device_name", "name", "name", "pon_name", "name", "name"])
 @domain::subject("Alarm", "csn")
-@g::composite_dimension("main_device", ["resource_kind", "main_device_id"], "主设备。空值表示告警未匹配到台账设备。")
-@g::dimensions(
-    [
-        "alarm_change_flag",
-        "alarm_cleared",
-        "alarm_severity",
-        "acked",
-        "clear_category",
-        "event_type",
-        "resource_type",
-        "origin_system_type",
-        "resource_kind",
-        "res_id",
-        "alarm_name"
-    ]
-)
+@domain::dimension("main_device", ["resource_kind", "main_device_id"], "主设备。空值表示告警未匹配到台账设备。")
+@domain::dimension("alarm_change_flag", ["alarm_change_flag"], "")
+@domain::dimension("alarm_cleared", ["alarm_cleared"], "")
+@domain::dimension("alarm_severity", ["alarm_severity"], "")
+@domain::dimension("acked", ["acked"], "")
+@domain::dimension("clear_category", ["clear_category"], "")
+@domain::dimension("event_type", ["event_type"], "")
+@domain::dimension("resource_type", ["resource_type"], "")
+@domain::dimension("origin_system_type", ["origin_system_type"], "")
+@domain::dimension("resource_kind", ["resource_kind"], "")
+@domain::dimension("res_id", ["res_id"], "")
+@domain::dimension("alarm_name", ["alarm_name"], "")
 @r::sources("alarm_belongs_to_tenant", ["source_X_TENANT_VIEW_T_CURRENT_ALARM"])
 @r::sources("server_current_alarm", ["source_PhysicalServerView_T_CURRENT_ALARM"])
 @r::sources("alarm_on_network_device", ["source_EntNetworkElementView_T_CURRENT_ALARM"])

@@ -1,3 +1,4 @@
+use crate::dimensions as dims;
 use crate::model as m;
 use crate::groups as g;
 use crate::relations as r;
@@ -516,9 +517,9 @@ def dimension_entry: Fn(edsl::EntityEntry, g::Member) -> edsl::DimensionEntry = 
         groupable: match member.node {
             g::Node::UtcBucket(_) => member.projectable,
             _ => array::any(
-                g::groupable_dimensions(entity.entity_type),
-                fn(id) {
-                    id == member.id
+                dims::declared(entity.entity_type),
+                fn(spec) {
+                    spec.keys == [member.id]
                 }
             )
         },
@@ -705,7 +706,7 @@ def lower_prepared: Fn(Array(Declaration), Array(edsl::EntityEntry)) -> Prepared
         entities,
         fn(entity) {
             array::map(
-                g::groupable_dimensions(entity.entity_type),
+                array::flat_map(dims::declared(entity.entity_type), fn(spec) { spec.keys }),
                 fn(id) {
                     match array::find(
                         dimensions,

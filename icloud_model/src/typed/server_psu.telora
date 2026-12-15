@@ -16,7 +16,9 @@ type ComponentId = struct(String);
 @domain::entity_by("ServerPsu")
 type ServerPsuById = struct(ComponentId);
 @domain::subject("ServerPsu", "id")
-@g::dimensions(["unified_health_status", "redundancy_mode", "work_mode"])
+@domain::dimension("unified_health_status", ["unified_health_status"], "")
+@domain::dimension("redundancy_mode", ["redundancy_mode"], "")
+@domain::dimension("work_mode", ["work_mode"], "")
 @r::sources("psu_parent_server", ["source_PhysicalServer_PhysicalServerPSU"])
 @r::sources("psu_belongs_to_tenant", ["source_PhysicalServerPSU_X_TENANT_VIEW"])
 @domain::dataset("server_psu", "PhysicalServerPSU", ["id"])

@@ -1,3 +1,4 @@
+use ontology::semantic as domain;
 use crate::ontology as edsl;
 use crate::query as qb;
 use crate::typed_query as typed;
@@ -14,7 +15,8 @@ use crate::groups as g;
 use crate::samples as samples;
 
 @domain::metric("ts")
-@g::groupable(["sample_time", "sample_epoch"])
+@domain::dimension("sample_time", ["sample_time"], "")
+@domain::dimension("sample_epoch", ["sample_epoch"], "")
 @domain::dataset("sample","samples",["id"])
 type Sample = struct {
     @g::exact("sample_id")

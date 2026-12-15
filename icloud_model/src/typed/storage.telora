@@ -20,7 +20,10 @@ type StorageById = struct(StorageId);
 use ontology::quantity::{Ratio, Megabytes};
 @edsl::reference("id", ["id"])
 @domain::subject("StorageDevice", "id")
-@g::dimensions(["unified_status", "device_type", "storage_device_subclass", "manufacturer"])
+@domain::dimension("unified_status", ["unified_status"], "")
+@domain::dimension("device_type", ["device_type"], "")
+@domain::dimension("storage_device_subclass", ["storage_device_subclass"], "")
+@domain::dimension("manufacturer", ["manufacturer"], "")
 @r::sources(
     "storage_device_belongs_to_tenant",
     ["source_HuaweiStorageDeviceAssociationX_TENANT_VIEW"]
