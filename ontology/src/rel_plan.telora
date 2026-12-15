@@ -9,18 +9,24 @@ pub type Input = struct { prefix: Option(Array(Fragment)), statement: Fragment }
 # 输入序号只在父计划内唯一。完整路径同时用于 CTE 声明、引用和子计划的命名空间。
 pub def root_scope: String = "__rel";
 pub def input_name: Fn(String, Int) -> String = fn(scope, index) { `\{scope}_\{index}` };
+def fragment: Fn(String) -> Fragment = fn(sql) { {sql, bindings: None}.ty!(Fragment) };
 pub def inputs: Fn(String, Array(Input)) -> Array(Fragment) = fn(scope, sources) {
-    array::flat_map(array::enumerate(sources), fn(entry) {
-        let head = if entry.0 == 0 { "WITH " } else { ", " };
+    let declarations = array::flat_map(array::enumerate(sources), fn(entry) {
         let input = entry.1;
         let children = match input.prefix { Some(parts) => parts, None => [] };
-        # 子计划在独立的派生表中解析自己的输入名。
-        let nested = array::length(children) > 0;
-        let open = if nested { "SELECT * FROM (" } else { "" };
-        let close = if nested { ") AS __nested_input) " } else { ") " };
-        array::concat([[
-            {sql: `\{head}\{input_name(scope, entry.0)} AS (\{open}`, bindings: None}.ty!(Fragment)
-        ], children, [input.statement, {sql: close, bindings: None}.ty!(Fragment)]])
+        # The first fragment of a nonempty prefix carries only its WITH.
+        let declarations = array::flat_map(array::enumerate(children), fn(child) {
+            if child.0 == 0 { [fragment(", ")] } else { [child.1] }
+        });
+        array::concat([declarations, [
+            fragment(", "),
+            fragment(`\{input_name(scope, entry.0)} AS (`),
+            input.statement,
+            fragment(") ")
+        ]])
+    });
+    array::map(array::enumerate(declarations), fn(entry) {
+        if entry.0 == 0 { fragment("WITH ") } else { entry.1 }
     })
 };
 

@@ -50,7 +50,7 @@ def component_traits: Fn(String) -> Array(protocol::CollectionTrait) = fn(datase
         collections("source_HuaweiStorageDeviceAssociationSYS_Fan", "source_HuaweiStorageDeviceAssociationSYS_PowerSupply")
     } else { [] }
 };
-def device_cast: Fn(String, String, String, String, classes::ResourceKind, String, Option(String), protocol::CastAttribute) -> protocol::DeviceCast =
+def device_cast: Fn(String, String, String, String, classes::ResourceKind, String, Option(String), protocol::CastAttribute) -> protocol::RowAlignment =
     fn(dataset, identity, label, ip, kind, model, vendor, classification) {
         let attributes: Array(protocol::CastAttribute) = [
             {name: "sn", member: Some("sn"), logical: "String", nullable: True, mapping: [], constant: None},
@@ -59,9 +59,10 @@ def device_cast: Fn(String, String, String, String, classes::ResourceKind, Strin
             {name: "vendor", member: vendor, logical: "String", nullable: True, mapping: [], constant: None},
             classification
         ];
-        {dataset, symbol: "", target: device_base_symbol, target_shape: DeviceBase.type, identity, label, ip,
+        {dataset, symbol: "", target: device_base_symbol, target_shape: DeviceBase.type, identity, label,
+            identity_name:"device_id", label_name:"name", properties:[("ip", ip)],
             identity_type: identity_ref.logical, variant_type: resource_kind_ref.logical,
-            variant_enum: classes::ResourceKind.type, variant: enum_name(codec::encode(kind)), variant_name: "resource_kind", paths: [], traits: component_traits(dataset), attributes}.ty!(protocol::DeviceCast)
+            variant_enum: classes::ResourceKind.type, variant: enum_name(codec::encode(kind)), variant_name: "resource_kind", paths: [], traits: component_traits(dataset), attributes}.ty!(protocol::RowAlignment)
     };
 def dataset_symbols: Array((String, String, String)) = [
     ("network_device", "ic::NETWORK_DEVICE", "ic::NetworkDevice"),
@@ -113,7 +114,7 @@ def dataset_symbols: Array((String, String, String)) = [
     ("source_StorageDeviceKPI", "ic::STORAGE_DEVICE_KPI", "ic::StorageDeviceKpi"),
     ("source_StorageHardDriveKPI", "ic::STORAGE_DISK_KPI", "ic::StorageDiskKpi"),
 ];
-def casts: Array(protocol::DeviceCast) = [
+def casts: Array(protocol::RowAlignment) = [
     device_cast("network_device", "id", "device_name", "device_ip_address", classes::ResourceKind::NetworkDevice, "product_name", Some("manufacturer"),
         resource_class(Some("device_class"), [
             ("Wac", classes::ResourceClass::NetworkWirelessController),
@@ -189,10 +190,10 @@ type DeviceMemorySample = struct {
 };
 def owner_path: Fn(String, String, Bool, classes::ResourceKind, String, String, String, String) -> protocol::CastPath =
 fn(dataset, relation, reverse, kind, identity, label, ip, extra_relation) {
-    {dataset, relation, reverse, variant:enum_name(codec::encode(kind)), identity, label, ip,
+    {dataset, relation, reverse, variant:enum_name(codec::encode(kind)), identity, label, properties:[("ip", ip)],
         extra_dataset:"ic::SITE", extra_relation, extra:["site_name"]}.ty!(protocol::CastPath)
 };
-def device_sample: Fn(String, String, String, String, Array(protocol::CastPath)) -> protocol::DeviceCast =
+def device_sample: Fn(String, String, String, String, Array(protocol::CastPath)) -> protocol::RowAlignment =
 fn(dataset, time, cpu, memory, paths) {
     let attributes: Array(protocol::CastAttribute) = [
         {name:"ts",member:Some(time),logical:typed_query::type_ref(scalars::DateTimeUtc.type,intent::ResultType::DateTimeUtc).logical,nullable:False,mapping:[],constant:None},
@@ -202,10 +203,10 @@ fn(dataset, time, cpu, memory, paths) {
         {name:"site_name",member:None,logical:"String",nullable:True,mapping:[],constant:None}
     ];
     {dataset, symbol:"", target:"ic::DeviceCpuSample", target_shape:DeviceCpuSample.type,
-        identity:"", label:"", ip:"", identity_type:identity_ref.logical, variant_type:resource_kind_ref.logical,
-        variant_enum:classes::ResourceKind.type,variant:paths[0].variant,variant_name:"resource_kind",paths,traits:[],attributes}.ty!(protocol::DeviceCast)
+        identity:"", label:"", identity_name:"device_id", label_name:"name", properties:[], identity_type:identity_ref.logical, variant_type:resource_kind_ref.logical,
+        variant_enum:classes::ResourceKind.type,variant:paths[0].variant,variant_name:"resource_kind",paths,traits:[],attributes}.ty!(protocol::RowAlignment)
 };
-def samples: Array(protocol::DeviceCast) = [
+def samples: Array(protocol::RowAlignment) = [
     device_sample("device_kpi","device_kpi_ts_raw","device_cpu_sample","device_memory_sample",[
         owner_path("ic::NETWORK_DEVICE","ic::NETWORK_DEVICE_KPI_BELONGS_TO_NETWORK_DEVICE",False,classes::ResourceKind::NetworkDevice,
             "id","device_name","device_ip_address","ic::NETWORK_DEVICE_LOCATED_AT_SITE")
@@ -225,7 +226,7 @@ def samples: Array(protocol::DeviceCast) = [
             "id","pon_name","ip_address","ic::PON_DEVICE_BELONGS_TO_SITE")
     ])
 ];
-def memory_samples: Array(protocol::DeviceCast) = array::map(samples, fn(sample) {
+def memory_samples: Array(protocol::RowAlignment) = array::map(samples, fn(sample) {
     sample <~ {target:"ic::DeviceMemorySample",target_shape:DeviceMemorySample.type}
 });
 use typed::component_health as health;
@@ -238,7 +239,7 @@ def fan_health: Array((String,String)) = [
     ("Normal","Normal"), ("Unknown","Unknown"), ("Fault","Fault"), ("Warning","Warning"),
     ("Average","Minor"), ("Serious","Major"), ("Critical","Critical"), ("Wrong","Error"), ("Offline","Offline")
 ];
-def components: Fn(Bool) -> Array(protocol::DeviceCast) = fn(fan) {
+def components: Fn(Bool) -> Array(protocol::RowAlignment) = fn(fan) {
     let component = fn(dataset: String, label: String, path: protocol::CastPath) {
         let attributes: Array(protocol::CastAttribute) = [
             {name:"site_name", member:None, logical:"String", nullable:True, mapping:[], constant:None},
@@ -248,9 +249,9 @@ def components: Fn(Bool) -> Array(protocol::DeviceCast) = fn(fan) {
                 mapping:if fan && dataset != "network_fan" { fan_health } else { [] }}
         ];
         {dataset, symbol:"", target:if fan { "ic::Fan" } else { "ic::PowerSupply" }, target_shape:Component.type,
-            identity:"", label:"", ip:"", identity_type:identity_ref.logical, variant_type:resource_kind_ref.logical,
+            identity:"", label:"", identity_name:"device_id", label_name:"name", properties:[], identity_type:identity_ref.logical, variant_type:resource_kind_ref.logical,
             variant_enum:classes::ResourceKind.type, variant:path.variant, variant_name:"resource_kind",
-            paths:[path], traits:[], attributes}.ty!(protocol::DeviceCast)
+            paths:[path], traits:[], attributes}.ty!(protocol::RowAlignment)
     };
     [
         component(if fan {"network_fan"} else {"network_power"},"slot_name",owner_path("ic::NETWORK_DEVICE",
@@ -307,8 +308,8 @@ def device_scope: Fn(Bool) -> AbstractDatasetUnion = fn(managed) {
                 dataset: cast.dataset,
                 traits: array::map(cast.traits, fn(t) { (t.symbol, t.member) }),
                 fields: array::concat([[
-                    ("device_id", cast.identity), ("name", cast.label), ("ip", cast.ip), (cast.variant_name, "")
-                ], attributes]),
+                    (cast.identity_name, cast.identity), (cast.label_name, cast.label)
+                ], cast.properties, [(cast.variant_name, "")], attributes]),
                 variants:array::flat_map(cast.attributes, fn(attr) {
                     if attr.mapping == [] { [] } else { [(attr.name, attr.mapping)] }
                 }),
@@ -389,7 +390,7 @@ def device_scope: Fn(Bool) -> AbstractDatasetUnion = fn(managed) {
 def device_all: AbstractDatasetUnion = device_scope(False);
 def device_managed: AbstractDatasetUnion = device_scope(True);
 
-def sample_scope: Fn(Array(protocol::DeviceCast),Array(String),String) -> AbstractDatasetUnion = fn(sources,names,description) {
+def sample_scope: Fn(Array(protocol::RowAlignment),Array(String),String) -> AbstractDatasetUnion = fn(sources,names,description) {
     let rowType = sources[0].target;
     let id = `\{rowType}::ALL`;
     let observation = "每台设备的最新采样按 resource_kind 与 device_id 分区，取 ts 最大的记录，保留缺测值。先排除空值再取最新得到的是最近有效采样。";

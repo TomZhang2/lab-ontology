@@ -53,7 +53,7 @@ pub type PublicSymbols = struct {
 
 def default_symbols: PublicSymbols = {datasets: [], members: [], relations: []};
 
-def prepare_with_alignments: Fn(edsl::PreparedPayload, String, Array((String, typed_query::TypeRef)), PublicSymbols, Array(protocol::DeviceCast), Array(protocol::ProjectionAlignment), Array(virtual::Subset), Array(virtual::RelationOrigin)) -> Program = fn(
+def prepare_with_alignments: Fn(edsl::PreparedPayload, String, Array((String, typed_query::TypeRef)), PublicSymbols, Array(protocol::RowAlignment), Array(protocol::ProjectionAlignment), Array(virtual::Subset), Array(virtual::RelationOrigin)) -> Program = fn(
     model,
     namespace,
     input_declarations,
@@ -145,9 +145,9 @@ def prepare_with_alignments: Fn(edsl::PreparedPayload, String, Array((String, ty
                 };
                 if mapping.paths != [] { mapping <~ {symbol:dataset.symbol} } else { mapping <~ {
                     symbol: dataset.symbol,
-                    identity: symbol(mapping.identity, "device_id"),
-                    label: symbol(mapping.label, "name"),
-                    ip: symbol(mapping.ip, "ip")
+                    identity: symbol(mapping.identity, mapping.identity_name),
+                    label: symbol(mapping.label, mapping.label_name),
+                    properties: array::map(mapping.properties, fn(pair) { (pair.0, symbol(pair.1, pair.0)) })
                 } }
             },
             None => fail!("cast source must identify a published dataset", mapping.dataset),
@@ -305,7 +305,7 @@ def prepare_with_alignments: Fn(edsl::PreparedPayload, String, Array((String, ty
     }.ty!(Program)
 };
 
-def prepare_with_casts: Fn(edsl::PreparedPayload, String, Array((String, typed_query::TypeRef)), PublicSymbols, Array(protocol::DeviceCast)) -> Program =
+def prepare_with_casts: Fn(edsl::PreparedPayload, String, Array((String, typed_query::TypeRef)), PublicSymbols, Array(protocol::RowAlignment)) -> Program =
     fn(model, namespace, aliases, symbols, casts) {
         prepare_with_alignments(model, namespace, aliases, symbols, casts, [], [], [])
     };
@@ -321,7 +321,7 @@ pub def stage_with_knowledge: Fn(
     String,
     Array((String, typed_query::TypeRef)),
     PublicSymbols,
-    Array(protocol::DeviceCast),
+    Array(protocol::RowAlignment),
     Array(protocol::ProjectionAlignment),
     Array((String, Value)),
     Array(virtual::Subset)
@@ -352,7 +352,7 @@ pub def stage_with_casts: Fn(
     String,
     Array((String, typed_query::TypeRef)),
     PublicSymbols,
-    Array(protocol::DeviceCast)
+    Array(protocol::RowAlignment)
 ) -> Program = fn(revision, roots, profile, namespace, aliases, dataset_symbols, casts) {
     stage_with_knowledge(revision, roots, profile, namespace, aliases, dataset_symbols, casts, [], [], [])
 };

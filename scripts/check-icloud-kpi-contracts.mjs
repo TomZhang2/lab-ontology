@@ -81,7 +81,7 @@ try {
     ALTER TABLE NetworkDeviceKPI ADD COLUMN operStatusCount INTEGER;
     UPDATE NetworkDeviceKPI SET portCount=48,portUsedCount=24,operStatusCount=20;`);
   const stocks=check(`data ports=query_remote! {let a=from(ic::device_kpi);
-    a |> project({total:a.port_count_sample_avg,used:a.used_port_sample_avg,running:a.running_port_sample_avg,peak:a.port_count_peak}) |> take_opt()};
+    a |> project({total:a.port_count_sample_avg,used:a.used_port_sample_avg,running:a.running_port_sample_avg,peak:a.port_count_peak}) |> into_opt()};
     answer tree! {Answer [if let Some(p)=ports [UseValue(ref=p.total)] else []]};`,host.model);
   const stocksResult=resolve(stocks,{},{model:{contractId:host.model.contractId,implementationId:host.model.implementationId,
     execute(plan,parameters){const query=host.bind(plan,parameters);return {...query,rows:db.prepare(query.sql).all(...query.bindings)};}}});
@@ -94,7 +94,7 @@ try {
         observations:k.cpu_usage_observation_count,samples:k.device_kpi_sample_count});
       rows |> order_by(asc(rows.id)) |> take(110)
     };
-    data pooled=query_remote! {let k=from(ic::device_kpi); k |> project({cpu:k.cpu_usage}) |> take_opt()};
+    data pooled=query_remote! {let k=from(ic::device_kpi); k |> project({cpu:k.cpu_usage}) |> into_opt()};
 
     answer tree! {Answer [Table(data=devices),if let Some(p)=pooled [UseValue(ref=p.cpu)] else []]};`,host.model);
   const result=resolve(program,{},{model:{contractId:host.model.contractId,implementationId:host.model.implementationId,
@@ -109,7 +109,7 @@ try {
     data invalid=cpu+mem;answer tree! {Answer []};`,host.model),/type|same|Add/i);
   db.exec(`CREATE TABLE NetworkDeviceInterfaceKPI(resId TEXT,tenantId TEXT,ts TEXT,ifInErrors INTEGER);
     INSERT INTO NetworkDeviceInterfaceKPI VALUES ('p','t','2026-11-01T00:00:00.000Z',1),('p','t','2026-11-01T01:00:00.000Z',2);`);
-  const errors=check(`    data remote_mean=query_remote! {let p=from(ic::interface_kpi);p |> project({n:p.interface_in_errors}) |> take_opt()};
+  const errors=check(`    data remote_mean=query_remote! {let p=from(ic::interface_kpi);p |> project({n:p.interface_in_errors}) |> into_opt()};
     answer tree! {Answer [if let Some(y)=remote_mean [UseValue(ref=y.n)] else []]};`,host.model);
   const errorMeans=resolve(errors,{},{model:{contractId:host.model.contractId,implementationId:host.model.implementationId,
     execute(plan,parameters){const query=host.bind(plan,parameters);return {...query,rows:db.prepare(query.sql).all(...query.bindings)};}}});

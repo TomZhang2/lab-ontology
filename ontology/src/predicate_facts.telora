@@ -1,0 +1,81 @@
+use crate::plan_summary as ps;
+use crate::typed_expression::{Binary, Call, Unary, comparison_filter_op, read_parameter, wire_kind};
+use std::array as array;
+use std::codec as codec;
+use std::value::{Value};
+
+type Fact = enum { Constraint(ps::Constraint), Parameter((String, Int)) };
+
+def present: Fn(Option(String)) -> Array(Fact) = fn(column) {
+    match column {
+        Some(name) => [Fact::Constraint(ps::Constraint::NotNull(name))],
+        None => []
+    }
+};
+
+# A false predicate, like a true one, excludes UNKNOWN. Negation swaps
+# the requested truth value and hence the meet/join of operand facts.
+def facts_for: Fn(Value, Fn(Value) -> Option(String), Bool) -> Array(Fact) = fn(value, resolve, truth) {
+    match wire_kind(value) {
+        "unary" => {
+            let expr = codec::decode@[Unary](value).unwrap!();
+            if expr.op == "!" { facts_for(expr.value, resolve, !truth) } else { [] }
+        },
+        "call" => {
+            let call = codec::decode@[Call](value).unwrap!();
+            match (call.name, array::length(call.args)) {
+                ("is_some", 1) => if truth { present(resolve(call.args[0])) } else { [] },
+                ("deny_none", 1) => if truth { facts_for(call.args[0], resolve, True) } else { [] },
+                ("allow_none", 1) => if truth { [] } else { facts_for(call.args[0], resolve, False) },
+                ("unwrap_or", 2) => if truth && wire_kind(call.args[1]) == "parameter" &&
+                    read_parameter(call.args[1]).literal_false == Some(True) {
+                    facts_for(call.args[0], resolve, True)
+                } else { [] },
+                _ => []
+            }
+        },
+        "binary" => {
+            let expr = codec::decode@[Binary](value).unwrap!();
+            if expr.op == "&&" || expr.op == "||" {
+                let left = facts_for(expr.left, resolve, truth);
+                let right = facts_for(expr.right, resolve, truth);
+                if (expr.op == "&&") == truth { array::concat([left, right]) } else {
+                    array::filter(left, fn(fact) { array::any(right, fn(other) {
+                        fact == other || match (fact, other) {
+                            (Fact::Constraint(ps::Constraint::EqCols((a, b))), Fact::Constraint(ps::Constraint::EqCols((c, d)))) => a == d && b == c,
+                            _ => False
+                        }
+                    }) })
+                }
+            } else if comparison_filter_op(expr.op) != None {
+                let left = resolve(expr.left);
+                let right = resolve(expr.right);
+                let facts = array::concat([present(left), present(right)]);
+                if !((truth && expr.op == "==") || (!truth && expr.op == "!=")) { facts } else {
+                    match (left, right) {
+                        (Some(a), Some(b)) => array::push(facts, Fact::Constraint(ps::Constraint::EqCols((a, b)))),
+                        (Some(a), None) => if wire_kind(expr.right) == "parameter" {
+                            array::push(facts, Fact::Parameter((a, read_parameter(expr.right).index)))
+                        } else { facts },
+                        (None, Some(b)) => if wire_kind(expr.left) == "parameter" {
+                            array::push(facts, Fact::Parameter((b, read_parameter(expr.left).index)))
+                        } else { facts },
+                        _ => facts
+                    }
+                }
+            } else { [] }
+        },
+        _ => present(resolve(value))
+    }
+};
+
+# Drop parameter identity after intersecting disjuncts. Two parameter slots
+# may encode different values even when they constrain the same column.
+pub def infer: Fn(Value, Fn(Value) -> Option(String)) -> Array(ps::Constraint) = fn(value, resolve) {
+    array::map(facts_for(value, resolve, True), fn(fact) {
+        match fact {
+            Fact::Constraint(constraint) => constraint,
+            Fact::Parameter((name, _)) => ps::Constraint::Fixed(name)
+        }
+    })
+};

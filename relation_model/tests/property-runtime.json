@@ -94,7 +94,6 @@
         "intent": {
             "op": "Graph",
             "root": "a",
-            "row_grain": "Association",
             "distinct": true,
             "nodes": [
                 {
@@ -130,7 +129,6 @@
         "intent": {
             "op": "Graph",
             "root": "a",
-            "row_grain": "Association",
             "distinct": true,
             "nodes": [
                 {

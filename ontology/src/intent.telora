@@ -305,7 +305,6 @@ type RawGraphEnvelope = struct {
     nodes: Value,
     edges: Value,
     select: Value,
-    row_grain: Option(Value),
     distinct: Option(Value),
     constraints: Option(Value),
     measures: Option(Value),
@@ -658,13 +657,6 @@ def lower_graph_object: Fn(
         let nodes = array::map(as_array(raw.nodes), parse_graph_node);
         let request: edsl::GraphRequest = {
             root: raw.root,
-            row_grain: match dict::get(obj, "row_grain") {
-                None => edsl::GraphRowGrain::Root,
-                Some(Value::String("Root")) => edsl::GraphRowGrain::Root,
-                Some(Value::String("Association")) => edsl::GraphRowGrain::Association,
-                Some(Value::String("AggregateInput")) => edsl::GraphRowGrain::AggregateInput,
-                Some(value) => fail!(`graph row_grain must be Root, Association or AggregateInput`, value),
-            },
             distinct: match dict::get(obj, "distinct") {
                 None => False,
                 Some(Value::True) => True,

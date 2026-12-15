@@ -1,6 +1,7 @@
 # 远端查询协议的乘积抽象域与封闭算子摘要传播。
 use crate::typed_query as typed;
 use crate::intent as intent;
+use crate::functional_dependencies as fd;
 use std::array as array;
 use std::value::{Value};
 
@@ -15,6 +16,10 @@ pub def row_bound_from_option: Fn(Option(Int)) -> RowBound = fn(bound) {
         None => RowBound::Unbounded,
         Some(n) => if n <= 0 { RowBound::Zero } else { RowBound::AtMost(n) }
     }
+};
+
+pub def at_most_one: Fn(RowBound) -> Bool = fn(bound) {
+    match bound { RowBound::Zero => True, RowBound::AtMost(n) => n <= 1, _ => False }
 };
 
 pub def row_bound_to_option: Fn(RowBound) -> Option(Int) = fn(bound) {
@@ -125,11 +130,6 @@ pub type UniqueKey = struct {
     tags: Array(DisjointTag)
 };
 
-pub type KeyProof = enum {
-    Unknown,
-    Unique(UniqueKey)
-};
-
 pub def tags_disjoint: Fn(DisjointTag, DisjointTag) -> Bool = fn(left, right) {
     match (left, right) {
         (DisjointTag::Variant(a), DisjointTag::Variant(b)) => a != b,
@@ -151,78 +151,6 @@ pub def tag_lists_disjoint: Fn(Array(DisjointTag), Array(DisjointTag)) -> Bool =
     })
 };
 
-pub def key_proof_columns: Fn(KeyProof) -> Option(Array(String)) = fn(proof) {
-    match proof {
-        KeyProof::Unknown => None,
-        KeyProof::Unique(key) => Some(key.keys)
-    }
-};
-
-pub def key_proof_union: Fn(Array(KeyProof)) -> KeyProof = fn(proofs) {
-    if proofs == [] {
-        KeyProof::Unknown
-    } else if array::length(proofs) == 1 {
-        proofs[0]
-    } else {
-        let first = match proofs[0] {
-            KeyProof::Unique(key) => Some(key),
-            KeyProof::Unknown => None
-        };
-        match first {
-            None => KeyProof::Unknown,
-            Some(head) => {
-                let indexed = array::enumerate(proofs);
-                let all_unique_same_keys = array::all(indexed, fn(entry) {
-                    match entry.1 {
-                        KeyProof::Unique(key) => key.keys == head.keys && key.tags != [],
-                        KeyProof::Unknown => False
-                    }
-                });
-                if !all_unique_same_keys {
-                    KeyProof::Unknown
-                } else {
-                    let pairwise_disjoint = array::all(indexed, fn(left) {
-                        match left.1 {
-                            KeyProof::Unique(lk) => array::all(indexed, fn(right) {
-                                right.0 <= left.0 || match right.1 {
-                                    KeyProof::Unique(rk) => tag_lists_disjoint(lk.tags, rk.tags),
-                                    KeyProof::Unknown => False
-                                }
-                            }),
-                            KeyProof::Unknown => False
-                        }
-                    });
-                    if pairwise_disjoint {
-                        let tags = array::flat_map(proofs, fn(p) {
-                            match p {
-                                KeyProof::Unique(k) => k.tags,
-                                KeyProof::Unknown => []
-                            }
-                        });
-                        KeyProof::Unique({keys: head.keys, tags}.ty!(UniqueKey))
-                    } else {
-                        KeyProof::Unknown
-                    }
-                }
-            }
-        }
-    }
-};
-
-pub def key_proof_covers: Fn(KeyProof, RowBound, Array(String)) -> Bool = fn(proof, bound, required_keys) {
-    let singleton = match bound {
-        RowBound::Zero => True,
-        RowBound::AtMost(n) => n <= 1,
-        RowBound::Unbounded => False
-    };
-    singleton || match proof {
-        KeyProof::Unique(key) => array::all(key.keys, fn(name) {
-            array::any(required_keys, fn(k) { k == name })
-        }),
-        KeyProof::Unknown => False
-    }
-};
-
 pub use crate::type_capabilities::{OrderStrategy, order_strategy_for};
 
 pub def order_strategy_meet: Fn(OrderStrategy, OrderStrategy) -> OrderStrategy = fn(left, right) {
@@ -230,14 +158,12 @@ pub def order_strategy_meet: Fn(OrderStrategy, OrderStrategy) -> OrderStrategy =
 };
 
 pub type MemberOrigin = struct {
-    determines: Array(String),
     node: String,
     dataset: String,
     member: String,
     is_root: Bool,
     direct_member: Bool,
-    required_node: Bool,
-    preserves_grain: Bool
+    required_node: Bool
 };
 
 pub type CastFieldOrigin = struct {
@@ -320,91 +246,63 @@ pub def dataset_identities: Fn(Array(typed::Dataset), Array(CollectionIdentity),
     })
 };
 
-# A dependent attribute can be dropped from a uniqueness proof only when
-# the grouping retains its own source node's complete identity.
-# Eliminate one dependent at a time so mutually determining keys cannot both disappear.
-# Only complete non-null record keys can start a path across relation instances.
-def record_determines: Fn(Array(typed::Dataset), Array(ColumnSummary), MemberOrigin) -> Bool = fn(catalog, keys, target) {
-    array::any(keys, fn(key) {
-        match key.origin {
-            ColumnOrigin::Member(owner) => owner.required_node &&
-                array::any(owner.determines, fn(id) { id == target.node }) &&
-                array::any(catalog, fn(dataset) {
-                    dataset.symbol == owner.dataset && match dataset.grain_keys {
-                        None => False,
-                        Some(grain) => grain != [] && array::all(grain, fn(field) {
-                            array::any(keys, fn(candidate) {
-                                !candidate.nullable && match candidate.origin {
-                                    ColumnOrigin::Member(m) => m.node == owner.node && m.dataset == owner.dataset && m.member == field,
-                                    _ => False
-                                }
-                            })
-                        })
-                    }
-                }),
-            _ => False
-        }
-    })
-};
-
-pub def independent_columns: Fn(Array(typed::Dataset), Array(ColumnSummary), Bool) -> Array(String) = fn(catalog, columns, single_source) {
-    let identities = dataset_identities(catalog, [], columns);
-    let candidates = array::flat_map(columns, fn(column) {
-        let dependent = match column.origin {
-            ColumnOrigin::Member(member) => array::any(identities, fn(identity) {
-                identity.domain != "resolved" && match identity.columns[0].origin {
-                    ColumnOrigin::Member(owner) => owner.node == member.node && owner.dataset == member.dataset &&
-                        !array::any(identity.columns, fn(key) { key.name == column.name }) &&
-                        array::any(catalog, fn(dataset) {
-                            dataset.symbol == member.dataset && match dataset.identity_attributes {
-                                Some(attrs) => array::any(attrs, fn(attr) { attr == member.member }),
-                                None => False
-                            }
-                        }),
-                    _ => False
-                }
-            }),
-            _ => False
-        };
-        if dependent { [] } else { [column] }
-    });
-    let basis = if !single_source { candidates } else {
-        array::fold(candidates, candidates, fn(remaining, column) {
-            let others = array::filter(remaining, fn(c) { c.name != column.name });
-            match column.origin {
-                ColumnOrigin::Member(m) => if record_determines(catalog, others, m) { others } else { remaining },
-                _ => remaining
-            }
-        })
-    };
-    array::map(basis, fn(c) { c.name })
-};
-
-pub type BranchColumnDomain = struct {
-    domain: ValueDomain,
-    nullable: Bool
-};
-
-# A matched key tuple has at most one distinct value per right row.
-# For an outer join, the bound is conditional on eliminating unmatched rows.
-pub type MatchBound = struct {
-    keys: Array(String),
-    guards: Array(String),
+pub type CardinalityBound = struct {
+    attributes: Array(fd::Attribute),
+    guards: Array(fd::Attribute),
     bound: RowBound
 };
+
+pub type GuardedEvidence = struct {
+    guards: Array(fd::Attribute),
+    dependencies: Array(fd::Dependency)
+};
+
+pub type Contract = enum {
+    Native(String),
+    Published(String),
+    Projection(String),
+    Endpoint(Array((String, String))),
+    Structural
+};
+
+pub type Factor = struct {
+    contract: Contract,
+    equalities: Array(fd::Dependency),
+    columns: Array(ColumnSummary),
+    dependencies: Array(fd::Dependency),
+    guarded: Array(GuardedEvidence),
+    bounds: Array(CardinalityBound),
+    root: Option(fd::Attribute),
+    scope_keys: Array(UniqueKey)
+};
+
 pub type PlanSummary = struct {
-    root_multiplied: Bool,
-    match_bound: Option(MatchBound),
     columns: Array(ColumnSummary),
     row_bound: RowBound,
-    key_proof: KeyProof,
-    aggregated: Bool,
-    ordered: Bool,
-    container: String,
-    cast_target: Option(String),
-    root_dataset: Option(String),
-    single_source: Bool,
-    branch_domains: Option(Array(Array(BranchColumnDomain)))
+    factors: Array(Factor),
+    # Tuple bounds witnessed once across all alternatives.
+    shared_bounds: Array(CardinalityBound),
+    ordered: Bool
+};
+
+pub type Constraint = enum {
+    NotNull(String),
+    EqCols((String, String)),
+    EqConst((String, String)),
+    Fixed(String)
+};
+
+pub def factor: Fn(Array(ColumnSummary), RowBound, Array(UniqueKey), Array(fd::Dependency), Option(String), Array(DisjointTag)) -> Factor = fn(columns, bound, keys, dependencies, root, tags) {
+    let output = array::map(columns, fn(c) { fd::Attribute::Column(c.name) });
+    let row_rules = array::push(dependencies, fd::rule([fd::Attribute::Row], output));
+    let key_rules = array::map(keys, fn(key) { fd::rule(array::map(key.keys, fd::Attribute::Column), [fd::Attribute::Row]) });
+    let root = match root { Some(name) => Some(fd::Attribute::Record(name)), None => None };
+    let implied_single_row = at_most_one(bound);
+    let rules = array::concat([row_rules, key_rules, if implied_single_row { [fd::rule([], [fd::Attribute::Row])] } else { [] }]);
+    let scope_keys = array::flat_map(keys, fn(key) {
+        if key.tags != [] { [key <~ {tags:array::concat([key.tags,tags])}] } else { [] }
+    });
+    {contract:Contract::Structural, equalities:[], columns, dependencies:rules, guarded:[], bounds:[{attributes:[fd::Attribute::Row], guards:[], bound}.ty!(CardinalityBound)], root, scope_keys}.ty!(Factor)
 };
 
 pub type GroupKeyRef = struct {
@@ -416,6 +314,7 @@ pub type GroupProjectSummary = struct {
     columns: Array(ColumnSummary),
     key_refs: Array(GroupKeyRef),
     projected_keys: Option(Array(String)),
+    aliases: Array((String, String)),
     empty_group: Bool
 };
 
@@ -425,7 +324,8 @@ pub type IdentityJoinSummary = struct {
     preserves_peer: Bool,
     left_join: Bool,
     matched_keys: Array(String),
-    right_keys: Array(String),
+    key_pairs: Array((String, String)),
+    right_prefix: String,
     right_columns: Array(ColumnSummary)
 };
 
@@ -438,402 +338,609 @@ pub type TopPerSummary = struct {
 pub type SummaryOp = enum {
     UnionAll,
     IdentityJoin(IdentityJoinSummary),
-    LookupIdentity(ColumnSummary),
-    ProjectRows(Array((ColumnSummary, Option(String)))),
     GroupProject(GroupProjectSummary),
     Filter,
     RequirePresent(Array(String)),
-    Matched,
     OrderBy,
     TopPer(TopPerSummary),
     Distinct,
     CountDistinct(ColumnSummary),
     Take(Int),
-    TakeOpt,
     Pivot(Int)
 };
 
-def column_index: Fn(Array(ColumnSummary), String) -> Option(Int) = fn(columns, name) {
-    match array::find(array::enumerate(columns), fn(entry) { entry.1.name == name }) {
-        Some(entry) => Some(entry.0),
-        None => None
-    }
+# Mutual functional dependence alone does not imply equal values. Collapse
+# aliases only if every alternative proves equality component by component.
+pub def distinct_identities: Fn(PlanSummary, Array(DatasetIdentity)) -> Array(DatasetIdentity) = fn(input, identities) {
+    array::fold(identities, [].ty!(Array(DatasetIdentity)), fn(known, candidate) {
+        let duplicate = array::any(known, fn(prior) {
+            prior.domain == candidate.domain && array::length(prior.columns) == array::length(candidate.columns) &&
+            input.factors != [] && array::all(input.factors, fn(part) {
+                array::all(array::enumerate(prior.columns), fn(entry) {
+                    let equivalent = fd::closure(part.equalities, columns_of([entry.1.name]));
+                    fd::covers(equivalent, columns_of([candidate.columns[entry.0].name]))
+                })
+            })
+        });
+        if duplicate { known } else { array::push(known, candidate) }
+    })
 };
 
-pub def group_domain_bound: Fn(PlanSummary, Array(GroupKeyRef), Int) -> RowBound = fn(input, key_refs, cap) {
-    if key_refs == [] {
-        RowBound::AtMost(1)
-    } else {
-        # Matched columns share one tuple bound. Other dimensions multiply it.
-        let matched = match input.match_bound {
-            Some(proof) => if proof.guards == [] { proof.keys } else { [] },
-            None => []
-        };
-        let remaining = array::filter(key_refs, fn(key) {
-            key.normalized || !array::any(matched, fn(name) { name == key.column })
-        });
-        let combined = if remaining == key_refs { RowBound::Unbounded } else {
-            match input.match_bound {
-                Some(proof) => row_bound_mul_capped(proof.bound, group_domain_bound(input <~ {match_bound:None}, remaining, cap), cap),
-                None => RowBound::Unbounded
-            }
-        };
-        let individual = array::fold(key_refs, RowBound::AtMost(1), fn(acc, key_ref) {
-            let bound = match array::find(input.columns, fn(c) { c.name == key_ref.column }) {
-                Some(column) => match value_domain_cardinality(column.domain, column.nullable || key_ref.normalized) {
-                    Some(size) => if size == 0 { RowBound::Unbounded } else { RowBound::AtMost(size) },
-                    None => RowBound::Unbounded
-                },
-                None => RowBound::Unbounded
-            };
-            match (acc, bound) {
-                (RowBound::AtMost(n), RowBound::AtMost(m)) => {
-                    if m > 0 && n <= cap / m { RowBound::AtMost(n * m) } else { RowBound::Unbounded }
-                },
-                _ => RowBound::Unbounded
-            }
-        });
-        let combined_capped = match row_bound_min(combined, individual) {
-            RowBound::AtMost(n) => if n <= cap { RowBound::AtMost(n) } else { RowBound::Unbounded },
-            other => other
-        };
-        match input.branch_domains {
-            None => combined_capped,
-            Some(branches) => {
-                let by_branch = array::fold(branches, RowBound::Zero, fn(total, branch_cols) {
-                    let branch_bound = array::fold(key_refs, RowBound::AtMost(1), fn(acc, key_ref) {
-                        let bound = match column_index(input.columns, key_ref.column) {
-                            Some(idx) => match array::get(branch_cols, idx) {
-                                Some(bc) => match value_domain_cardinality(bc.domain, bc.nullable || key_ref.normalized) {
-                                    Some(size) => if size == 0 { RowBound::Unbounded } else { RowBound::AtMost(size) },
-                                    None => RowBound::Unbounded
-                                },
-                                None => RowBound::Unbounded
-                            },
-                            None => RowBound::Unbounded
-                        };
-                        match (acc, bound) {
-                            (RowBound::AtMost(n), RowBound::AtMost(m)) => {
-                                if m > 0 && n <= cap / m { RowBound::AtMost(n * m) } else { RowBound::Unbounded }
-                            },
-                            _ => RowBound::Unbounded
-                        }
-                    });
-                    row_bound_add_capped(total, branch_bound, cap)
-                });
-                row_bound_min(combined_capped, by_branch)
-            }
+def columns_of: Fn(Array(String)) -> Array(fd::Attribute) = fn(names) {
+    array::map(names, fn(name) { fd::Attribute::Column(name) })
+};
+
+def find_col: Fn(Factor, String) -> Option(ColumnSummary) = fn(part, name) {
+    array::find(part.columns, fn(c) { c.name == name })
+};
+
+def enabled: Fn(Factor, Array(fd::Attribute)) -> Bool = fn(part, guards) {
+    guards == [] || array::any(part.columns, fn(c) { !c.nullable && fd::covers(guards, [fd::Attribute::Column(c.name)]) })
+};
+
+def rules: Fn(Factor) -> Array(fd::Dependency) = fn(part) {
+    array::concat([part.dependencies, array::flat_map(part.guarded, fn(e) {
+        if enabled(part, e.guards) { e.dependencies } else { [] }
+    })])
+};
+
+def disjoint_column: Fn(ColumnSummary, ColumnSummary) -> Bool = fn(a, b) {
+    if a.nullable && b.nullable { False } else {
+        match (a.domain, b.domain) {
+            (ValueDomain::Empty, _) => True,
+            (_, ValueDomain::Empty) => True,
+            (ValueDomain::Finite(xs), ValueDomain::Finite(ys)) => !array::any(xs, fn(x) { array::any(ys, fn(y) { x == y }) }),
+            _ => False
         }
     }
 };
 
-def collect_branch_domains: Fn(Array(PlanSummary)) -> Option(Array(Array(BranchColumnDomain))) = fn(inputs) {
-    if array::length(inputs) < 2 {
-        None
-    } else {
-        let all_cast = array::all(inputs, fn(s) { s.cast_target != None });
-        if !all_cast {
-            None
-        } else {
-            let expanded = array::flat_map(inputs, fn(s) {
-                match s.branch_domains {
-                    Some(existing) => existing,
-                    None => [array::map(s.columns, fn(c) { {domain: c.domain, nullable: c.nullable}.ty!(BranchColumnDomain) })]
+def isolated: Fn(Array(Factor), Array(String)) -> Bool = fn(parts, keys) {
+    let indexed = array::enumerate(parts);
+    array::all(indexed, fn(a) { array::all(indexed, fn(b) {
+        a.0 >= b.0 || array::any(keys, fn(key) {
+            match (find_col(a.1, key), find_col(b.1, key)) {
+                (Some(left), Some(right)) => disjoint_column(left, right),
+                _ => False
+            }
+        }) || array::any(a.1.scope_keys, fn(left) {
+            fd::covers(columns_of(keys),columns_of(left.keys)) && array::any(b.1.scope_keys, fn(right) {
+                left.keys == right.keys && tag_lists_disjoint(left.tags,right.tags)
+            })
+        })
+    }) })
+};
+
+pub def is_unique: Fn(PlanSummary, Array(String)) -> Bool = fn(summary, keys) {
+    let singleton = match summary.row_bound { RowBound::Zero => True, RowBound::AtMost(n) => n <= 1, _ => False };
+    singleton || (isolated(summary.factors, keys) && array::all(summary.factors, fn(part) {
+        fd::covers(fd::closure(rules(part), columns_of(keys)), [fd::Attribute::Row])
+    }))
+};
+
+# The same published record determines its attributes across alternatives,
+# even if the alternatives overlap. This does not establish row uniqueness.
+def shared_member: Fn(Array(Factor), Array(String), String, Array(typed::Dataset)) -> Bool = fn(parts, keys, name, catalog) {
+    let origins = array::flat_map(parts, fn(part) {
+        match find_col(part, name) {
+            Some(column) => match column.origin {
+                ColumnOrigin::Member(m) => if m.required_node && m.direct_member { [m] } else { [] },
+                _ => []
+            },
+            None => []
+        }
+    });
+    if origins == [] || array::length(origins) != array::length(parts) ||
+        !array::all(origins, fn(m) { m.dataset == origins[0].dataset && m.member == origins[0].member }) { False } else {
+        let grain = match array::find(catalog, fn(ds) { ds.symbol == origins[0].dataset }) {
+            Some(ds) => match ds.grain_keys { Some(g) => g, None => [] }, None => []
+        };
+        grain != [] && array::all(grain, fn(member) {
+            array::any(keys, fn(key) {
+                array::all(array::enumerate(parts), fn(entry) {
+                    match find_col(entry.1, key) {
+                        Some(column) => match column.origin {
+                            ColumnOrigin::Member(m) => m.dataset == origins[0].dataset && m.node == origins[entry.0].node &&
+                                m.direct_member && m.member == member,
+                            _ => False
+                        },
+                        None => False
+                    }
+                })
+            })
+        })
+    }
+};
+
+pub def independent_columns: Fn(PlanSummary, Array(String), Array(typed::Dataset)) -> Array(String) = fn(summary, names, catalog) {
+    array::fold(names, names, fn(basis, name) {
+        let others = array::filter(basis, fn(other) { other != name });
+        if (isolated(summary.factors, others) || shared_member(summary.factors, others, name, catalog)) && array::all(summary.factors, fn(part) {
+            fd::covers(fd::closure(rules(part), columns_of(others)), columns_of([name]))
+        }) { others } else { basis }
+    })
+};
+
+pub def keys: Fn(PlanSummary) -> Option(Array(String)) = fn(summary) {
+    let names = array::map(summary.columns, fn(c) { c.name });
+    if !is_unique(summary, names) { None } else {
+        Some(array::fold(names, names, fn(basis, name) {
+            let others = array::filter(basis, fn(other) { other != name });
+            if is_unique(summary, others) { others } else { basis }
+        }))
+    }
+};
+
+pub def with_key: Fn(PlanSummary, Array(String), Array(DisjointTag)) -> PlanSummary = fn(summary, names, tags) {
+    let key = fd::rule(columns_of(names), [fd::Attribute::Row]);
+    summary <~ {factors: array::map(summary.factors, fn(part) {
+        let scope_keys = if tags == [] { part.scope_keys } else { array::push(part.scope_keys,{keys:names,tags}.ty!(UniqueKey)) };
+        part <~ {dependencies: array::push(part.dependencies, key), scope_keys}
+    })}
+};
+
+pub def aggregate_safe: Fn(PlanSummary, Array(String), Option(String), Bool) -> Bool = fn(summary, grouping, counted, requires_present) {
+    # UNION ALL intentionally keeps each input row occurrence. Require
+    # branch isolation when at least one input can expand the root grain.
+    let root_preserved = fn(part: Factor) {
+        match part.root {
+            Some(root) => fd::covers(fd::closure(rules(part), [root]), [fd::Attribute::Row]),
+            None => True
+        }
+    };
+    (array::all(summary.factors, root_preserved) || isolated(summary.factors, grouping)) &&
+    array::all(summary.factors, fn(part) {
+        # Aggregates over a column consider only non-null contributors.
+        let active = match counted {
+            Some(name) => if !requires_present {
+                part <~ {columns:array::map(part.columns, fn(c) { if c.name == name { c <~ {nullable:False} } else { c } })}
+            } else { part },
+            None => part
+        };
+        let safe = fn(record: fd::Attribute) {
+            fd::covers(fd::closure(rules(active), array::push(columns_of(grouping), record)), [fd::Attribute::Row])
+        };
+        let root_safe = match part.root { Some(record) => safe(record), None => True };
+        if part.root == None { True } else { match counted {
+            None => root_safe || array::any(part.columns, fn(column) {
+                match column.origin {
+                    ColumnOrigin::Member(m) => m.required_node && safe(fd::Attribute::Record(m.node)),
+                    _ => False
+                }
+            }),
+            Some(name) => match find_col(part, name) {
+                Some(column) => match column.origin {
+                    ColumnOrigin::Member(m) => (!requires_present || m.required_node) && safe(fd::Attribute::Record(m.node)),
+                    _ => root_safe
+                },
+                None => False
+            }
+        } }
+    })
+};
+
+def cardinality: Fn(Array(fd::Attribute), RowBound, Array(fd::Attribute)) -> CardinalityBound = fn(attributes, bound, guards) {
+    {attributes, bound, guards}.ty!(CardinalityBound)
+};
+
+def map_evidence: Fn(Factor, Fn(fd::Attribute) -> fd::Attribute) -> Factor = fn(part, rename) {
+    let map_rules = fn(edges: Array(fd::Dependency)) {
+        array::map(edges, fn(edge) { fd::rule(array::map(edge.determinants, rename), array::map(edge.determined, rename)) })
+    };
+    part <~ {
+        equalities: map_rules(part.equalities),
+        dependencies: map_rules(part.dependencies),
+        guarded: array::map(part.guarded, fn(e) { e <~ {guards: array::map(e.guards, rename), dependencies: map_rules(e.dependencies)} }),
+        bounds: array::map(part.bounds, fn(b) { b <~ {attributes: array::map(b.attributes, rename), guards: array::map(b.guards, rename)} }),
+        root: match part.root { Some(root) => Some(rename(root)), None => None }
+    }
+};
+
+def merged_columns: Fn(Array(Factor), Array(ColumnSummary)) -> Array(ColumnSummary) = fn(parts, fallback) {
+    array::map(fallback, fn(column) {
+        let matching = array::flat_map(parts, fn(part) { match find_col(part, column.name) { Some(c) => [c], None => [] } });
+        if matching == [] { column } else {
+            let origin = array::fold(matching, matching[0].origin, fn(acc, c) { column_origin_meet(acc, c.origin) });
+            let domain = array::fold(matching, ValueDomain::Empty, fn(acc, c) { value_domain_join(acc, c.domain) });
+            column <~ {origin, domain,
+                order_strategy: array::fold(matching, matching[0].order_strategy, fn(acc, c) { order_strategy_meet(acc, c.order_strategy) })}
+        }
+    })
+};
+
+def reduce_factors: Fn(PlanSummary, Array(Factor)) -> PlanSummary = fn(input, parts) {
+    let columns = merged_columns(parts, input.columns);
+    let bound = if parts == [] { RowBound::Zero } else { input.row_bound };
+    let factors = if array::length(parts) <= 32 { parts } else {
+        let root = if array::all(parts, fn(part) { part.root == None }) { None } else { Some(fd::Attribute::Hidden("unproven source record")) };
+        [factor(columns, bound, [], [], None, []) <~ {root}]
+    };
+    input <~ {columns, row_bound:bound, factors}
+};
+
+# Apply global bounds only where every alternative satisfies their guard.
+# Singleton tuples are constant across the relation, including after a split
+# filter. They may extend every determinant without increasing its bound.
+def close_bounds: Fn(PlanSummary) -> PlanSummary = fn(input) {
+    if input.shared_bounds == [] { input } else {
+        let bounds = array::map(input.shared_bounds, fn(proof) {
+            if proof.guards != [] && array::all(input.factors, fn(part) { enabled(part, proof.guards) }) {
+                proof <~ {guards:[]}
+            } else { proof }
+        });
+        let names = fn(proof: CardinalityBound) {
+            array::flat_map(proof.attributes, fn(attr) {
+                match attr { fd::Attribute::Column(name) => [name], _ => [] }
+            })
+        };
+        let singleton = fn(proof: CardinalityBound) { proof.guards == [] && proof.bound == RowBound::AtMost(1) };
+        let fixed = dedup_strings(array::flat_map(bounds, fn(proof) { if singleton(proof) { names(proof) } else { [] } }));
+        let others = array::filter(bounds, fn(proof) { !singleton(proof) });
+        let shared_bounds = if fixed == [] { others } else {
+            array::push(others, cardinality(columns_of(fixed), RowBound::AtMost(1), []))
+        };
+        let row_bound = array::fold(shared_bounds, input.row_bound, fn(limit, proof) {
+            if proof.guards != [] || row_bound_min(limit, proof.bound) == limit { limit }
+            else if is_unique(input, array::concat([names(proof), fixed])) { proof.bound }
+            else { limit }
+        });
+        input <~ {shared_bounds, row_bound}
+    }
+};
+
+def global_key: Fn(PlanSummary, Array(String)) -> PlanSummary = fn(input, names) {
+    let keyed = if isolated(input.factors, names) { with_key(input, names, []) } else {
+        let first = input.factors[0];
+        let root = if array::all(input.factors, fn(part) { part.root == first.root }) { first.root }
+            else { Some(fd::Attribute::Hidden("unproven source record")) };
+        let part = factor(input.columns,input.row_bound,[{keys:names,tags:[]}.ty!(UniqueKey)],[],None,[]);
+        input <~ {factors:[part <~ {root}]}
+    };
+    close_bounds(keyed)
+};
+
+pub def implement: Fn(PlanSummary, Contract) -> PlanSummary = fn(summary, contract) {
+    summary <~ {factors:array::map(summary.factors, fn(part) { part <~ {contract} })}
+};
+
+# Only direct aliases carry a tuple bound through projection or grouping.
+# Losing the last witness must discard a conditional bound, never activate it.
+def map_bounds: Fn(Array(CardinalityBound), Array((String, String))) -> Array(CardinalityBound) = fn(bounds, aliases) {
+    let mapped = fn(attributes: Array(fd::Attribute)) {
+        array::flat_map(aliases, fn(pair) {
+            if fd::covers(attributes, columns_of([pair.0])) { columns_of([pair.1]) } else { [] }
+        })
+    };
+    array::flat_map(bounds, fn(proof) {
+        let attributes = mapped(proof.attributes);
+        let guards = mapped(proof.guards);
+        if attributes == [] || (proof.guards != [] && guards == []) { [] }
+        else { [cardinality(attributes, proof.bound, guards)] }
+    })
+};
+
+pub def project_rows: Fn(PlanSummary, Array((ColumnSummary, Option(String)))) -> PlanSummary = fn(input, outputs) {
+    project_expressions(input, outputs, [])
+};
+
+# Expressions depend on input values in one direction only. Direct aliases
+# additionally preserve equality, including under repeated renaming.
+pub def project_expressions: Fn(PlanSummary, Array((ColumnSummary, Option(String))), Array((String, Array(String)))) -> PlanSummary = fn(input, outputs, expressions) {
+    let columns = array::map(outputs, fn(item) { item.0 });
+    let aliases = array::flat_map(outputs, fn(item) {
+        match item.1 { Some(name) => [(name, item.0.name)], None => [] }
+    });
+    let alias_for = fn(name: String) { array::find(aliases, fn(pair) { pair.0 == name }) };
+    let rename = fn(attribute: fd::Attribute) {
+        match attribute {
+            fd::Attribute::Column(name) => fd::Attribute::Hidden(`project:\{name}`),
+            fd::Attribute::Hidden(name) => fd::Attribute::Hidden(`prior:\{name}`),
+            other => other
+        }
+    };
+    let equalities = array::flat_map(aliases, fn(pair) {
+        let old = rename(fd::Attribute::Column(pair.0));
+        let new_col = fd::Attribute::Column(pair.1);
+        [fd::rule([old], [new_col]), fd::rule([new_col], [old])]
+    });
+    let computed = array::map(expressions, fn(expr) {
+        fd::rule(array::map(columns_of(expr.1), rename), columns_of([expr.0]))
+    });
+    let guard_for = fn(attribute: fd::Attribute) {
+        match attribute {
+            fd::Attribute::Column(name) => match alias_for(name) {
+                Some(pair) => fd::Attribute::Column(pair.1),
+                None => rename(attribute)
+            },
+            _ => rename(attribute)
+        }
+    };
+    let parts = array::map(input.factors, fn(part) {
+        let evidence = map_evidence(part <~ {dependencies:rules(part)}, rename);
+        let projected = array::map(outputs, fn(item) {
+            match item.1 {
+                Some(name) => match find_col(part, name) {
+                    Some(old) => item.0 <~ {domain:old.domain, nullable:old.nullable},
+                    None => item.0
+                },
+                None => item.0
+            }
+        });
+        let bounds = array::map(array::enumerate(evidence.bounds), fn(entry) {
+            entry.1 <~ {guards: if enabled(part, part.bounds[entry.0].guards) { [] } else { array::map(part.bounds[entry.0].guards, guard_for) }}
+        });
+        let guarded = array::map(array::enumerate(evidence.guarded), fn(entry) {
+            entry.1 <~ {guards: array::map(part.guarded[entry.0].guards, guard_for)}
+        });
+        let scope_keys = array::flat_map(part.scope_keys, fn(scope) {
+            let remapped = array::flat_map(scope.keys, fn(name) {
+                match alias_for(name) {
+                    Some(pair) => [pair.1], None => []
                 }
             });
-            if array::length(expanded) <= 32 { Some(expanded) } else { None }
+            if array::length(remapped) == array::length(scope.keys) { [scope <~ {keys:remapped}] } else { [] }
+        });
+        evidence <~ {columns:projected, bounds, guarded, scope_keys,
+            equalities:array::concat([evidence.equalities, equalities]),
+            dependencies: array::concat([evidence.dependencies, equalities, computed, [fd::rule([fd::Attribute::Row], columns_of(array::map(columns, fn(c) { c.name })))]] )}
+    });
+    let shared_bounds = map_bounds(input.shared_bounds, aliases);
+    reduce_factors(input <~ {columns, shared_bounds, ordered:False}, parts)
+};
+
+pub def add_column: Fn(PlanSummary, ColumnSummary) -> PlanSummary = fn(input, column) {
+    extend(input, column, [fd::Attribute::Row])
+};
+
+pub def extend: Fn(PlanSummary, ColumnSummary, Array(fd::Attribute)) -> PlanSummary = fn(input, column, determinants) {
+    let columns = array::push(input.columns, column);
+    let dependency = fd::rule(determinants, columns_of([column.name]));
+    input <~ {columns, factors:array::map(input.factors, fn(part) {
+        part <~ {columns:array::push(part.columns, column), dependencies:array::push(part.dependencies, dependency)}
+    })}
+};
+
+def refine_factor: Fn(Factor, Constraint) -> Option(Factor) = fn(part, fact) {
+    let equality = match fact {
+        Constraint::EqCols((a,b)) => [fd::rule(columns_of([a]), columns_of([b])), fd::rule(columns_of([b]), columns_of([a]))],
+        Constraint::EqConst((a,_)) => [fd::rule([], columns_of([a]))],
+        Constraint::Fixed(name) => [fd::rule([], columns_of([name]))],
+        _ => []
+    };
+    let domain = fn(column: ColumnSummary, target: ValueDomain) {
+        match (column.domain, target) {
+            (ValueDomain::Empty, _) => ValueDomain::Empty,
+            (_, ValueDomain::Empty) => ValueDomain::Empty,
+            (ValueDomain::Finite(values), ValueDomain::Finite(allowed)) => value_domain_finite(array::filter(values, fn(x) {
+                array::any(allowed, fn(y) { x == y })
+            })),
+            (ValueDomain::Finite(_), _) => column.domain,
+            _ => target
         }
+    };
+    let columns = array::map(part.columns, fn(column) {
+        match fact {
+            Constraint::NotNull(name) => if name == column.name {column <~ {nullable:False}} else {column},
+            Constraint::EqConst((name,value)) => if name == column.name {
+                column <~ {nullable:False, domain:domain(column, ValueDomain::Finite([value]))}
+            } else {column},
+            Constraint::EqCols((a,b)) => if column.name == a || column.name == b {
+                let other = if column.name == a { b } else { a };
+                let intersection = match find_col(part, other) { Some(peer) => domain(column, peer.domain), None => column.domain };
+                column <~ {nullable:False, domain:intersection}
+            } else {column},
+            Constraint::Fixed(_) => column
+        }
+    });
+    if array::any(columns, fn(c) { !c.nullable && c.domain == ValueDomain::Empty }) { None } else {
+        let equalities = match fact {
+            Constraint::EqCols(_) => array::concat([part.equalities, equality]),
+            _ => part.equalities
+        };
+        Some(part <~ {columns, equalities, dependencies:array::concat([part.dependencies, equality])})
     }
 };
 
-# Combining independent populations or multiplying rows invalidates prior per-node counts.
-def clear_grain_proof: Fn(ColumnSummary) -> ColumnSummary = fn(column) {
-    match column.origin {
-        ColumnOrigin::Member(m) => column <~ {origin:ColumnOrigin::Member(m <~ {preserves_grain:False})},
-        _ => column
-    }
+pub def refine: Fn(PlanSummary, Array(Constraint)) -> PlanSummary = fn(input, facts) {
+    let factors = array::fold(facts, input.factors, fn(parts, fact) {
+        array::flat_map(parts, fn(part) { match refine_factor(part, fact) { Some(p) => [p], None => [] } })
+    });
+    let fixed = array::flat_map(facts, fn(fact) {
+        match fact {
+            Constraint::Fixed(name) => [name],
+            Constraint::EqConst((name,_)) => [name],
+            _ => []
+        }
+    });
+    let shared_bounds = if fixed == [] { input.shared_bounds } else {
+        array::push(input.shared_bounds, cardinality(columns_of(fixed), RowBound::AtMost(1), []))
+    };
+    close_bounds(reduce_factors(input <~ {ordered:False, shared_bounds}, factors))
 };
 
 def union_summary: Fn(Array(PlanSummary)) -> PlanSummary = fn(inputs) {
     let first = inputs[0];
+    let row_bound = array::fold(inputs, RowBound::Zero, fn(acc, s) { row_bound_add(acc, s.row_bound) });
     let columns = array::map(array::enumerate(first.columns), fn(entry) {
-        let idx = entry.0;
-        let base = entry.1;
-        let nullable = array::any(inputs, fn(s) { s.columns[idx].nullable });
-        let domain = array::fold(inputs, ValueDomain::Empty, fn(acc, s) {
-            value_domain_join(acc, s.columns[idx].domain)
-        });
-        let order_strategy = array::fold(inputs, base.order_strategy, fn(acc, s) {
-            order_strategy_meet(acc, s.columns[idx].order_strategy)
-        });
-        let origin = array::fold(inputs, base.origin, fn(acc, s) {
-            column_origin_meet(acc, s.columns[idx].origin)
-        });
-        base <~ {nullable, domain, order_strategy, origin}
+        entry.1 <~ {nullable:array::any(inputs, fn(input) { input.columns[entry.0].nullable })}
     });
-    let row_bound = array::fold(inputs, RowBound::Zero, fn(acc, s) {
-        row_bound_add(acc, s.row_bound)
-    });
-    let key_proof = key_proof_union(array::map(inputs, fn(s) { s.key_proof }));
-    let cast_target = match first.cast_target {
-        Some(target) => if array::all(inputs, fn(s) { s.cast_target == Some(target) }) { Some(target) } else { None },
-        None => None
+    reduce_factors(first <~ {columns,row_bound, shared_bounds:[], ordered:False}, array::flat_map(inputs, fn(s) { s.factors }))
+};
+
+def identity_join: Fn(PlanSummary, PlanSummary, IdentityJoinSummary) -> PlanSummary = fn(left, right, spec) {
+    let right_names = array::map(spec.right_columns, fn(c) { c.name });
+    let guards = if spec.left_join { columns_of(right_names) } else { [] };
+    let matched = if spec.matched_keys == [] || (spec.left_join && guards == []) { [] } else {
+        [cardinality(columns_of(spec.matched_keys), right.row_bound, guards)]
     };
-    let root_dataset = match first.root_dataset {
-        Some(ds) => if array::all(inputs, fn(s) { s.root_dataset == Some(ds) }) { Some(ds) } else { None },
-        None => None
-    };
-    {
-        columns: if array::length(inputs) == 1 { columns } else { array::map(columns, clear_grain_proof) },
-        row_bound,
-        key_proof,
-        aggregated: False,
-        ordered: False,
-        container: "table",
-        cast_target,
-        root_dataset,
-        single_source: array::length(inputs) == 1 && first.single_source,
-        match_bound: None,
-        root_multiplied: array::any(inputs, fn(s) { s.root_multiplied }),
-        branch_domains: collect_branch_domains(inputs)
-    }
-};
-
-# Non-null facts are derived from checked columns so aliases and unions
-# cannot leave behind stale field names.
-pub def non_null_cols: Fn(PlanSummary) -> Array(String) = fn(input) {
-    array::flat_map(input.columns, fn(c) { if c.nullable { [] } else { [c.name] } })
-};
-
-def discharge_match: Fn(PlanSummary) -> PlanSummary = fn(input) {
-    match input.match_bound {
-        None => input,
-        Some(proof) => input <~ {match_bound: Some(proof <~ {guards: []})}
-    }
-};
-
-pub def project_rows: Fn(PlanSummary, Array((ColumnSummary, Option(String)))) -> PlanSummary = fn(input, outputs) {
-    let rename = fn(names: Array(String)) {
-        array::flat_map(names, fn(name) {
-            match array::find(outputs, fn(item) { item.1 == Some(name) }) {
-                Some(item) => [item.0.name],
-                None => []
+    let shared_bounds = array::concat([left.shared_bounds, matched]);
+    if !spec.expand && !spec.inner_join && !spec.left_join {
+        # A semijoin constrains the distinct tuple. Earlier tuple bounds still apply.
+        let chosen = if spec.matched_keys != [] && right.row_bound == RowBound::Zero {
+            left <~ {row_bound:RowBound::Zero, factors:[]}
+        } else { left };
+        let with_bounds = chosen <~ {ordered:False, shared_bounds, factors:array::map(chosen.factors, fn(part) {
+            part <~ {bounds:array::concat([part.bounds, matched])}
+        })};
+        refine(with_bounds, array::map(spec.matched_keys, fn(key) { Constraint::NotNull(key) }))
+    } else {
+        let row_bound = if spec.expand {
+            let per_left = if spec.left_join && right.row_bound == RowBound::Zero { RowBound::AtMost(1) } else { right.row_bound };
+            row_bound_mul_capped(left.row_bound, per_left, 500)
+        } else if spec.inner_join && right.row_bound == RowBound::Zero { RowBound::Zero } else { left.row_bound };
+        let output_right = array::map(spec.right_columns, fn(c) { c <~ {nullable: spec.left_join || c.nullable} });
+        let columns = array::concat([left.columns, output_right]);
+        let parts = array::flat_map(left.factors, fn(a) {
+            let rename_left = fn(attribute: fd::Attribute) {
+                if attribute == fd::Attribute::Row { fd::Attribute::Hidden("left row") } else {
+                    match attribute { fd::Attribute::Hidden(name) => fd::Attribute::Hidden(`left:\{name}`), other => other }
+                }
+            };
+            let la = map_evidence(a, rename_left);
+            let chosen_right = if spec.left_join && right.factors == [] { [factor(right.columns,right.row_bound,[],[],None,[])] } else { right.factors };
+            let joined = array::map(chosen_right, fn(b) {
+                let rename_right = fn(attribute: fd::Attribute) {
+                    match attribute {
+                        fd::Attribute::Row => fd::Attribute::Hidden("right row"),
+                        fd::Attribute::Record(name) => fd::Attribute::Record(`\{spec.right_prefix}\{name}`),
+                        fd::Attribute::Hidden(name) => fd::Attribute::Hidden(`right:\{name}`),
+                        fd::Attribute::Column(name) => if array::any(right_names, fn(n) { n == name }) { attribute }
+                            else { fd::Attribute::Hidden(`right column:\{name}`) }
+                    }
+                };
+                let rb = map_evidence(b <~ {dependencies:rules(b)}, rename_right);
+                let equal = array::flat_map(spec.key_pairs, fn(pair) {
+                    let lhs = fd::Attribute::Column(pair.0);
+                    let rhs = rename_right(fd::Attribute::Column(pair.1));
+                    [fd::rule([lhs], [rhs]), fd::rule([rhs], [lhs])]
+                });
+                let left_row = rename_left(fd::Attribute::Row);
+                let right_row = rename_right(fd::Attribute::Row);
+                let both = if spec.expand { [left_row, right_row] } else { [left_row] };
+                let preserve_right = if spec.preserves_peer { [fd::rule([right_row],[fd::Attribute::Row])] } else { [] };
+                let safe = array::concat([la.dependencies, [fd::rule(both,[fd::Attribute::Row]),
+                    fd::rule([fd::Attribute::Row], [left_row,right_row])]]);
+                let right_proof = array::concat([rb.dependencies,equal,preserve_right]);
+                let deps = if spec.left_join { safe } else { array::concat([safe,right_proof]) };
+                let guarded = if spec.left_join {
+                    if guards == [] { la.guarded } else {
+                        array::push(la.guarded, {guards, dependencies:right_proof}.ty!(GuardedEvidence))
+                    }
+                } else { array::concat([la.guarded, rb.guarded]) };
+                let available_right = array::map(output_right, fn(column) {
+                    match find_col(b, column.name) {
+                        Some(original) => column <~ {domain:original.domain, nullable: column.nullable || original.nullable},
+                        None => column
+                    }
+                });
+                let bounds = array::concat([la.bounds, if spec.left_join { [] } else { rb.bounds },
+                    matched]);
+                let root = if spec.expand && la.root == None { Some(left_row) } else { la.root };
+                let equalities = if spec.left_join { la.equalities } else { array::concat([la.equalities,rb.equalities,equal]) };
+                la <~ {columns:array::concat([a.columns,available_right]), equalities, dependencies:deps, guarded, bounds, root}
+            });
+            # Right branches are alternatives only for an inner join. A left
+            # join also emits unmatched rows, exactly once across all branches.
+            if !spec.left_join || array::length(joined) <= 1 { joined } else {
+                let row_rules = if spec.expand { [] } else { [fd::rule([rename_left(fd::Attribute::Row)], [fd::Attribute::Row])] };
+                let root = if spec.expand && la.root == None { Some(rename_left(fd::Attribute::Row)) } else { la.root };
+                [la <~ {columns:array::concat([a.columns,output_right]), dependencies:array::concat([la.dependencies,row_rules]), root}]
             }
+        });
+        let joined = reduce_factors(left <~ {columns,row_bound,shared_bounds,ordered:False}, parts);
+        if spec.left_join { joined } else {
+            refine(joined, array::map(spec.key_pairs, fn(pair) {
+                if array::any(right_names, fn(name) { name == pair.1 }) { Constraint::EqCols(pair) }
+                else { Constraint::NotNull(pair.0) }
+            }))
+        }
+    }
+};
+
+def column_bound: Fn(ColumnSummary, Bool) -> RowBound = fn(column, normalized) {
+    match value_domain_cardinality(column.domain, column.nullable || normalized) {
+        Some(size) => row_bound_from_option(Some(size)),
+        None => RowBound::Unbounded
+    }
+};
+
+def factor_domain_bound: Fn(Factor, Array(GroupKeyRef), Int) -> RowBound = fn(part, refs, cap) {
+    let individual = fn(keys: Array(GroupKeyRef)) {
+        array::fold(keys, RowBound::AtMost(1), fn(acc, key) {
+            let bound = match find_col(part, key.column) {
+                Some(column) => column_bound(column, key.normalized),
+                None => RowBound::Unbounded
+            };
+            row_bound_mul_capped(acc, bound, cap)
         })
     };
-    let key_proof = match input.key_proof {
-        KeyProof::Unknown => KeyProof::Unknown,
-        KeyProof::Unique(key) => {
-            let keys = rename(key.keys);
-            if array::length(keys) == array::length(key.keys) {
-                KeyProof::Unique(key <~ {keys})
-            } else { KeyProof::Unknown }
-        }
-    };
-    let match_bound = match input.match_bound {
-        None => None,
-        Some(proof) => {
-            let keys = rename(proof.keys);
-            let guards = rename(proof.guards);
-            # Dropping the last guard cannot prove that a left join matched.
-            if keys == [] || (proof.guards != [] && guards == []) { None }
-            else { Some(proof <~ {keys, guards}) }
-        }
-    };
-    input <~ {columns: array::map(outputs, fn(item) { item.0 }), key_proof, match_bound,
-        ordered: False, branch_domains: None}
+    let dependencies = rules(part);
+    array::fold(part.bounds, individual(refs), fn(acc, proof) {
+        if enabled(part, proof.guards) {
+            let determined = fd::closure(dependencies, proof.attributes);
+            let remaining = array::filter(refs, fn(key) {
+                key.normalized || !fd::covers(determined, columns_of([key.column]))
+            });
+            if remaining == refs { acc }
+            else { row_bound_min(acc, row_bound_mul_capped(proof.bound, individual(remaining), cap)) }
+        } else { acc }
+    })
+};
+
+pub def group_domain_bound: Fn(PlanSummary, Array(GroupKeyRef), Int) -> RowBound = fn(input, refs, cap) {
+    if refs == [] { RowBound::AtMost(1) } else {
+        let by_factor = array::fold(input.factors, RowBound::Zero, fn(acc, part) {
+            row_bound_add_capped(acc, factor_domain_bound(part, refs, cap), cap)
+        });
+        let constants = array::flat_map(input.shared_bounds, fn(proof) {
+            if proof.guards == [] && proof.bound == RowBound::AtMost(1) { [fd::rule([],proof.attributes)] } else { [] }
+        });
+        let global = factor(input.columns, input.row_bound, [], constants, None, []);
+        let combined_domains = factor_domain_bound(global <~ {bounds:array::concat([global.bounds,input.shared_bounds])}, refs, cap);
+        row_bound_min(by_factor, combined_domains)
+    }
 };
 
 pub def partition_bound: Fn(PlanSummary, Array(String), Int) -> RowBound = fn(input, keys, count) {
-    let refs = array::map(keys, fn(k) { {column: k, normalized: False}.ty!(GroupKeyRef) });
-    let domain = group_domain_bound(input, refs, 500);
-    let partitions = match input.match_bound {
-        Some(proof) => if proof.guards == [] && array::all(keys, fn(key) {
-            array::any(proof.keys, fn(name) { name == key })
-        }) { row_bound_min(domain, proof.bound) } else { domain },
-        None => domain
-    };
+    let refs = array::map(keys, fn(k) { {column:k, normalized:False}.ty!(GroupKeyRef) });
     let selected = if count > 0 && count <= 500 {
-        row_bound_mul_capped(partitions, RowBound::AtMost(count), 500)
+        row_bound_mul_capped(group_domain_bound(input, refs, 500), RowBound::AtMost(count), 500)
     } else { RowBound::Unbounded };
     row_bound_min(input.row_bound, selected)
 };
 
+pub def new_grain: Fn(PlanSummary, Array(ColumnSummary), RowBound, Option(Array(String))) -> PlanSummary = fn(input, columns, bound, keys) {
+    let unique = match keys { Some(names) => [{keys:names,tags:[]}.ty!(UniqueKey)], None => [] };
+    input <~ {columns,row_bound:bound,shared_bounds:[],factors:[factor(columns,bound,unique,[],None,[])],
+        ordered:False}
+};
+
 pub def infer_summary: Fn(SummaryOp, Array(PlanSummary)) -> PlanSummary = fn(op, inputs) {
+    let input = inputs[0];
     match op {
         SummaryOp::UnionAll => union_summary(inputs),
-        SummaryOp::IdentityJoin(spec) => {
-            let left = inputs[0];
-            let match_bound = if spec.matched_keys == [] { None } else {
-                let guards = if spec.left_join { spec.right_keys } else { [] };
-                Some({keys: array::concat([spec.matched_keys, guards]), guards, bound: inputs[1].row_bound}.ty!(MatchBound))
-            };
-            if spec.expand {
-                # An unmatched outer row still produces one result row.
-                let per_left = match inputs[1].row_bound {
-                    RowBound::Zero => if spec.left_join { RowBound::AtMost(1) } else { RowBound::Zero },
-                    bound => bound
-                };
-                let bound = row_bound_mul_capped(left.row_bound, per_left, 500);
-                left <~ {
-                    root_multiplied: True, ordered: False, row_bound: bound,
-                    # A required expansion preserves the peer key when every peer
-                    # belongs to at most one unique input row.
-                    key_proof: if spec.preserves_peer && !spec.left_join { inputs[1].key_proof } else { KeyProof::Unknown },
-                    branch_domains: None, match_bound: left.match_bound,
-                    single_source: False, root_dataset: None, cast_target: None,
-                    columns: array::concat([array::map(left.columns, clear_grain_proof), array::map(spec.right_columns, fn(c) { c <~ {nullable: spec.left_join || c.nullable} })])
-                }
-            } else if spec.inner_join {
-                left <~ {
-                    ordered: False, branch_domains: None,
-                    columns: array::concat([left.columns, spec.right_columns]),
-                    match_bound: Some({
-                        keys: array::concat([spec.matched_keys, spec.right_keys]),
-                        guards: [], bound: inputs[1].row_bound
-                    }.ty!(MatchBound))
-                }
-            } else if spec.left_join {
-                let appended = array::map(spec.right_columns, fn(c) { c <~ {nullable: True} });
-                left <~ {
-                    match_bound,
-                    columns: array::concat([left.columns, appended]),
-                    ordered: False,
-                    branch_domains: None
-                }
-            } else {
-                # Semi-join limits distinct values of the matched columns, not left rows.
-                let columns = array::map(left.columns, fn(column) {
-                    if array::any(spec.matched_keys, fn(name) { name == column.name }) {
-                        match inputs[1].row_bound {
-                            RowBound::Zero => column <~ {domain: ValueDomain::Empty},
-                            RowBound::AtMost(n) => match value_domain_cardinality(column.domain, False) {
-                                Some(k) => if k <= n { column } else { column <~ {domain: ValueDomain::Bounded(n)} },
-                                None => column <~ {domain: ValueDomain::Bounded(n)}
-                            },
-                            RowBound::Unbounded => column
-                        }
-                    } else { column }
-                });
-                left <~ {ordered: False, columns, match_bound}
-            }
-        },
-        SummaryOp::LookupIdentity(label_col) => {
-            let input = inputs[0];
-            input <~ {
-                columns: array::push(input.columns, label_col),
-                branch_domains: None
-            }
-        },
-        SummaryOp::ProjectRows(outputs) => project_rows(inputs[0], outputs),
+        SummaryOp::IdentityJoin(spec) => identity_join(input, inputs[1], spec),
         SummaryOp::GroupProject(spec) => {
-            let input = inputs[0];
-            let domain_bound = if spec.empty_group {
-                RowBound::AtMost(1)
-            } else {
-                group_domain_bound(input, spec.key_refs, 500)
-            };
-            let row_bound = if spec.empty_group { domain_bound } else { row_bound_min(input.row_bound, domain_bound) };
-            let key_proof = if spec.empty_group {
-                KeyProof::Unique({keys: [], tags: []}.ty!(UniqueKey))
-            } else {
-                match spec.projected_keys {
-                    Some(keys) => KeyProof::Unique({keys, tags: []}.ty!(UniqueKey)),
-                    None => KeyProof::Unknown
-                }
-            };
-            input <~ {
-                match_bound: None,
-                columns: spec.columns,
-                row_bound,
-                key_proof,
-                root_multiplied: False,
-                aggregated: True,
-                ordered: False,
-                cast_target: None,
-                branch_domains: None
-            }
+            let bound = if spec.empty_group { RowBound::AtMost(1) } else { group_domain_bound(input, spec.key_refs, 500) };
+            let grouped = new_grain(input, spec.columns, bound, spec.projected_keys);
+            close_bounds(grouped <~ {shared_bounds:map_bounds(input.shared_bounds, spec.aliases)})
         },
-        SummaryOp::Filter => inputs[0] <~ {ordered: False},
-        SummaryOp::Matched => discharge_match(inputs[0]) <~ {ordered: False},
+        SummaryOp::Filter => input <~ {ordered:False},
         SummaryOp::RequirePresent(names) => {
-            let input = inputs[0];
-            let required = fn(name: String) { array::any(names, fn(n) { n == name }) };
-            let columns = array::map(input.columns, fn(c) {
-                if required(c.name) { c <~ {nullable: False} } else { c }
-            });
-            let narrowed = input <~ {columns};
-            match input.match_bound {
-                Some(proof) => if array::any(proof.guards, required) { discharge_match(narrowed) } else { narrowed },
-                None => narrowed
-            }
+            let restricted = refine(input, array::map(names, Constraint::NotNull));
+            restricted <~ {columns:array::map(restricted.columns, fn(column) {
+                if array::any(names, fn(name) { name == column.name }) { column <~ {nullable:False} } else { column }
+            })}
         },
-        SummaryOp::OrderBy => inputs[0] <~ {ordered: True},
+        SummaryOp::OrderBy => input <~ {ordered:True},
         SummaryOp::TopPer(spec) => {
-            let input = inputs[0];
-            let columns = if spec.extra_columns == [] { input.columns } else {
-                array::concat([input.columns, spec.extra_columns])
-            };
-            let row_bound = partition_bound(input, spec.partition_keys, spec.count);
-            let key_proof = if spec.count == 1 {
-                KeyProof::Unique({keys: spec.partition_keys, tags: []}.ty!(UniqueKey))
-            } else {
-                input.key_proof
-            };
-            input <~ {
-                columns,
-                row_bound,
-                key_proof,
-                ordered: False,
-                branch_domains: None
-            }
+            let extended = array::fold(spec.extra_columns,input,fn(acc,c) { add_column(acc,c) });
+            let limited = extended <~ {row_bound:partition_bound(input,spec.partition_keys,spec.count),ordered:False};
+            if spec.count == 1 { global_key(limited,spec.partition_keys) } else { limited }
         },
-        SummaryOp::Distinct => {
-            let input = inputs[0];
-            let all_cols = array::map(input.columns, fn(c) { c.name });
-            input <~ {
-                key_proof: match input.key_proof {
-                    KeyProof::Unknown => KeyProof::Unique({keys: all_cols, tags: []}.ty!(UniqueKey)),
-                    proof => proof
-                },
-                ordered: False
-            }
-        },
-        SummaryOp::CountDistinct(col) => {
-            let input = inputs[0];
-            input <~ {
-                match_bound: None,
-                columns: [col],
-                row_bound: RowBound::AtMost(1),
-                key_proof: KeyProof::Unique({keys: [], tags: []}.ty!(UniqueKey)),
-                root_multiplied: False,
-                aggregated: True,
-                ordered: False,
-                cast_target: None,
-                branch_domains: None
-            }
-        },
-        SummaryOp::Take(limit) => {
-            let input = inputs[0];
-            input <~ {
-                row_bound: row_bound_min(input.row_bound, RowBound::AtMost(limit)),
-                container: "table"
-            }
-        },
-        SummaryOp::TakeOpt => {
-            let input = inputs[0];
-            input <~ {
-                row_bound: row_bound_min(input.row_bound, RowBound::AtMost(1)),
-                container: "option"
-            }
-        },
-        SummaryOp::Pivot(max_rows) => {
-            let input = inputs[0];
-            input <~ {
-                row_bound: RowBound::AtMost(max_rows),
-                ordered: False,
-                branch_domains: None
-            }
-        }
+        SummaryOp::Distinct => global_key(input <~ {ordered:False},array::map(input.columns,fn(c) { c.name })),
+        SummaryOp::CountDistinct(col) => new_grain(input,[col],RowBound::AtMost(1),Some([])),
+        SummaryOp::Take(limit) => input <~ {row_bound:row_bound_min(input.row_bound,RowBound::AtMost(limit))},
+        SummaryOp::Pivot(max_rows) => input <~ {row_bound:RowBound::AtMost(max_rows),ordered:False}
     }
 };

@@ -1,6 +1,7 @@
 use crate::model::{payload, Tenant, Site, Device, Connection, Route};
 use ontology::intent::{query_intent_ast_factory};
 use ontology::ontology as edsl;
+use ontology::functional_dependencies as fd;
 use ontology::query as qb;
 use ontology::sqlite as sqlite;
 use ontology::postgres as postgres;
@@ -134,6 +135,25 @@ def sample_payload: edsl::PreparedPayload = edsl::build_root(
     sample_profile
 );
 def lower_samples: Fn(Value) -> qb::QueryAst = query_intent_ast_factory(sample_payload);
+
+pub def optional_record_requires_matching_before_reverse_dependency: test::Test = test::should_ok(
+    fn() {
+        let nodes: Array(edsl::GraphNode) = [
+            {id:"sample", entity:"sample_a"}, {id:"owner", entity:"device"}
+        ];
+        let edge: edsl::GraphEdge = {relation:"sample_a_owner", from:"sample", to:"owner"};
+        let optional: edsl::GraphDependencyContext = {
+            root:"owner", required_edges:[], optional_edges:[edge], include_empty:False
+        };
+        let required = optional <~ {required_edges:[edge], optional_edges:[]};
+        let seed = [fd::Attribute::Record("sample")];
+        let proves_row = fn(context) {
+            let facts = edsl::graph_record_dependencies(sample_payload, nodes, [edge], context);
+            fd::covers(fd::closure(facts, seed), [fd::Attribute::Row])
+        };
+        !proves_row(optional) && proves_row(required)
+    }
+);
 
 pub def independent_sample_aggregates_do_not_multiply: test::Test = test::should_ok(
     fn() {
@@ -1315,7 +1335,7 @@ pub def undirected_business_link: test::Test = test::should_ok(
         let ast = lower(
             json::parse(
                 r#"{
-        "op":"Graph", "root":"a", "row_grain":"Association", "distinct":true,
+        "op":"Graph", "root":"a", "distinct":true,
         "nodes":[{"id":"a","entity":"device"},{"id":"z","entity":"device"}],
         "edges":[{"relation":"connected_device","from":"a","to":"z"}],
         "select":[{"node":"a","dimension":"device_id"},{"node":"z","dimension":"device_id"}]
@@ -1344,7 +1364,7 @@ pub def undirected_business_link_from_z: test::Test = test::should_ok(
         let ast = lower(
             json::parse(
                 r#"{
-        "op":"Graph", "root":"z", "row_grain":"Association", "distinct":true,
+        "op":"Graph", "root":"z", "distinct":true,
         "nodes":[{"id":"a","entity":"device"},{"id":"z","entity":"device"}],
         "edges":[{"relation":"connected_device","from":"a","to":"z"}],
         "select":[{"node":"a","dimension":"device_id"},{"node":"z","dimension":"device_id"}]
@@ -1365,7 +1385,7 @@ pub def directed_business_link: test::Test = test::should_ok(
         let ast = lower(
             json::parse(
                 r#"{
-        "op":"Graph", "root":"a", "row_grain":"Association", "distinct":true,
+        "op":"Graph", "root":"a", "distinct":true,
         "nodes":[{"id":"a","entity":"device"},{"id":"z","entity":"device"}],
         "edges":[{"relation":"upstream_device","from":"a","to":"z"}],
         "select":[{"node":"z","dimension":"device_id"}]

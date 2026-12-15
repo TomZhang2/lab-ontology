@@ -2,7 +2,7 @@ use ontology::plan_summary as ps;
 use ontology::intent as intent;
 use std::test as test;
 use std::array as array;
-use std::codec as codec;
+use ontology::functional_dependencies as fd;
 
 def verify: Fn(String, Fn() -> Bool) -> test::Test = fn(label, check) {
     test::should_ok(fn() {
@@ -23,21 +23,15 @@ def make_col: Fn(String, Bool, ps::ValueDomain) -> ps::ColumnSummary = fn(name, 
     }.ty!(ps::ColumnSummary)
 };
 
-def make_summary: Fn(Array(ps::ColumnSummary), ps::RowBound, ps::KeyProof, Option(String)) -> ps::PlanSummary =
-fn(columns, row_bound, key_proof, cast_target) {
+def make_summary: Fn(Array(ps::ColumnSummary), ps::RowBound, Array(String), Array(fd::Dependency), Option(String)) -> ps::PlanSummary =
+fn(columns, row_bound, key, dependencies, root) {
+    let keys = if key == [] { [] } else { [{keys:key,tags:[]}.ty!(ps::UniqueKey)] };
     {
         columns,
         row_bound,
-        key_proof,
-        aggregated: False,
-        ordered: False,
-        container: "table",
-        cast_target,
-        root_dataset: Some("ds"),
-        single_source: True,
-        root_multiplied: False,
-        match_bound: None,
-        branch_domains: None
+        shared_bounds: [],
+        factors: [ps::factor(columns,row_bound,keys,dependencies,root,[])],
+        ordered: False
     }.ty!(ps::PlanSummary)
 };
 
@@ -85,172 +79,84 @@ pub def value_domain_lattice_laws: test::Test = verify("value_domain lattice law
     ps::value_domain_cardinality(ps::ValueDomain::Infinite, False) == None
 });
 
-pub def disjoint_tag_and_key_proof_laws: test::Test = verify("disjoint_tag and key_proof_union", fn() {
-    let v_net = ps::DisjointTag::Variant("Network");
-    let v_srv = ps::DisjointTag::Variant("Server");
-    let v_pon = ps::DisjointTag::Variant("Pon");
-    let s_olt = ps::DisjointTag::ScopeEq({
-        table: "pon",
-        grain_column: "id",
-        scope_column: "role",
-        scope_value: codec::encode("OLT")
-    }.ty!(ps::ScopeEquality));
-    let s_onu = ps::DisjointTag::ScopeEq({
-        table: "pon",
-        grain_column: "id",
-        scope_column: "role",
-        scope_value: codec::encode("ONU")
-    }.ty!(ps::ScopeEquality));
-    let c_olt = ps::DisjointTag::Composite([v_pon, s_olt]);
-    let c_onu = ps::DisjointTag::Composite([v_pon, s_onu]);
+def unbounded: ps::RowBound = ps::RowBound::Unbounded;
 
-    let u1 = ps::KeyProof::Unique({keys: ["kind", "id"], tags: [v_net]}.ty!(ps::UniqueKey));
-    let u2 = ps::KeyProof::Unique({keys: ["kind", "id"], tags: [v_srv]}.ty!(ps::UniqueKey));
-    let u_olt = ps::KeyProof::Unique({keys: ["kind", "id"], tags: [c_olt]}.ty!(ps::UniqueKey));
-    let u_onu = ps::KeyProof::Unique({keys: ["kind", "id"], tags: [c_onu]}.ty!(ps::UniqueKey));
-    let u_other_keys = ps::KeyProof::Unique({keys: ["id"], tags: [v_srv]}.ty!(ps::UniqueKey));
+def join_spec: Fn(Array(ps::ColumnSummary), Bool) -> ps::IdentityJoinSummary = fn(columns, outer) {
+    {
+        inner_join: !outer,
+        expand: True,
+        preserves_peer: False,
+        left_join: outer,
+        matched_keys: ["owner"],
+        key_pairs: [("owner", "peer")],
+        right_prefix: "peer:",
+        right_columns: columns
+    }.ty!(ps::IdentityJoinSummary)
+};
 
-    ps::tags_disjoint(v_net, v_srv) &&
-    ps::tags_disjoint(v_srv, v_net) &&
-    !ps::tags_disjoint(v_net, v_net) &&
-    ps::tags_disjoint(c_olt, c_onu) &&
-    !ps::tags_disjoint(c_olt, c_olt) &&
-    ps::key_proof_columns(ps::key_proof_union([u1, u2, u_olt, u_onu])) == Some(["kind", "id"]) &&
-    ps::key_proof_union([u1, u1]) == ps::KeyProof::Unknown &&
-    ps::key_proof_union([u1, u_other_keys]) == ps::KeyProof::Unknown
+pub def projected_aliases_and_joint_grain: test::Test = verify("functional dependencies survive aliases and hidden intermediates", fn() {
+    let a = fd::Attribute::Column("a");
+    let b = fd::Attribute::Column("b");
+    let c = fd::Attribute::Column("c");
+    let source = fd::Attribute::Record("root");
+    let cols = array::map(["a","b","c"], fn(name) {make_col(name,False,ps::ValueDomain::Infinite)});
+    let input = make_summary(cols,unbounded,["a"],[fd::rule([c],[b]),fd::rule([b],[a]),fd::rule([source,c],[fd::Attribute::Row])],Some("root"));
+    let result = ps::project_rows(input,[(cols[2] <~ {name:"renamed"},Some("c"))]);
+    ps::is_unique(result,["renamed"]) && ps::aggregate_safe(result,["renamed"],None,True) &&
+        !ps::aggregate_safe(input,[],None,True)
 });
 
-pub def union_all_commutativity_and_disjunctive_bound: test::Test = verify("union_all commutativity and disjunctive bound", fn() {
-    let b1 = make_summary(
-        [
-            make_col("kind", False, ps::value_domain_finite(["a"])),
-            make_col("cls", False, ps::value_domain_finite(["x1", "x2"]))
-        ],
-        ps::RowBound::AtMost(10),
-        ps::KeyProof::Unique({keys: ["kind", "cls"], tags: [ps::DisjointTag::Variant("a")]}.ty!(ps::UniqueKey)),
-        Some("ic::Target")
-    );
-    let b2 = make_summary(
-        [
-            make_col("kind", False, ps::value_domain_finite(["b"])),
-            make_col("cls", True, ps::value_domain_finite(["y1", "y2"]))
-        ],
-        ps::RowBound::AtMost(20),
-        ps::KeyProof::Unique({keys: ["kind", "cls"], tags: [ps::DisjointTag::Variant("b")]}.ty!(ps::UniqueKey)),
-        Some("ic::Target")
-    );
-    let u12 = ps::infer_summary(ps::SummaryOp::UnionAll, [b1, b2]);
-    let u21 = ps::infer_summary(ps::SummaryOp::UnionAll, [b2, b1]);
-    let key_refs = [
-        {column: "kind", normalized: False}.ty!(ps::GroupKeyRef),
-        {column: "cls", normalized: False}.ty!(ps::GroupKeyRef)
-    ];
-    # Branch 1 has {a} x {x1,x2} = 2; branch 2 has {b} x ({y1,y2} + null) = 3; disjunctive sum = 5 (vs Cartesian 2 * 5 = 10).
-    let bound = ps::group_domain_bound(u12, key_refs, 500);
-    u12.row_bound == ps::RowBound::AtMost(30) &&
-    u12.row_bound == u21.row_bound &&
-    u12.columns[0].nullable == False &&
-    u12.columns[1].nullable == True &&
-    u12.columns[1].nullable == u21.columns[1].nullable &&
-    same_domain_set(u12.columns[0].domain, u21.columns[0].domain) &&
-    same_domain_set(u12.columns[1].domain, u21.columns[1].domain) &&
-    ps::key_proof_columns(u12.key_proof) == Some(["kind", "cls"]) &&
-    ps::key_proof_columns(u21.key_proof) == Some(["kind", "cls"]) &&
-    bound == ps::RowBound::AtMost(5)
+pub def disjunctive_proofs: test::Test = verify("union keeps distinct populations and their bounds", fn() {
+    let key = make_col("id",False,ps::ValueDomain::Infinite);
+    let shared = make_col("kind",False,ps::ValueDomain::Infinite);
+    let tag = fn(name: String) { shared <~ {domain:ps::value_domain_finite([name])} };
+    let first = make_summary([key,tag("a")],ps::RowBound::AtMost(4),["id"],[],None);
+    let second = make_summary([key,tag("b")],ps::RowBound::AtMost(5),["id"],[],None);
+    let all = ps::infer_summary(ps::SummaryOp::UnionAll,[first,second]);
+    let tagged = ps::refine(all,[ps::Constraint::EqConst(("kind","a"))]);
+    let impossible = ps::refine(tagged,[ps::Constraint::EqConst(("kind","b"))]);
+    ps::is_unique(all,["id","kind"]) && !ps::is_unique(all,["id"]) &&
+        ps::is_unique(tagged,["id"]) && impossible.row_bound == ps::RowBound::Zero
 });
 
-pub def reduction_operators_monotonicity: test::Test = verify("reduction operators monotonicity", fn() {
-    let base = make_summary(
-        [
-            make_col("id", False, ps::value_domain_finite(["1", "2"])),
-            make_col("opt", True, ps::value_domain_finite(["p"]))
-        ],
-        ps::RowBound::AtMost(50),
-        ps::KeyProof::Unique({keys: ["id"], tags: [ps::DisjointTag::Variant("base")]}.ty!(ps::UniqueKey)),
-        None
-    );
-    let ordered = ps::infer_summary(ps::SummaryOp::OrderBy, [base]);
-    let filtered = ps::infer_summary(ps::SummaryOp::Filter, [ordered]);
-    let taken = ps::infer_summary(ps::SummaryOp::Take(10), [filtered]);
-    let semi = ps::infer_summary(
-        ps::SummaryOp::IdentityJoin({inner_join: False, expand: False, left_join: False, matched_keys: [], right_keys: [], right_columns: []}.ty!(ps::IdentityJoinSummary)),
-        [taken, base]
-    );
-    ordered.ordered &&
-    !filtered.ordered &&
-    filtered.row_bound == base.row_bound &&
-    ps::key_proof_columns(filtered.key_proof) == Some(["id"]) &&
-    taken.row_bound == ps::RowBound::AtMost(10) &&
-    ps::key_proof_columns(taken.key_proof) == Some(["id"]) &&
-    semi.row_bound == ps::RowBound::AtMost(10) &&
-    ps::key_proof_columns(semi.key_proof) == Some(["id"])
+pub def semi_join_refines_tuple_bounds: test::Test = verify("successive semi-joins retain both bounds", fn() {
+    let keys = array::map(["owner","kind"],fn(name) {make_col(name,True,ps::ValueDomain::Infinite)});
+    let input = make_summary(keys,unbounded,[],[],None);
+    let target = make_summary([],ps::RowBound::AtMost(7),[],[],None);
+    let subset = target <~ {row_bound:ps::RowBound::AtMost(3)};
+    let base = join_spec([],False) <~ {inner_join:False,expand:False,key_pairs:[]};
+    let first = ps::infer_summary(ps::SummaryOp::IdentityJoin(base),[input,target]);
+    let second = ps::infer_summary(ps::SummaryOp::IdentityJoin(base <~ {matched_keys:["kind"]}),[first,subset]);
+    let refs = array::map(keys,fn(c) { {column:c.name,normalized:False}.ty!(ps::GroupKeyRef) });
+    ps::group_domain_bound(second,[refs[0]],500) == ps::RowBound::AtMost(7) &&
+        ps::group_domain_bound(second,[refs[1]],500) == ps::RowBound::AtMost(3)
 });
 
-pub def partition_uses_matched_tuple_count: test::Test = verify("matched tuple count", fn() {
-    let col = fn(name:String) { make_col(name, False, ps::ValueDomain::Infinite) };
-    let base = make_summary([col("x"), col("y")], ps::RowBound::Unbounded, ps::KeyProof::Unknown, None);
-    let ranked = make_summary([col("a"), col("b")], ps::RowBound::AtMost(5), ps::KeyProof::Unknown, None);
-    let spec: ps::IdentityJoinSummary = {
-        inner_join: False, expand: False, left_join: False, matched_keys: ["x","y"], right_keys: ["a","b"], right_columns: ranked.columns
-    };
-    let matched = ps::infer_summary(ps::SummaryOp::IdentityJoin(spec), [base, ranked]);
-    let outer = ps::infer_summary(ps::SummaryOp::IdentityJoin(spec <~ {left_join: True}), [base, ranked]);
-    let anti = ps::infer_summary(ps::SummaryOp::IdentityJoin(spec <~ {matched_keys: []}), [base, ranked]);
-    ps::partition_bound(matched, ["x","y"], 4) == ps::RowBound::AtMost(20) &&
-    ps::partition_bound(outer, ["x","y"], 4) == ps::RowBound::Unbounded &&
-    ps::partition_bound(anti, ["x"], 4) == ps::RowBound::Unbounded &&
-    ps::partition_bound(ranked, ["a"], 4) == ps::RowBound::AtMost(5)
+pub def guarded_join_equalities: test::Test = verify("left join equality requires a present guard", fn() {
+    let left_col = make_col("owner",False,ps::ValueDomain::Infinite);
+    let right_col = make_col("peer",False,ps::ValueDomain::Infinite);
+    let left = make_summary([left_col],unbounded,["owner"],[],None);
+    let right = make_summary([right_col],ps::RowBound::AtMost(10),["peer"],[],None);
+    let joined = ps::infer_summary(ps::SummaryOp::IdentityJoin(join_spec([right_col],True)),[left,right]);
+    let projected = ps::project_rows(joined,[(right_col <~ {name:"alias",nullable:True},Some("peer"))]);
+    let required = ps::refine(projected,[ps::Constraint::NotNull("alias")]);
+    !ps::is_unique(projected,["alias"]) && ps::is_unique(required,["alias"])
 });
 
-pub def explicit_presence_and_rename: test::Test = verify("explicit presence and rename", fn() {
-    let col = fn(name:String) { make_col(name, False, ps::ValueDomain::Infinite) };
-    let base = make_summary([col("x")], ps::RowBound::Unbounded, ps::KeyProof::Unknown, None);
-    let ranked = make_summary([col("r")], ps::RowBound::AtMost(4), ps::KeyProof::Unknown, None);
-    let spec: ps::IdentityJoinSummary = {
-        inner_join: False, expand: False, left_join: True, matched_keys: ["x"], right_keys: ["r"], right_columns: ranked.columns
-    };
-    let outer = ps::infer_summary(ps::SummaryOp::IdentityJoin(spec), [base, ranked]);
-    let renamed = ps::project_rows(outer, [(col("k"), Some("x")), (outer.columns[1] <~ {name:"guard"}, Some("r"))]);
-    let dropped = ps::project_rows(outer, [(col("k"), Some("x"))]);
-    let matched = ps::infer_summary(ps::SummaryOp::Matched, [renamed]);
-    let require = ps::SummaryOp::RequirePresent(["guard"]);
-    let present = ps::infer_summary(require, [renamed]);
-    ps::non_null_cols(matched) == ["k"] &&
-    ps::non_null_cols(present) == ["k", "guard"] &&
-    ps::infer_summary(require, [present]) == present &&
-    ps::partition_bound(dropped, ["k"], 3) == ps::RowBound::Unbounded &&
-    ps::partition_bound(renamed, ["k"], 3) == ps::RowBound::Unbounded &&
-    ps::partition_bound(matched, ["k"], 3) == ps::RowBound::AtMost(12) &&
-    ps::partition_bound(present, ["k"], 3) == ps::RowBound::AtMost(12)
+pub def union_occurrences_and_expansion: test::Test = verify("union counts each input occurrence and checks expanded grain", fn() {
+    let owner = make_col("owner",False,ps::ValueDomain::Infinite);
+    let peer = make_col("peer",False,ps::ValueDomain::Infinite);
+    let left = make_summary([owner],unbounded,["owner"],[],None);
+    let right = make_summary([peer],unbounded,[],[],None);
+    let repeated = ps::infer_summary(ps::SummaryOp::UnionAll,[left,left]);
+    let expanded = ps::infer_summary(ps::SummaryOp::IdentityJoin(join_spec([peer],False)),[left,right]);
+    ps::aggregate_safe(repeated,[],None,True) && !ps::aggregate_safe(expanded,[],None,True)
 });
 
-pub def fanout_and_nullability_union_laws: test::Test = verify("union and fanout", fn() {
-    let col = make_col("id", False, ps::ValueDomain::Infinite);
-    let base = make_summary([col], ps::RowBound::Unbounded, ps::KeyProof::Unknown, None);
-    let expanded = base <~ {root_multiplied: True, columns: [col <~ {nullable: True}]};
-    let a = ps::infer_summary(ps::SummaryOp::UnionAll, [base, expanded]);
-    let b = ps::infer_summary(ps::SummaryOp::UnionAll, [expanded, base]);
-    let counted = ps::infer_summary(ps::SummaryOp::CountDistinct(col), [a]);
-    a.root_multiplied && b.root_multiplied &&
-    ps::non_null_cols(a) == [] && ps::non_null_cols(b) == [] &&
-    ps::infer_summary(ps::SummaryOp::Filter, [a]).root_multiplied &&
-    !counted.root_multiplied
-});
-
-
-pub def derived_bounds: test::Test = verify("derived bounds", fn() {
-    let key = ps::KeyProof::Unique({keys:["id"], tags:[]}.ty!(ps::UniqueKey));
-    let left = make_summary([], ps::RowBound::AtMost(3), key, None);
-    let right = make_summary([], ps::RowBound::AtMost(2), ps::KeyProof::Unknown, None);
-    let empty = right <~ {row_bound:ps::RowBound::Zero};
-    let spec: ps::IdentityJoinSummary = {
-        inner_join: False, expand: True, left_join: False, matched_keys: [], right_keys: [], right_columns: []
-    };
-    let group: ps::GroupProjectSummary = {columns:[], key_refs:[], projected_keys:None, empty_group:True};
-    ps::key_proof_covers(key, ps::RowBound::AtMost(1), ["other"]) &&
-    !ps::key_proof_covers(key, left.row_bound, ["other"]) &&
-    ps::infer_summary(ps::SummaryOp::GroupProject(group), [empty]).row_bound == ps::RowBound::AtMost(1) &&
-    ps::infer_summary(ps::SummaryOp::IdentityJoin(spec), [left, right]).row_bound == ps::RowBound::AtMost(6) &&
-    ps::infer_summary(ps::SummaryOp::IdentityJoin(spec), [left, empty]).row_bound == ps::RowBound::Zero &&
-    ps::infer_summary(ps::SummaryOp::IdentityJoin(spec <~ {left_join:True}), [left, empty]).row_bound == left.row_bound
+pub def projected_coercion_does_not_publish_an_alias: test::Test = verify("a converted column keeps its result type and does not inherit a key", fn() {
+    let key = make_col("id",False,ps::ValueDomain::Infinite);
+    let input = make_summary([key],unbounded,["id"],[],None);
+    let converted = key <~ {logical:"Int",storage:intent::ResultType::Int};
+    let output = ps::project_expressions(input,[(converted,None)],[("id",["id"])]);
+    output.columns == [converted] && !ps::is_unique(output,["id"])
 });

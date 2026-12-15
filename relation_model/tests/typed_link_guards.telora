@@ -101,11 +101,11 @@ pub def runtime_cases: Value = codec::encode(
         ),
         runtime_case(
             "peer",
-            r#"{"op":"Graph","root":"a","row_grain":"Association","distinct":true,"nodes":[{"id":"a","entity":"device"},{"id":"z","entity":"device"}],"edges":[{"relation":"connected_device","from":"a","to":"z"}],"select":[{"node":"a","dimension":"device_id"},{"node":"z","dimension":"device_id"}]}"#
+            r#"{"op":"Graph","root":"a","distinct":true,"nodes":[{"id":"a","entity":"device"},{"id":"z","entity":"device"}],"edges":[{"relation":"connected_device","from":"a","to":"z"}],"select":[{"node":"a","dimension":"device_id"},{"node":"z","dimension":"device_id"}]}"#
         ),
         runtime_case(
             "directed",
-            r#"{"op":"Graph","root":"a","row_grain":"Association","distinct":true,"nodes":[{"id":"a","entity":"device"},{"id":"z","entity":"device"}],"edges":[{"relation":"upstream_device","from":"a","to":"z"}],"select":[{"node":"a","dimension":"device_id"},{"node":"z","dimension":"device_id"}]}"#
+            r#"{"op":"Graph","root":"a","distinct":true,"nodes":[{"id":"a","entity":"device"},{"id":"z","entity":"device"}],"edges":[{"relation":"upstream_device","from":"a","to":"z"}],"select":[{"node":"a","dimension":"device_id"},{"node":"z","dimension":"device_id"}]}"#
         ),
     ]
 );

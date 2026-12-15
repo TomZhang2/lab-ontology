@@ -1,0 +1,25 @@
+use crate::rel_plan as rel;
+use std::array as array;
+use std::string as string;
+use std::test as test;
+use std::value::{Value};
+
+pub def nested_inputs_follow_dependency_order: test::Test = test::should_ok(fn() {
+    let scan = fn(value: Int) {
+        {prefix: None, statement: {sql: "SELECT ?", bindings: Some(Value::Int(value))}.ty!(rel::Fragment)}.ty!(rel::Input)
+    };
+    let branch = fn(index: Int, value: Int) {
+        let scope = rel::input_name(rel::root_scope, index);
+        {
+            prefix: Some(rel::inputs(scope, [scan(value)])),
+            statement: {sql: rel::ranked_input(scope), bindings: None}.ty!(rel::Fragment)
+        }.ty!(rel::Input)
+    };
+    let parts = rel::inputs(rel::root_scope, [branch(0, 10), branch(1, 20), scan(30)]);
+    let sql = string::join(array::map(parts, fn(part) { part.sql }), "");
+    let bindings = array::flat_map(parts, fn(part) {
+        match part.bindings { Some(value) => [value], None => [] }
+    });
+    sql == "WITH __rel_0_0 AS (SELECT ?) , __rel_0 AS (SELECT * FROM __rel_0_0) , __rel_1_0 AS (SELECT ?) , __rel_1 AS (SELECT * FROM __rel_1_0) , __rel_2 AS (SELECT ?) " &&
+        bindings == [Value::Int(10), Value::Int(20), Value::Int(30)]
+});

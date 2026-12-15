@@ -1,0 +1,32 @@
+use std::array as array;
+
+pub type Attribute = enum {
+    Column(String),
+    Record(String),
+    Row,
+    Hidden(String)
+};
+
+pub type Dependency = struct {
+    determinants: Array(Attribute),
+    determined: Array(Attribute)
+};
+
+pub def rule: Fn(Array(Attribute), Array(Attribute)) -> Dependency = fn(determinants, determined) {
+    {determinants, determined}.ty!(Dependency)
+};
+
+pub def covers: Fn(Array(Attribute), Array(Attribute)) -> Bool = fn(available, required) {
+    array::all(required, fn(attribute) { array::any(available, fn(other) { attribute == other }) })
+};
+
+pub def closure: Fn(Array(Dependency), Array(Attribute)) -> Array(Attribute) = fn(dependencies, seed) {
+    let grown = array::fold(dependencies, seed, fn(known, edge) {
+        if covers(known, edge.determinants) {
+            array::fold(edge.determined, known, fn(acc, attribute) {
+                if covers(acc, [attribute]) { acc } else { array::push(acc, attribute) }
+            })
+        } else { known }
+    });
+    if array::length(grown) == array::length(seed) { grown } else { closure(dependencies, grown) }
+};

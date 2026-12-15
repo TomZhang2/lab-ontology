@@ -1,3 +1,4 @@
+use crate::functional_dependencies as fd;
 # Structural Graph lowering and Plan validation are
 # shared with the value-based transform. Runtime thresholds remain symbols.
 use crate::ontology as edsl;
@@ -188,7 +189,6 @@ type ResultOrder = struct {
 };
 type GraphExistence = struct { anchor: String, nodes: Array(edsl::GraphNode), edges: Array(edsl::GraphEdge) };
 type BaseGraph = struct {
-    row_grain: String,
     required_edges: Array(edsl::GraphEdge),
     optional_edges: Array(edsl::GraphEdge),
     include_empty: Bool,
@@ -969,14 +969,13 @@ pub def build_query_projected: Fn(Dialect, qb::QueryAst, Array(String), Array((S
     }
 };
 
-pub def check_type_with_result_encoding: Fn(edsl::PreparedPayload, Array(Dataset), Request, Dialect, Bool, Option(String), edsl::GraphRowGrain) -> (Value, Bool) = fn(
+pub def check_type_with_result_encoding: Fn(edsl::PreparedPayload, Array(Dataset), Request, Dialect, Bool, Option(String)) -> (Value, Array(fd::Dependency)) = fn(
     payload,
     catalog,
     request,
     dialect,
     encode_result,
-    distinct_column,
-    grain
+    distinct_column
 ) {
     let existence = match request.existence { Some(value) => value, None => [] };
     let outer_nodes = array::filter(request.nodes, fn(node) {
@@ -1098,12 +1097,13 @@ pub def check_type_with_result_encoding: Fn(edsl::PreparedPayload, Array(Dataset
         }
     );
     # All these values are structural literals carried by the intent type.
-    let root_multiplied = grain != edsl::GraphRowGrain::Root && edsl::unsafe_edges(payload, outer_nodes, request.edges, request.node).1 != [];
+    let context: edsl::GraphDependencyContext = {
+        root:request.node, required_edges:request.required_edges, optional_edges:request.optional_edges,
+        include_empty:request.include_empty
+    };
+    let dependencies = edsl::graph_record_dependencies(payload, outer_nodes, request.edges, context);
     let graph = codec::encode(
         {
-            row_grain: if root_multiplied {
-                if grain == edsl::GraphRowGrain::AggregateInput { "AggregateInput" } else { "Association" }
-            } else { "Root" },
             op: "Graph",
             include_empty: request.include_empty,
             required_edges: request.required_edges,
@@ -1445,10 +1445,10 @@ pub def check_type_with_result_encoding: Fn(edsl::PreparedPayload, Array(Dataset
                 }
             }
         }.ty!(Template)
-    ), root_multiplied)
+    ), dependencies)
 };
 def check_type: Fn(edsl::PreparedPayload, Array(Dataset), Request, Dialect) -> Value = fn(payload, catalog, request, dialect) {
-    check_type_with_result_encoding(payload, catalog, request, dialect, True, None, edsl::GraphRowGrain::Root).0
+    check_type_with_result_encoding(payload, catalog, request, dialect, True, None).0
 };
 
 pub use self::{

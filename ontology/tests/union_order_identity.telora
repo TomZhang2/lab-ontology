@@ -151,7 +151,7 @@ def plain_payload: edsl::PreparedPayload = s::payload(
 def empty_symbols: p::PublicSymbols = {datasets: [], members: [], relations: []}.ty!(
     p::PublicSymbols
 );
-def make_cast: Fn(String, String, Type, Type, String, String) -> protocol::DeviceCast = fn(
+def make_cast: Fn(String, String, Type, Type, String, String) -> protocol::RowAlignment = fn(
     dataset,
     target,
     target_shape,
@@ -166,14 +166,14 @@ def make_cast: Fn(String, String, Type, Type, String, String) -> protocol::Devic
         target_shape,
         identity: "id",
         label: "name",
-        ip: "ip",
+        identity_name: "device_id", label_name: "name", properties: [("ip", "ip")],
         identity_type: device_id_ref.logical,
         variant_type,
         variant_enum,
         variant,
-        variant_name: "_kind", paths: [],
+        variant_name: "_kind", paths: [], traits: [],
         attributes: []
-    }.ty!(protocol::DeviceCast)
+    }.ty!(protocol::RowAlignment)
 };
 
 def ordered_program: p::Program = p::prepare_with_casts(
@@ -339,10 +339,10 @@ pub def cast_union_orders_by_ordered_kind_case: test::Test = verify(
     }
 );
 
-# 无序 cast_as _kind 枚举在 union_all 中排序会被拒绝。
-pub def cast_union_rejects_unordered_kind_ordering: test::Test = test::should_fail_with(
+# 普通展示可以按枚举编码排序，业务排名仍要求显式次序。
+pub def cast_union_displays_unordered_kind: test::Test = verify(
     fn() {
-        p::dispatch(
+        let checked = p::dispatch(
             unordered_program,
             request(
                 "transform",
@@ -351,17 +351,16 @@ pub def cast_union_rejects_unordered_kind_ordering: test::Test = test::should_fa
                     r#"{"direction":"Asc","value":{"kind":"output","name":"kind"}}"#
                 )
             )
-        )
-    },
-    "has no declared business ordering"
+        );
+        string::contains(sql_text(checked), "ORDER BY \"kind\" ASC LIMIT 5")
+    }
 );
 
-# 无序数据集枚举与 Ipv4 在 union_all 中排序仍会被拒绝。
-pub def plain_union_rejects_unordered_enum_ordering: test::Test = test::should_fail_with(
+pub def plain_union_displays_unordered_enum: test::Test = verify(
     fn() {
-        p::dispatch(plain_program, request("transform", plain_union_query(plain_member("kind"), "kind")))
-    },
-    "has no declared business ordering"
+        let checked = p::dispatch(plain_program, request("transform", plain_union_query(plain_member("kind"), "kind")));
+        string::contains(sql_text(checked), "ORDER BY \"kind\" ASC LIMIT 5")
+    }
 );
 pub def plain_union_rejects_ipv4_ordering: test::Test = test::should_fail_with(
     fn() {
@@ -594,7 +593,7 @@ pub def uql_grouped_enum_order_uses_projected_rank: test::Test = verify(fn() {
         string::contains(ordered, "ORDER BY `__0__` DESC NULLS LAST, `__0_` ASC NULLS FIRST") &&
         !string::contains(ordered, "ORDER BY (CASE") &&
         sql_text(page) == `\{ordered} LIMIT 3` &&
-        sql_text(run(r#",{"id":"t","kind":"take_opt","body":{}}"#)) == `\{ordered} LIMIT 1` &&
+        sql_text(run(r#",{"id":"t","kind":"take","body":{"count":1}}"#)) == `\{ordered} LIMIT 1` &&
         !string::contains(total_sql, "ORDER BY")
 });
 

@@ -305,7 +305,7 @@ def cast_payload: edsl::PreparedPayload = s::payload(
     [DeviceAlpha.type, DeviceBeta.type],
     profile
 );
-def test_device_cast: Fn(String, String, Type, String) -> protocol::DeviceCast = fn(
+def test_device_cast: Fn(String, String, Type, String) -> protocol::RowAlignment = fn(
     dataset,
     target,
     target_shape,
@@ -318,13 +318,13 @@ def test_device_cast: Fn(String, String, Type, String) -> protocol::DeviceCast =
         target_shape,
         identity: "id",
         label: "name",
-        ip: "ip",
+        identity_name: "device_id", label_name: "name", properties: [("ip", "ip")],
         identity_type: test_device_id_ref.logical,
         variant_type: test_device_kind_ref.logical,
         variant_enum: TestDeviceKind.type,
         variant,
         variant_name: "_kind", paths: [], attributes: [], traits: []
-    }.ty!(protocol::DeviceCast)
+    }.ty!(protocol::RowAlignment)
 };
 def empty_symbols: p::PublicSymbols = {datasets: [], members: [], relations: []}.ty!(
     p::PublicSymbols
