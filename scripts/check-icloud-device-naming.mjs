@@ -49,14 +49,14 @@ for (const retiredId of ['source_FCSwitchDevice', 'source_EntCollaborationElemen
 }
 
 const expectedDatasets = [
-  ['network_device', 'NETWORK_DEVICE', 'EntNetworkElementView', 'NetworkDeviceById', true],
-  ['pon_device', 'PON_DEVICE', 'EntPonElement', 'PonElementById', true],
-  ['pon_olt_role', 'PON_OLT', 'EntPonElement', 'PonElementById', true],
-  ['pon_onu_role', 'PON_ONU', 'EntPonElement', 'PonElementById', true],
-  ['server_device', 'SERVER_DEVICE', 'PhysicalServerView', 'ServerById', true],
-  ['fc_switch_device', 'FC_SWITCH', 'FCSwitchDevice', 'FcSwitchById', true],
-  ['storage_device', 'STORAGE_DEVICE', 'HuaweiStorageDevice', 'StorageById', true],
-  ['collaboration_device', 'COLLABORATION_DEVICE', 'EntCollaborationElement', 'CollaborationById', false],
+  ['network_device', 'NetworkDevice::SOURCE', 'EntNetworkElementView', 'NetworkDeviceById', true],
+  ['pon_device', 'PonDevice::SOURCE', 'EntPonElement', 'PonElementById', true],
+  ['pon_olt_role', 'PonDevice::OLT', 'EntPonElement', 'PonElementById', true],
+  ['pon_onu_role', 'PonDevice::ONU', 'EntPonElement', 'PonElementById', true],
+  ['server_device', 'ServerDevice::SOURCE', 'PhysicalServerView', 'ServerById', true],
+  ['fc_switch_device', 'FcSwitch::SOURCE', 'FCSwitchDevice', 'FcSwitchById', true],
+  ['storage_device', 'StorageDevice::SOURCE', 'HuaweiStorageDevice', 'StorageById', true],
+  ['collaboration_device', 'CollaborationDevice::SOURCE', 'EntCollaborationElement', 'CollaborationById', false],
 ];
 
 for (const [datasetId, , table, idType, hasManufacturer] of expectedDatasets) {
@@ -208,7 +208,7 @@ try {
 
   const devices = [
     {
-      dataset: 'NETWORK_DEVICE',
+      dataset: 'NetworkDevice::SOURCE',
       idType: 'NetworkDeviceById',
       aRel: 'PHYSICAL_LINK_A_DEVICE',
       aFrom: 'l',
@@ -219,7 +219,7 @@ try {
       attachedRel: 'PHYSICAL_LINK_ATTACHED_DEVICE',
     },
     {
-      dataset: 'PON_DEVICE',
+      dataset: 'PonDevice::SOURCE',
       idType: 'PonElementById',
       aRel: 'PON_DEVICE_AT_LINK_A_END',
       aFrom: 'd',
@@ -230,7 +230,7 @@ try {
       attachedRel: 'PON_DEVICE_ATTACHED_LINK',
     },
     {
-      dataset: 'SERVER_DEVICE',
+      dataset: 'ServerDevice::SOURCE',
       idType: 'ServerById',
       aRel: 'SERVER_DEVICE_AT_LINK_A_END',
       aFrom: 'd',
@@ -241,7 +241,7 @@ try {
       attachedRel: 'PHYSICAL_LINK_ATTACHED_SERVER',
     },
     {
-      dataset: 'FC_SWITCH',
+      dataset: 'FcSwitch::SOURCE',
       idType: 'FcSwitchById',
       aRel: 'FC_SWITCH_AT_LINK_A_END',
       aFrom: 'd',
@@ -252,7 +252,7 @@ try {
       attachedRel: 'FC_SWITCH_ATTACHED_LINK',
     },
     {
-      dataset: 'STORAGE_DEVICE',
+      dataset: 'StorageDevice::SOURCE',
       idType: 'StorageById',
       aRel: 'STORAGE_DEVICE_AT_LINK_A_END',
       aFrom: 'd',
@@ -305,7 +305,7 @@ try {
     // 2c. 任一端链路查询及 A/Z 并集与业务方向保持
     const aResult = evaluate(`
       let d = from(ic::${spec.dataset});
-      let l = from(ic::PHYSICAL_LINK);
+      let l = from(ic::PhysicalLink::SOURCE);
       let j = l |> connect(deny_none(ic::${spec.aRel}), ${spec.aFrom}, ${spec.aTo});
       let r = j |> filter(d.id == ic::${spec.idType}("dev-1"))
                 |> project({link_id: l.physical_link_id, direction: l.physical_link_direction});
@@ -319,7 +319,7 @@ try {
 
     const zResult = evaluate(`
       let d = from(ic::${spec.dataset});
-      let l = from(ic::PHYSICAL_LINK);
+      let l = from(ic::PhysicalLink::SOURCE);
       let j = l |> connect(deny_none(ic::${spec.zRel}), ${spec.zFrom}, ${spec.zTo});
       let r = j |> filter(d.id == ic::${spec.idType}("dev-1"))
                 |> project({link_id: l.physical_link_id, direction: l.physical_link_direction});
@@ -333,7 +333,7 @@ try {
 
     const attachedResult = evaluate(`
       let d = from(ic::${spec.dataset});
-      let l = from(ic::PHYSICAL_LINK);
+      let l = from(ic::PhysicalLink::SOURCE);
       let r = l |> filter(exists(ic::${spec.attachedRel}, l, d, d.id == ic::${spec.idType}("dev-1")))
                 |> project({link_id: l.physical_link_id, direction: l.physical_link_direction});
       r |> order_by(asc(r.link_id)) |> truncate(20)
@@ -349,7 +349,7 @@ try {
 
     const bidirectionalAttached = evaluate(`
       let d = from(ic::${spec.dataset});
-      let l = from(ic::PHYSICAL_LINK);
+      let l = from(ic::PhysicalLink::SOURCE);
       let r = l |> filter(exists(ic::${spec.attachedRel}, l, d, d.id == ic::${spec.idType}("dev-1")))
         |> filter((l.physical_link_direction == ic::PhysicalLinkDirection::Bidirectional) |> unwrap_or(False))
         |> project({link_id: l.physical_link_id});
@@ -364,7 +364,7 @@ try {
 
   // 3. 验证协作设备身份筛选与告警、FC 交换机告警、跨域 DeviceBase::ALL 及链路端点站点路径
   const colIdentity = evaluate(`
-    let d = from(ic::COLLABORATION_DEVICE);
+    let d = from(ic::CollaborationDevice::SOURCE);
     let r = d |> filter(d.id == ic::CollaborationById("dev-1"))
               |> project({id: d.id, name: d.name});
     r |> order_by(asc(r.id)) |> truncate(20)
@@ -374,7 +374,7 @@ try {
   assert.throws(
     () =>
       evaluate(`
-        let d = from(ic::COLLABORATION_DEVICE);
+        let d = from(ic::CollaborationDevice::SOURCE);
         let r = d |> filter(d.id == "dev-1") |> project({id: d.id});
         r |> order_by(asc(r.id)) |> truncate(20)
       `),
@@ -382,8 +382,8 @@ try {
   );
 
   const colAlarms = evaluate(`
-    let a = from(ic::CURRENT_ALARM);
-    let c = from(ic::COLLABORATION_DEVICE);
+    let a = from(ic::CurrentAlarm::SOURCE);
+    let c = from(ic::CollaborationDevice::SOURCE);
     let r = a |> filter(exists(ic::ALARM_MAIN_COLLABORATION_DEVICE, a, c, c.id == ic::CollaborationById("dev-1")))
               |> project({csn: a.alarm_csn});
     r |> order_by(asc(r.csn)) |> truncate(20)
@@ -391,8 +391,8 @@ try {
   assert.deepEqual(colAlarms.rows, [{ csn: 103 }]);
 
   const fcAlarms = evaluate(`
-    let a = from(ic::CURRENT_ALARM);
-    let f = from(ic::FC_SWITCH);
+    let a = from(ic::CurrentAlarm::SOURCE);
+    let f = from(ic::FcSwitch::SOURCE);
     let j = a |> connect(deny_none(ic::ALARM_MAIN_FC_SWITCH), a, f);
     let r = j |> project({csn: a.alarm_csn, id: f.id});
     r |> order_by(asc(r.csn)) |> truncate(20)
@@ -411,7 +411,7 @@ try {
 
   const unionAttachedLinks = evaluate(`
     let d = from_union!(ic::DeviceBase, ic::DeviceBase::ALL);
-    let l = from(ic::PHYSICAL_LINK);
+    let l = from(ic::PhysicalLink::SOURCE);
     let r = d |> filter(exists(ic::DEVICE_ATTACHED_LINK, d, l, l.physical_link_id == ic::PhysicalLinkById("link-a")))
               |> project({id: d.device_id, kind: d.resource_kind, name: d.name});
     r |> order_by(asc(r.name), asc(r.id)) |> truncate(20)
@@ -421,8 +421,8 @@ try {
   assert.ok(!unionAttachedLinks.rows.some((row) => row.kind?.tag === 'Collaboration'));
 
   const linkSites = evaluate(`
-    let l = from(ic::PHYSICAL_LINK);
-    let s = from(ic::SITE);
+    let l = from(ic::PhysicalLink::SOURCE);
+    let s = from(ic::Site::SOURCE);
     let j = l |> connect(deny_none(ic::PHYSICAL_LINK_ENDPOINT_SITE), l, s);
     let g = j |> group_by({site: s.site_id});
     let r = g |> project({site: g.site, links: count_distinct(l.physical_link_id)});

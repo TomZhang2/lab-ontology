@@ -2,7 +2,7 @@ use std::array as array;
 use std::codec as codec;
 use std::value::{Value};
 
-pub type AbstractDatasetUnionMember = struct {
+pub type UnionSetMember = struct {
     traits: Array((String, String)),
     dataset: String,
     fields: Array((String, String)),
@@ -10,16 +10,16 @@ pub type AbstractDatasetUnionMember = struct {
     domains: Array((String, Array(String))),
     constants: Array((String, String))
 };
-pub type AbstractDatasetUnionRelationMember = struct { dataset: String, relation: Option(String), reversed: Bool, absent: Option(Bool) };
+pub type UnionSetRelationMember = struct { dataset: String, relation: Option(String), reversed: Bool, absent: Option(Bool) };
 pub type UnionCardinality = struct { from: String, to: String };
-pub type AbstractDatasetUnionRelation = struct {
+pub type UnionSetRelation = struct {
     symbol: String,
     peer: String,
     description: String,
     cardinality: Option(UnionCardinality),
-    members: Array(AbstractDatasetUnionRelationMember)
+    members: Array(UnionSetRelationMember)
 };
-pub type AbstractDatasetUnion = struct {
+pub type UnionSet = struct {
     id: String,
     all: Option(String),
     rowType: String,
@@ -30,8 +30,8 @@ pub type AbstractDatasetUnion = struct {
     description: String,
     names: Array(String),
     datasets: Array(String),
-    members: Array(AbstractDatasetUnionMember),
-    relations: Array(AbstractDatasetUnionRelation)
+    members: Array(UnionSetMember),
+    relations: Array(UnionSetRelation)
 };
 # The host binds source names and numbers predicates in postorder. Decisions
 # refer to those indices so a residual expression keeps its original location.
@@ -41,10 +41,10 @@ type Request = struct { id: String, datasets: Array(String), tests: Array(Test),
 type Decision = struct { index: Int, literal: Option(Bool) };
 type Branch = struct {
     dataset: String, decisions: Array(Decision), empty: Bool,
-    edges: Array(Option(AbstractDatasetUnionRelationMember)), retain: Bool
+    edges: Array(Option(UnionSetRelationMember)), retain: Bool
 };
 
-def specialize: Fn(AbstractDatasetUnionMember, Array(Test)) -> Array(Decision) = fn(member, tests) {
+def specialize: Fn(UnionSetMember, Array(Test)) -> Array(Decision) = fn(member, tests) {
     array::fold(array::enumerate(tests), [].ty!(Array(Decision)), fn(done, entry) {
         let test = entry.1;
         let residual = {index: entry.0, literal: None}.ty!(Decision);
@@ -70,7 +70,7 @@ def specialize: Fn(AbstractDatasetUnionMember, Array(Test)) -> Array(Decision) =
     })
 };
 
-pub def expand: Fn(Array(AbstractDatasetUnion), Value) -> Value = fn(unions, input) {
+pub def expand: Fn(Array(UnionSet), Value) -> Value = fn(unions, input) {
     let request = codec::decode@[Request](input).unwrap!();
     let union = match array::find(unions, fn(u) { u.id == request.id }) { Some(x) => x, None => fail!("unpublished abstract union member or relation", input) };
     let relations = array::map(request.edges, fn(edge) {

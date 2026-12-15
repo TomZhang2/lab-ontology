@@ -30,10 +30,10 @@ try {
   assert.ok(host.contract.codec_module.includes('createCodecs'));
   assert.ok(host.model.types['ic::AlarmSeverity']);
   assert.ok(host.model.types['ic::DeviceClass']);
-  const alarm=host.model.datasets['ic::CURRENT_ALARM'];
+  const alarm=host.model.datasets['ic::CurrentAlarm::SOURCE'];
   assert(alarm.members.alarm_severity);
   assert(!alarm.members.alarm_severity_raw, 'Closed enums expose the typed field directly');
-  const device = host.model.datasets['ic::NETWORK_DEVICE'];
+  const device = host.model.datasets['ic::NetworkDevice::SOURCE'];
   assert(device.members.device_class_raw);
   assert(device.members.device_class, 'Open source keeps parallel raw and classification members');
   const datasetsById = new Map(Object.values(host.model.datasets).map(d => [d.id, d]));
@@ -100,8 +100,8 @@ try {
     assert.equal(dimTypes.resource_kind, 'ic::ResourceKind');
     assert.equal(dimTypes.resource_class, 'Option(ic::ResourceClass)');
   }
-  const serverDevice = host.model.datasets['ic::SERVER_DEVICE'];
-  assert.ok(serverDevice, 'missing ic::SERVER_DEVICE dataset');
+  const serverDevice = host.model.datasets['ic::ServerDevice::SOURCE'];
+  assert.ok(serverDevice, 'missing ic::ServerDevice::SOURCE dataset');
   const castBranch = dataset => ({
     kind: 'query',
     root: 0,

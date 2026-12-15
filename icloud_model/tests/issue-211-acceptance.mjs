@@ -99,9 +99,9 @@ assert.ok(facts.get('datasets/source_SYS_PowerSupply').dimensions.running_status
 // 4. 硬盘双源互指（无 DiskBase）
 const serverDiskDs = facts.get('datasets/source_PhysicalServerDisk');
 const storageDiskDs = facts.get('datasets/source_SYS_StorageDisk');
-assert.ok(serverDiskDs.doc.includes('ic::STORAGE_DISK'));
+assert.ok(serverDiskDs.doc.includes('ic::StorageDisk::SOURCE'));
 assert.ok(serverDiskDs.doc.includes('capacity') && serverDiskDs.doc.includes('total_capacity_mb') && serverDiskDs.doc.includes('MB'));
-assert.ok(storageDiskDs.doc.includes('ic::SERVER_DISK'));
+assert.ok(storageDiskDs.doc.includes('ic::ServerDisk::SOURCE'));
 assert.ok(storageDiskDs.doc.includes('total_capacity_mb') && storageDiskDs.doc.includes('capacity') && storageDiskDs.doc.includes('MB'));
 assert.equal(facts.get('datasets/DiskBase'), undefined);
 assert.ok(!facts.has('unions/ic::DiskBase::ALL'));
@@ -152,8 +152,8 @@ try {
             kind: 'scan',
             root: 'd',
             nodes: [
-              { id: 'd', dataset: 'ic::SERVER_DEVICE' },
-              { id: 's', dataset: 'ic::SITE' },
+              { id: 'd', dataset: 'ic::ServerDevice::SOURCE' },
+              { id: 's', dataset: 'ic::Site::SOURCE' },
             ],
           },
           steps: [

@@ -2,7 +2,7 @@ data ctx = context! { now: Context::Now };
 data start = ctx.now - 2592000000;
 
 data ranks = query_remote! {
-    let alarm = from(ic::CURRENT_ALARM);
+    let alarm = from(ic::CurrentAlarm::SOURCE);
     let critical = alarm |> filter(
         alarm.alarm_occur_utc_raw >= start && alarm.alarm_occur_utc_raw < ctx.now
         && ((alarm.alarm_severity == ic::AlarmSeverity::Critical) |> unwrap_or(False))

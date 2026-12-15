@@ -18,7 +18,7 @@ type StorageDiskById = struct(String);
 @g::dimensions(["unified_health_status", "dev_role", "disk_type", "logical_type", "role"])
 @edsl::dataset_description(
     "存储硬盘",
-    "硬盘归属于当前宿主存储设备的租户。按租户查询时，沿 ic::STORAGE_DEVICE_HAS_STORAGE_DISK 找到宿主，再沿 ic::STORAGE_DEVICE_BELONGS_TO_TENANT 按租户筛选。硬盘台账分为存储硬盘（ic::STORAGE_DISK）与服务器硬盘（ic::SERVER_DISK）两张独立表：未指明来源时两源均须查询；按盘名或参照盘查找在本表未命中时，应到 ic::SERVER_DISK 继续检索。跨源容量比较使用本表 total_capacity_mb 与 ic::SERVER_DISK 的 capacity，两者同以 MB 计。"
+    "硬盘归属于当前宿主存储设备的租户。按租户查询时，沿 ic::STORAGE_DEVICE_HAS_STORAGE_DISK 找到宿主，再沿 ic::STORAGE_DEVICE_BELONGS_TO_TENANT 按租户筛选。硬盘台账分为存储硬盘（ic::StorageDisk::SOURCE）与服务器硬盘（ic::ServerDisk::SOURCE）两张独立表：未指明来源时两源均须查询；按盘名或参照盘查找在本表未命中时，应到 ic::ServerDisk::SOURCE 继续检索。跨源容量比较使用本表 total_capacity_mb 与 ic::ServerDisk::SOURCE 的 capacity，两者同以 MB 计。"
 )
 @domain::dataset("source_SYS_StorageDisk", "SYS_StorageDisk", ["raw_id"])
 @domain::relations(relations)

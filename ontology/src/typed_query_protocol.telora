@@ -3044,23 +3044,14 @@ def project_group: Fn(
     let key_refs = array::flat_map(array::enumerate(resolved_groups), fn(entry) {
         if array::any(independent, fn(field) { field.name == groups[entry.0].name }) { [entry.1.2] } else { [] }
     });
-    let safe_operand = fn(agg: Call) {
-        if array::any(["min", "max", "count_distinct"], fn(name) { name == agg.name }) { True }
-        else if agg.name == "count_if" && array::length(agg.args) == 1 {
-            let facts = predicate_facts(agg.args[0]);
-            let restricted = ps::refine(input.summary, facts);
-            ps::aggregate_safe(restricted, grouping, None, False) || array::any(facts, fn(fact) {
-                match fact {
-                    ps::Constraint::NotNull(name) => ps::aggregate_safe(restricted, grouping, Some(name), False),
-                    _ => False
-                }
-            })
-        } else if array::length(agg.args) == 1 && wire_kind(agg.args[0]) == "output" {
-            let name = source(agg.args[0]).name;
-            ps::aggregate_safe(ps::refine(input.summary, [ps::Constraint::NotNull(name)]), grouping, Some(name), False)
-        } else {
-            ps::aggregate_safe(input.summary, grouping, None, True)
-        }
+    # Counts observe joined rows. Only source-weighted aggregates need a
+    # proof that each contributing source record occurs once per group.
+    let measure_column = fn(agg: Call, value: Value) {
+        let column = source(agg.args[0]);
+        let contributors = ps::refine(input.summary, [ps::Constraint::NotNull(column.name)]);
+        if !ps::aggregate_safe(contributors, grouping, Some(column.name), False) {
+            fail!(`关联可能展开记录，无法证明 \{agg.name} 的输入粒度。`, value)
+        } else { column }
     };
     let aggregate_atom = fn(value: Value, name: String) {
         if wire_kind(value) == "parameter" {
@@ -3086,9 +3077,6 @@ def project_group: Fn(
             (resolved.0, resolved.1 <~ {name})
         } else {
             let agg = codec::decode@[Call](value).unwrap!();
-            if !safe_operand(agg) {
-                fail!(`关联可能展开记录，无法证明 \{agg.name} 的输入粒度。`, value)
-            } else { () };
             let count = agg.kind == "call" && agg.args == [] && agg.name == "count";
             let sum = agg.kind == "call" && agg.name == "sum" && array::length(agg.args) == 1;
             let result: ps::ColumnSummary = {
@@ -3118,7 +3106,7 @@ def project_group: Fn(
                 let column = source(agg.args[0]);
                 (`COUNT(DISTINCT \{quote(column.name)})`, result)
             } else if sum && array::any(profile.allowed_aggregates, fn(op) { op == qb::AggregateFunction::Sum }) {
-                let column = source(agg.args[0]);
+                let column = measure_column(agg, value);
                 let storage = column.storage;
                 if !capabilities::permits(capabilities::infer(column.logical, storage, published_types), quantity::Calculation::Sum) {
                     fail!(`sum requires Sum, got \{column.logical}`, agg.args[0])
@@ -3133,7 +3121,7 @@ def project_group: Fn(
                 (`\{expression}`, column <~ {name, nullable: True, domain: ps::ValueDomain::Infinite, origin: ps::ColumnOrigin::None})
             } else if agg.kind == "call" && agg.name == "avg" && array::length(agg.args) == 1 &&
                 array::any(profile.allowed_aggregates, fn(op) { op == qb::AggregateFunction::Avg }) {
-                let column = source(agg.args[0]);
+                let column = measure_column(agg, value);
                 let logical = match capabilities::infer(column.logical, column.storage, published_types).mean {
                     Some(result) => result,
                     None => fail!(`avg requires Mean and a declared result type, got \{column.logical}`, agg.args[0])

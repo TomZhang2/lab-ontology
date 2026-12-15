@@ -3,9 +3,9 @@ data start = to_datetime_utc(ctx.now - 2592000000);
 data end = to_datetime_utc(ctx.now);
 
 data peaks = query_remote! {
-    let devices = from(ic::PON_DEVICE);
-    let alarms = from(ic::CURRENT_ALARM);
-    let samples = from(ic::PON_DEVICE_KPI);
+    let devices = from(ic::PonDevice::SOURCE);
+    let alarms = from(ic::CurrentAlarm::SOURCE);
+    let samples = from(ic::PonDeviceKpi::SOURCE);
     let linked = samples |> connect(deny_none(ic::PON_DEVICE_HAS_KPI), devices, samples);
     let observed = linked |> filter(
         ((devices.pon_class == ic::PonClass::Olt) |> unwrap_or(False))

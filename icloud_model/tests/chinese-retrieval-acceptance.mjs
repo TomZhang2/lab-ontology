@@ -406,7 +406,7 @@ async function executeTransform(request, db, scenario, dataset, intent, namedPar
 function buildSlotCardKindIntent(logicalTypeKey, valueMemberId) {
   return {
     root: 's',
-    nodes: [{ id: 's', dataset: 'ic::NETWORK_SLOT' }],
+    nodes: [{ id: 's', dataset: 'ic::NetworkSlot::SOURCE' }],
     steps: [
       {
         id: 'f',
@@ -455,7 +455,7 @@ try {
     // 7.1 slot_group_by_function_type
     const q1 = await executeTransform(request, db, 'slot_group_by_function_type', 'network_slot', {
       root: 's',
-      nodes: [{ id: 's', dataset: 'ic::NETWORK_SLOT' }],
+      nodes: [{ id: 's', dataset: 'ic::NetworkSlot::SOURCE' }],
       steps: [
         {
           id: 'p',
@@ -555,7 +555,7 @@ try {
         input: {
           intent: {
             root: 's',
-            nodes: [{ id: 's', dataset: 'ic::NETWORK_SLOT' }],
+            nodes: [{ id: 's', dataset: 'ic::NetworkSlot::SOURCE' }],
             steps: [
               {
                 id: 'f',
@@ -596,7 +596,7 @@ try {
       'server_psu',
       {
         root: 'p',
-        nodes: [{ id: 'p', dataset: 'ic::SERVER_POWER_SUPPLY' }],
+        nodes: [{ id: 'p', dataset: 'ic::ServerPowerSupply::SOURCE' }],
         steps: [
           {
             id: 'f',
@@ -660,7 +660,7 @@ try {
     // 7.6 network_device_offline
     const q4 = await executeTransform(request, db, 'network_device_offline', 'network_device', {
       root: 'd',
-      nodes: [{ id: 'd', dataset: 'ic::NETWORK_DEVICE' }],
+      nodes: [{ id: 'd', dataset: 'ic::NetworkDevice::SOURCE' }],
       steps: [
         {
           id: 'f',
