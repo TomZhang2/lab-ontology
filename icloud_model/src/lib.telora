@@ -177,23 +177,26 @@ type DeviceCpuSample = struct {
     device_id: classes::DeviceById, resource_kind: classes::ResourceKind,
     name: String, ip: Option(String),
     unified_status: Option(typed::inventory::DeviceStatus), site_name: Option(String),
-    ts: scalars::DateTimeUtc, cpu_usage: Option(typed::metric_values::CpuUtilization)
+    ts: scalars::DateTimeUtc, memory_usage: Option(typed::metric_values::MemoryUtilization),
+    cpu_usage: Option(typed::metric_values::CpuUtilization)
 };
 type DeviceMemorySample = struct {
     device_id: classes::DeviceById, resource_kind: classes::ResourceKind,
     name: String, ip: Option(String),
     unified_status: Option(typed::inventory::DeviceStatus), site_name: Option(String),
-    ts: scalars::DateTimeUtc, memory_usage: Option(typed::metric_values::MemoryUtilization)
+    ts: scalars::DateTimeUtc, memory_usage: Option(typed::metric_values::MemoryUtilization),
+    cpu_usage: Option(typed::metric_values::CpuUtilization)
 };
 def owner_path: Fn(String, String, Bool, classes::ResourceKind, String, String, String, String) -> protocol::CastPath =
 fn(dataset, relation, reverse, kind, identity, label, ip, extra_relation) {
     {dataset, relation, reverse, variant:enum_name(codec::encode(kind)), identity, label, ip,
         extra_dataset:"ic::SITE", extra_relation, extra:["site_name"]}.ty!(protocol::CastPath)
 };
-def cpu_sample: Fn(String, String, String, Array(protocol::CastPath)) -> protocol::DeviceCast =
-fn(dataset, time, cpu, paths) {
+def device_sample: Fn(String, String, String, String, Array(protocol::CastPath)) -> protocol::DeviceCast =
+fn(dataset, time, cpu, memory, paths) {
     let attributes: Array(protocol::CastAttribute) = [
         {name:"ts",member:Some(time),logical:typed_query::type_ref(scalars::DateTimeUtc.type,intent::ResultType::DateTimeUtc).logical,nullable:False,mapping:[],constant:None},
+        {name:"memory_usage",member:Some(memory),logical:typed_query::type_ref(typed::metric_values::MemoryUtilization.type,intent::ResultType::Float).logical,nullable:True,mapping:[],constant:None},
         {name:"cpu_usage",member:Some(cpu),logical:typed_query::type_ref(typed::metric_values::CpuUtilization.type,intent::ResultType::Float).logical,nullable:True,mapping:[],constant:None},
         {name:"unified_status",member:None,logical:typed_query::type_ref(typed::inventory::DeviceStatus.type,intent::ResultType::String).logical,nullable:True,mapping:[],constant:None},
         {name:"site_name",member:None,logical:"String",nullable:True,mapping:[],constant:None}
@@ -203,44 +206,27 @@ fn(dataset, time, cpu, paths) {
         variant_enum:classes::ResourceKind.type,variant:paths[0].variant,variant_name:"resource_kind",paths,traits:[],attributes}.ty!(protocol::DeviceCast)
 };
 def samples: Array(protocol::DeviceCast) = [
-    cpu_sample("device_kpi","device_kpi_ts_raw","device_cpu_sample",[
+    device_sample("device_kpi","device_kpi_ts_raw","device_cpu_sample","device_memory_sample",[
         owner_path("ic::NETWORK_DEVICE","ic::NETWORK_DEVICE_KPI_BELONGS_TO_NETWORK_DEVICE",False,classes::ResourceKind::NetworkDevice,
             "id","device_name","device_ip_address","ic::NETWORK_DEVICE_LOCATED_AT_SITE")
     ]),
-    cpu_sample("server_kpi","server_kpi_ts_raw","server_cpu_sample",[
+    device_sample("server_kpi","server_kpi_ts_raw","server_cpu_sample","server_memory_sample",[
         owner_path("ic::SERVER_DEVICE","ic::SERVER_KPI_OF_SERVER",False,classes::ResourceKind::Server,
             "id","name","ip_address","ic::SERVER_LOCATED_AT_SITE")
     ]),
-    cpu_sample("source_StorageDeviceKPI","ts","cpu_usage",[
+    device_sample("source_StorageDeviceKPI","ts","cpu_usage","memory_usage",[
         owner_path("ic::STORAGE_DEVICE","ic::STORAGE_DEVICE_HAS_KPI",True,classes::ResourceKind::Storage,
             "id","name","ip_address","ic::STORAGE_DEVICE_SITE"),
         owner_path("ic::FC_SWITCH","ic::FC_SWITCH_HAS_STORAGE_DEVICE_KPI",True,classes::ResourceKind::FcSwitch,
             "id","name","ip_address","ic::FC_SWITCH_BELONGS_TO_SITE")
     ]),
-    cpu_sample("source_PonDeviceKPI","ts","cpu_usage",[
+    device_sample("source_PonDeviceKPI","ts","cpu_usage","mem_usage",[
         owner_path("ic::PON_DEVICE","ic::PON_DEVICE_HAS_KPI",True,classes::ResourceKind::PonElement,
             "id","pon_name","ip_address","ic::PON_DEVICE_BELONGS_TO_SITE")
     ])
 ];
-def memory_samples: Array(protocol::DeviceCast) = array::flat_map(samples, fn(sample) {
-    let source = match sample.dataset {
-        "device_kpi" => Some("device_memory_sample"),
-        "server_kpi" => Some("server_memory_sample"),
-        "source_StorageDeviceKPI" => Some("memory_usage"),
-        _ => None
-    };
-    match source {
-        None => [],
-        Some(member) => {
-            let attributes = array::map(sample.attributes, fn(attribute) {
-                if attribute.name == "cpu_usage" {
-                    attribute <~ {name:"memory_usage",member:Some(member),
-                        logical:typed_query::type_ref(typed::metric_values::MemoryUtilization.type,intent::ResultType::Float).logical}
-                } else {attribute}
-            });
-            [sample <~ {target:"ic::DeviceMemorySample",target_shape:DeviceMemorySample.type,attributes}]
-        }
-    }
+def memory_samples: Array(protocol::DeviceCast) = array::map(samples, fn(sample) {
+    sample <~ {target:"ic::DeviceMemorySample",target_shape:DeviceMemorySample.type}
 });
 use typed::component_health as health;
 type Component = struct {
@@ -302,7 +288,7 @@ def device_scope: Fn(Bool) -> AbstractDatasetUnion = fn(managed) {
         id: if managed { "ic::DeviceBase::MANAGED" } else { "ic::DeviceBase::ALL" },
         all: if managed { None } else { Some("ic::DeviceBase::ALL") },
         rowType: device_base_symbol,
-        identityKeys: ["resource_kind", "device_id"], subjectKeys: [], referenceKeys: [],
+        identityKeys: ["resource_kind", "device_id"], subjectKeys: [], subjectAttributes: [], referenceKeys: [],
         description: if managed {
             "六域受管设备。光接入域仅含 OLT 和 ONU，排除无源分光器和接入终端。跨域身份由 resource_kind 与 device_id 共同确定。"
         } else {
@@ -407,7 +393,8 @@ def sample_scope: Fn(Array(protocol::DeviceCast),Array(String),String) -> Abstra
     let rowType = sources[0].target;
     let id = `\{rowType}::ALL`;
     let observation = "每台设备的最新采样按 resource_kind 与 device_id 分区，取 ts 最大的记录，保留缺测值。先排除空值再取最新得到的是最近有效采样。";
-    {id,all:Some(id),rowType,identityKeys:[],subjectKeys:["resource_kind","device_id"],referenceKeys:[],names,description:`\{description}\{observation}`,
+    {id,all:Some(id),rowType,identityKeys:[],subjectKeys:["resource_kind","device_id"],
+        subjectAttributes:["name","ip","unified_status","site_name"],referenceKeys:[],names,description:`\{description}\{observation}`,
         datasets:array::map(sources, fn(cast) { cast.dataset }),
         members:array::map(sources,fn(cast) {
             let attrs = array::map(cast.attributes,fn(a) { (a.name,match a.member { Some(key) => key, None => "" }) });
@@ -419,15 +406,15 @@ def sample_scope: Fn(Array(protocol::DeviceCast),Array(String),String) -> Abstra
     }.ty!(AbstractDatasetUnion)
 };
 def cpu_all: AbstractDatasetUnion = sample_scope(samples,["CPU 利用率","整机 CPU","device cpu samples"],
-    "网络、服务器、存储、光纤交换和 PON 的整机 CPU 利用率原始采样。每条采样按资源键唯一匹配台账设备，未匹配或多重匹配的采样不纳入。设备身份为 resource_kind 与 device_id，ts 表示实际采样时刻，cpu_usage 为可空百分比。站点和状态来自当前台账。");
+    "网络、服务器、存储、光纤交换和 PON 的整机 CPU 利用率原始采样。每条采样按资源键唯一匹配台账设备，未匹配或多重匹配的采样不纳入。设备身份为 resource_kind 与 device_id，ts 表示实际采样时刻，同一行的 cpu_usage 和 memory_usage 分别是该时刻的 CPU 与内存利用率，均为可空百分比。站点和状态来自当前台账。");
 def memory_all: AbstractDatasetUnion = sample_scope(memory_samples,["memory","memory usage","device memory samples","整机内存利用率"],
-    "网络、服务器、存储与光纤交换的整机内存采样。每条采样唯一匹配台账设备，未匹配或多重匹配的采样不纳入。resource_kind 与 device_id 共同标识设备，ts 为采样时刻，memory_usage 为可空的 ic::MemoryUtilization 百分比。");
+    "网络、服务器、存储、光纤交换和 PON 的整机内存采样。每条采样唯一匹配台账设备，未匹配或多重匹配的采样不纳入。resource_kind 与 device_id 共同标识设备，ts 为采样时刻，memory_usage 为可空的 ic::MemoryUtilization 百分比，cpu_usage 为同一采样点的 CPU 利用率。");
 def component_scope: Fn(Bool,Bool) -> AbstractDatasetUnion = fn(fan, modules) {
     let sources = array::filter(components(fan),fn(c){ !modules || c.dataset != "network_power" });
     let rowType = sources[0].target;
     let id = if modules { `\{rowType}::MODULES` } else { `\{rowType}::ALL` };
     let power_status = "unified_health_status 表示健康状态。存储电源另有独立的运行状态 ic::STORAGE_POWER_SUPPLY 的 running_status，健康正常时也可能运行离线。运行状态条件可在存储分支合并前筛选。";
-    {id, all:if modules {None} else {Some(id)}, rowType, identityKeys:[], subjectKeys:[], referenceKeys:["resource_kind","device_id"],
+    {id, all:if modules {None} else {Some(id)}, rowType, identityKeys:[], subjectKeys:[], subjectAttributes:[], referenceKeys:["resource_kind","device_id"],
         names:if fan { ["fan","fans","风扇"] } else if modules { ["power supply","power module","power","psu","电源模块"] } else { ["power supply","power","psu","电源"] },
         description:if fan {
             "每个风扇一行，覆盖网络风扇插槽、服务器和存储风扇。component_name 为风扇名，unified_health_status 为统一健康状态，name 为宿主名，site_name 为宿主站点。"
